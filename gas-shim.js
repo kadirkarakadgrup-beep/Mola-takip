@@ -8809,3 +8809,44 @@ ${PP} header.hd img.adl{padding:3px!important;background:#fff!important;border:0
   try { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#1c070b')); } catch (e) {}
   try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v76'; } catch (e) {}
 })();
+
+// ===== v77: Tüm butonlar 3 boyutlu (yönetici + personel) — örnek .btn-3d / .btn-3d-red / .btn-3d-dark tarifi =====
+(function () {
+  const PX = 'html:root body' + '.hg'.repeat(10);          // önceki tüm temaları ezer
+  const base = (t, extra) => `inset 0 2px 3px rgba(255,255,255,.28),inset 0 -3px 4px rgba(0,0,0,.45),0 ${t}px 0 ${extra || 'rgba(0,0,0,.55)'},0 ${t * 2}px 20px rgba(0,0,0,.65)`;
+  const down = (t, extra) => `inset 0 1px 2px rgba(255,255,255,.18),inset 0 -1px 2px rgba(0,0,0,.4),0 2px 0 ${extra || 'rgba(0,0,0,.55)'},0 4px 8px rgba(0,0,0,.5)`;
+  const group = (sel, t, extra) => {
+    const act = sel.split(',').map(s => s.trim() + ':active').join(',');
+    return `${sel}{box-shadow:${base(t, extra)}!important;transition:transform .12s ease,box-shadow .12s ease!important;position:relative}
+${act}{transform:translateY(${t - 2}px)!important;box-shadow:${down(t, extra)}!important}`;
+  };
+  const S = a => a.map(x => PX + ' ' + x).join(',');
+  const css = `
+/* BÜYÜK butonlar: ana kutucuklar, Molaya Çık, Profil Değiştir (kalınlık 6px) */
+${group(S(['#nv.pnv button', '#list>button.a', '#list .grid.one .card .btns button.a']), 6, '#09090c')}
+/* ORTA butonlar: kart içi + sayfa + pencere butonları (5px) */
+${group(S(['#list .btns button', '#pg button.a', '.mb button.a', '.mbt button']), 5)}
+/* KÜÇÜK butonlar: Telsiz/Mesaj/Postalar/Menü, ikon düğmeleri, sekmeler (4px) */
+${group(S(['#list .admbar .a', '#list .ib button', '.top .tab']), 4)}
+/* KARTLAR / SAYAÇLAR: aynı kabartma, basınca inmez (3B kart) */
+${PX} #list .stats .st,${PX} #list .grid .card{box-shadow:${base(4)}!important}
+
+/* Kırmızı ana buton — Molaya Çık (.btn-3d-red) */
+${PX} button.a.mola,${PX} #list .grid.one .card .btns button.a.mola{background:linear-gradient(180deg,#e02828 0%,#b31212 100%)!important;color:#fff!important;
+  box-shadow:inset 0 2px 3px rgba(255,255,255,.35),inset 0 -3px 4px rgba(70,0,0,.65),0 6px 0 #6e0808,0 12px 20px rgba(0,0,0,.7)!important}
+${PX} button.a.mola:active{transform:translateY(4px)!important;box-shadow:inset 0 1px 2px rgba(255,255,255,.2),0 2px 0 #6e0808,0 4px 8px rgba(0,0,0,.5)!important}
+
+/* Koyu / gri buton — Profil Değiştir, ⋯ (.btn-3d-dark) */
+${PX} #list>button.a.x,${PX} #list .btns button.a.x,${PX} .mb button.a.x{background:linear-gradient(180deg,#4b5563 0%,#272e38 100%)!important;color:#fff!important;
+  box-shadow:inset 0 2px 3px rgba(255,255,255,.25),inset 0 -3px 4px rgba(0,0,0,.6),0 6px 0 #14181f,0 12px 18px rgba(0,0,0,.65)!important}
+${PX} #list>button.a.x:active,${PX} #list .btns button.a.x:active,${PX} .mb button.a.x:active{transform:translateY(4px)!important;box-shadow:inset 0 1px 2px rgba(255,255,255,.15),0 2px 0 #14181f,0 4px 8px rgba(0,0,0,.5)!important}
+
+/* İkon ve rozetlere derinlik (.icon-3d / .badge-3d) */
+${PX} #nv.pnv button i{filter:drop-shadow(0 4px 5px rgba(0,0,0,.65)) drop-shadow(0 0 8px rgba(243,208,120,.28))!important}
+${PX} #list .admbar .a i,${PX} #bnav button:not(.on) i{filter:drop-shadow(0 4px 5px rgba(0,0,0,.65))!important}
+${PX} #nv.pnv button.t86 .bdg{background:linear-gradient(180deg,#f43f5e 0%,#be123c 100%)!important;box-shadow:inset 0 1px 2px rgba(255,255,255,.4),0 3px 0 #6b0a24,0 6px 10px rgba(0,0,0,.6)!important;filter:drop-shadow(0 4px 5px rgba(0,0,0,.65))}
+`;
+  const old = document.getElementById('v77btn3d'); if (old) old.remove();
+  const st = document.createElement('style'); st.id = 'v77btn3d'; st.textContent = css; document.head.appendChild(st);
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v77'; } catch (e) {}
+})();
