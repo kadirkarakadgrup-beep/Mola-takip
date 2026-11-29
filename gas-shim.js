@@ -27,7 +27,7 @@ const CFG = {
   ]
 };
 
-(function(){var h=document.head,l=function(r,a){var e=document.createElement('link');e.rel=r;for(var k in a)e.setAttribute(k,a[k]);h.appendChild(e);};l('manifest',{href:'manifest.json'});l('apple-touch-icon',{href:'hm192.png'});l('icon',{href:'hm192.png',type:'image/png'});})();
+(function(){var h=document.head,l=function(r,a){var e=document.createElement('link');e.rel=r;for(var k in a)e.setAttribute(k,a[k]);h.appendChild(e);};l('manifest',{href:'manifest.json?v=2'});l('apple-touch-icon',{href:'hm180.png?v=2'});l('icon',{href:'hm192.png?v=2',type:'image/png'});})();
 firebase.initializeApp(FIREBASE_CONFIG);
 const db = firebase.firestore();
 try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}   // HIZ+KOTA: açılışta veri önce cihazdaki önbellekten gelir, sunucudan yalnızca değişenler indirilir
@@ -2886,9 +2886,10 @@ function pdParse(aoa) {
 }
 async function goLoad(force) {
   if (!force && GO.d && GO.b == B && Date.now() - GO.at < 30000) return;
-  const r = await gs('getGunOrt', B); GO.d = (r && r.days) || {}; GO.t = (r && r.t) || 0; GO.b = B; GO.at = Date.now();
-  try { const a = await gs('getGoAlias', B); GO.al = (a && a.m) || {}; } catch (e) { GO.al = GO.al || {}; }
-  try { GO.pd = await gs('getPersDetay', B); } catch (e) { GO.pd = GO.pd || null; }
+  const [r, a, pd] = await Promise.all([gs('getGunOrt', B), gs('getGoAlias', B).catch(() => undefined), gs('getPersDetay', B).catch(() => undefined)]);
+  GO.d = (r && r.days) || {}; GO.t = (r && r.t) || 0; GO.b = B; GO.at = Date.now();
+  GO.al = a !== undefined ? ((a && a.m) || {}) : (GO.al || {});
+  GO.pd = pd !== undefined ? pd : (GO.pd || null);
 }
 const goFold = x => String(x || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/Ö/g, 'O').replace(/Ü/g, 'U').replace(/Ş/g, 'S').replace(/Ç/g, 'C').replace(/Ğ/g, 'G').replace(/\s+/g, ' ').trim();
 function goModel() {
@@ -8491,6 +8492,15 @@ ${P}.hasbn #nv.pnv{gap:6px!important;margin-top:6px!important;margin-bottom:6px!
 ${P}.hasbn #nv.pnv button{min-height:68px!important;padding:5px 2px!important;gap:3px!important;font-size:11px!important}
 ${P}.hasbn #nv.pnv button i{width:34px!important;height:34px!important;font-size:18px!important}
 ${P}.hasbn #nv.pnv::before{margin:0 0 4px!important;font-size:15px!important}
+
+/* başlık: "Yönetici Paneli" hapı ve logo da kırmızı-beyaz şeritli */
+${P} header.hd .hn::before{display:none!important}
+${P} header.hd .hn{position:relative!important}
+${P} header.hd .hn::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:3px;background:repeating-linear-gradient(90deg,#D71920 0 9px,#ffffff 9px 18px);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;pointer-events:none;z-index:3}
+${P} header.hd img.adl{padding:4px!important;box-sizing:border-box!important;background:repeating-linear-gradient(90deg,#D71920 0 9px,#ffffff 9px 18px)!important;border-radius:20px!important}
+/* hızlı açılış: gecikme/animasyon yok, dokununca anında tepki */
+${P} #nv.pnv button,${P} button.a,${P} #bnav button,${P} #list .admbar .a{transition:none!important;touch-action:manipulation!important;-webkit-tap-highlight-color:transparent}
+${P} #nv.pnv button:active,${P} #list .admbar .a:active,${P} #bnav button:active{transform:scale(.96)!important}
 `;
   pal.forEach((c, k) => { css += `${T}:nth-of-type(${k + 1}) i{background:linear-gradient(145deg,${c[0]},${c[1]})!important;--ic:${c[2]}66}\n`; });
   const put = () => {
@@ -8509,9 +8519,9 @@ ${P}.hasbn #nv.pnv::before{margin:0 0 4px!important;font-size:15px!important}
 // ===== Uygulama çevresine kırmızı-beyaz şerit + personel ana sayfasını ekrana sığdırma =====
 (function () {
   const st = document.createElement('style');
-  st.textContent = '#appFrame{position:fixed;inset:0;padding:5px;border-radius:0;background:repeating-linear-gradient(90deg,#D71920 0 14px,#ffffff 14px 28px);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;pointer-events:none;z-index:99999}';
+  st.textContent = '#appFrame{position:fixed;inset:0;pointer-events:none;z-index:99999}#appFrame i{position:absolute;display:block;background:repeating-linear-gradient(90deg,#D71920 0 14px,#ffffff 14px 28px)}#appFrame i.t{left:0;right:0;top:0;height:5px}#appFrame i.b{left:0;right:0;bottom:0;height:5px}#appFrame i.l,#appFrame i.r{top:0;bottom:0;width:5px;background:repeating-linear-gradient(0deg,#D71920 0 14px,#ffffff 14px 28px)}#appFrame i.l{left:0}#appFrame i.r{right:0}';
   const go = () => {
-    try { document.head.appendChild(st); if (!document.getElementById('appFrame')) { const f = document.createElement('div'); f.id = 'appFrame'; document.body.appendChild(f); } } catch (e) {}
+    try { document.head.appendChild(st); if (!document.getElementById('appFrame')) { const f = document.createElement('div'); f.id = 'appFrame'; f.innerHTML = '<i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i>'; document.body.appendChild(f); } } catch (e) {}
     const els = () => ['list', 'nv'].map(i => document.getElementById(i)).filter(Boolean);
     const fit = () => {
       try {
@@ -8530,4 +8540,18 @@ ${P}.hasbn #nv.pnv::before{margin:0 0 4px!important;font-size:15px!important}
     setInterval(fit, 600); window.addEventListener('resize', fit); window.addEventListener('orientationchange', fit);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
+
+
+// ===== Hız: sık açılan sayfanın verisi uygulama açılınca arka planda bir kez hazırlanır =====
+(function () {
+  let n = 0;
+  const t = setInterval(() => {
+    try {
+      if (++n > 30) { clearInterval(t); return; }
+      if (typeof goLoad !== 'function' || typeof B === 'undefined' || !B || typeof D === 'undefined' || !D || !D.staff) return;
+      clearInterval(t);
+      setTimeout(() => { try { goLoad(false).catch(() => {}); } catch (e) {} }, 1200);
+    } catch (e) {}
+  }, 500);
 })();
