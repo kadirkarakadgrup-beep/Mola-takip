@@ -8762,3 +8762,50 @@ ${PP} #bnav button.on i{background:transparent!important;padding:0!important;fil
   kill();
   try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v75'; } catch (e) {}
 })();
+
+// ===== v76: Kırmızı-beyaz şeritler tamamen kaldırıldı · altın + 3D kenarlar =====
+(function () {
+  const PP = 'html:root body.hg.hg.hg.hg.hg';
+  const GL = 'rgba(243,208,120,.62)';
+  const GLASS = 'linear-gradient(165deg,rgba(32,32,40,.92) 0%,rgba(15,15,20,.96) 100%)';
+  const SH3D = '0 8px 14px -4px rgba(0,0,0,.85),0 3px 0 rgba(0,0,0,.55),0 0 12px rgba(243,208,120,.14),inset 0 1px 1px rgba(255,255,255,.3),inset 0 -2px 4px rgba(0,0,0,.45)';
+  const css = `
+/* uygulama çevresindeki şerit çerçeve */
+#appFrame,#appFrame i{display:none!important;background:none!important}
+
+/* şerit çizen tüm sahte katmanlar kapalı */
+${PP} #pg .kp>div::after,${PP} #pg .ctw::after,${PP} #pg .gow::after,${PP} #list .stats>*::after,${PP} #list .grid .card::after,${PP} #tipcard::after,
+${PP} #pg .srcseg button::after,${PP} header.hd .hn::after,${PP} header.hd .hn::before,${PP} #nv.pnv button::after,${PP} #list .admbar .a::after,
+${PP} #pg .pgh button.a::after,${PP}.hasbn #list button.a::after,${PP}.hasbn #list .btns button::after,${PP} #list .btns button::after,${PP} #list button.a::after,
+${PP} .hi::before,${PP} .hi::after,${PP} header.hd::before,${PP} header.hd::after{content:none!important;display:none!important;background:none!important;border:0!important}
+
+/* tarih rozeti: şerit yerine altın 3D */
+${PP} .dt,${PP} #list>.dt,${PP} #list>.dt[data-f]{border:1.5px solid ${GL}!important;border-top-color:rgba(255,236,170,.9)!important;background:${GLASS}!important;color:#fde68a!important;box-shadow:${SH3D}!important}
+
+/* Postan / Ciro hapları */
+${PP}.hasbn #list .hi #himy,${PP}.hasbn #list .hi #hipost{border:1px solid rgba(243,208,120,.35)!important;background:rgba(0,0,0,.4)!important}
+${PP}.hasbn #list .hi #himy{border:0!important;background:transparent!important}
+
+/* düğmeler (Molaya Çık, Durdur, Mesaj, Profil Değiştir …): altın çerçeve + 3D kabartma */
+${PP} #list .btns button,${PP} #list button.a:not(.end),${PP} #list .grid.one .card button.a{border:1.5px solid ${GL}!important;border-top-color:rgba(255,236,170,.9)!important;box-shadow:${SH3D}!important;transition:transform .12s ease,box-shadow .12s ease!important}
+${PP} #list .btns button:active,${PP} #list button.a:active{transform:translateY(3px)!important;box-shadow:0 2px 6px rgba(0,0,0,.9),inset 0 2px 5px rgba(0,0,0,.6)!important}
+${PP} #list .card button.a.end{border:1.5px solid ${GL}!important}
+
+/* sayaç / kart / sayfa kutuları: altın çerçeve */
+${PP} #list .stats>*,${PP} #list .grid .card{border:1.5px solid ${GL}!important}
+${PP} #pg .kp>div,${PP} #pg .ctw,${PP} #pg .gow,${PP} #tipcard{border:1.5px solid ${GL}!important;box-shadow:0 12px 24px -6px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.14)!important}
+${PP} #pg .srcseg button{border:1px solid rgba(243,208,120,.4)!important;background:#16161c!important;color:#e2e8f0!important}
+${PP} #pg .srcseg button.on{background:linear-gradient(180deg,#dc2626 0%,#881313 100%)!important;color:#fff!important;border-color:rgba(253,224,71,.6)!important}
+${PP} #pg .pgh button.a{border:1.5px solid ${GL}!important;box-shadow:${SH3D}!important}
+
+/* logo çerçevesi: şerit yerine altın halka */
+${PP} header.hd img.adl{padding:3px!important;background:#fff!important;border:0!important;box-shadow:0 10px 20px rgba(0,0,0,.6),0 0 0 3px rgba(243,208,120,.8)!important}
+`;
+  const old = document.getElementById('v76gold'); if (old) old.remove();
+  const st = document.createElement('style'); st.id = 'v76gold'; st.textContent = css; document.head.appendChild(st);
+  const kill = () => { try { const f = document.getElementById('appFrame'); if (f) f.remove(); document.querySelectorAll('#hitip').forEach(e => e.remove()); } catch (e) {} };
+  try { new MutationObserver(kill).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  kill();
+  try { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#1c070b')); } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v76'; } catch (e) {}
+})();
