@@ -5928,27 +5928,64 @@ function postaCanvas(rows, dt) {
 window.vardShareImg = async function () {
   const tbl = document.querySelector('.vdw table.vd');
   if (!tbl) { msg('Önce vardiya tablosu açık olsun.'); return; }
-  const clone = tbl.cloneNode(true);
-  clone.querySelectorAll('tr').forEach(tr => { const n = tr.children.length; if (n > 1) tr.removeChild(tr.children[n - 1]); });   // Mesai sütununu kaldır
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'display:inline-block;background:#fff;padding:16px;font-family:system-ui,Arial,sans-serif';
-  const h2 = document.createElement('div');
-  h2.style.cssText = 'font:800 15px/1.3 system-ui,Arial;color:#7f1d1d;margin-bottom:10px';
-  h2.textContent = BR[B] + ' · ' + (window.__vwkCur == 1 ? 'Gelecek hafta' : (window.__vwkCur == -1 ? 'Geçen hafta' : 'Bu hafta')) + ' vardiya programı';
-  const cw = document.createElement('div'); cw.className = 'vdw'; cw.style.cssText = 'border:1px solid #e5e7eb;border-radius:12px;overflow:hidden'; cw.appendChild(clone);
-  wrap.appendChild(h2); wrap.appendChild(cw);
-  const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-99999px;top:0'; host.appendChild(wrap); document.body.appendChild(host);
-  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const w = wrap.offsetWidth, h = wrap.offsetHeight;
-  const css = Array.from(document.querySelectorAll('style')).map(s => s.textContent).join('\n');
-  const xml = new XMLSerializer().serializeToString(wrap);
-  document.body.removeChild(host);
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style>' + css + '</style>' + xml + '</div></foreignObject></svg>';
-  const img = new Image();
-  try { await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }); }
-  catch (e) { msg('Görsel oluşturulamadı.'); return; }
-  const scale = 2, canvas = document.createElement('canvas'); canvas.width = w * scale; canvas.height = h * scale;
-  const ctx = canvas.getContext('2d'); ctx.scale(scale, scale); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+  const trs = Array.from(tbl.querySelectorAll('tr'));
+  const headTr = trs[0];
+  const heads = Array.from(headTr.children).slice(0, -1).map(th => Array.from(th.childNodes).filter(n => n.nodeType === 3 || (n.nodeType === 1 && n.tagName !== 'SPAN')).map(n => n.textContent.trim()).join('').trim() || th.textContent.trim());
+  const rowsData = [];
+  for (let i = 1; i < trs.length; i++) {
+    const tr = trs[i], tds = Array.from(tr.children);
+    if (tds.length === 1) { rowsData.push({ sec: tds[0].textContent.trim() }); continue; }
+    const nameTd = tds[0], name = Array.from(nameTd.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() || nameTd.textContent.replace(/[✏️🗑]/g, '').trim();
+    const cells = tds.slice(1, -1).map(td => ({ text: (td.innerText || td.textContent || '').trim(), bg: getComputedStyle(td).backgroundColor, today: td.classList.contains('tdy') }));
+    rowsData.push({ name, cells });
+  }
+  const DC = heads.length, CW = 118, NW = 200, RH = 64, HH = 56, PAD = 24, TITLE_H = 54;
+  const W = PAD * 2 + NW + DC * CW, dataRows = rowsData.filter(r => !r.sec);
+  const H = TITLE_H + HH + rowsData.length * RH + PAD * 2 + (dataRows.length === 0 ? 40 : 0);
+  const canvas = document.createElement('canvas'), scale = 2;
+  canvas.width = W * scale; canvas.height = H * scale;
+  const g = canvas.getContext('2d'); g.scale(scale, scale);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.textBaseline = 'middle';
+  g.fillStyle = '#7f1d1d'; g.font = '800 20px system-ui,Arial,sans-serif';
+  const wl = window.__vwkCur == 1 ? 'Gelecek hafta' : (window.__vwkCur == -1 ? 'Geçen hafta' : 'Bu hafta');
+  g.fillText((BR[B] || '') + ' · ' + wl + ' vardiya programı', PAD, PAD + TITLE_H / 2);
+  let y = PAD + TITLE_H;
+  g.fillStyle = '#7f1d1d'; g.fillRect(PAD, y, NW + DC * CW, HH);
+  g.fillStyle = '#ffffff'; g.font = '700 14px system-ui,Arial,sans-serif'; g.textAlign = 'left';
+  g.fillText('Personel', PAD + 10, y + HH / 2);
+  g.textAlign = 'center';
+  heads.forEach((h, i) => {
+    const lines = h.split('\n').filter(Boolean);
+    const cx = PAD + NW + i * CW + CW / 2;
+    if (lines.length > 1) { g.fillText(lines[0], cx, y + HH / 2 - 9); g.font = '600 11px system-ui,Arial,sans-serif'; g.fillStyle = '#fecaca'; g.fillText(lines.slice(1).join(' '), cx, y + HH / 2 + 9); g.fillStyle = '#ffffff'; g.font = '700 14px system-ui,Arial,sans-serif'; }
+    else g.fillText(lines[0] || '', cx, y + HH / 2);
+  });
+  y += HH;
+  rowsData.forEach(r => {
+    if (r.sec) {
+      g.fillStyle = '#fee2e2'; g.fillRect(PAD, y, NW + DC * CW, RH * 0.6);
+      g.fillStyle = '#7f1d1d'; g.font = '800 13px system-ui,Arial,sans-serif'; g.textAlign = 'left';
+      g.fillText(r.sec, PAD + 10, y + (RH * 0.6) / 2);
+      y += RH * 0.6; return;
+    }
+    g.strokeStyle = '#eceff3'; g.strokeRect(PAD, y, NW, RH);
+    g.fillStyle = '#111827'; g.font = '800 13px system-ui,Arial,sans-serif'; g.textAlign = 'left';
+    wrapText(g, r.name.toLocaleUpperCase('tr'), PAD + 10, y + RH / 2, NW - 16, 15);
+    r.cells.forEach((c, i) => {
+      const x = PAD + NW + i * CW;
+      g.fillStyle = (c.bg && c.bg !== 'rgba(0, 0, 0, 0)' && c.bg !== 'transparent') ? c.bg : '#ffffff';
+      g.fillRect(x, y, CW, RH);
+      g.strokeStyle = '#eceff3'; g.strokeRect(x, y, CW, RH);
+      if (c.today) { g.strokeStyle = '#7f1d1d'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, CW - 2, RH - 2); g.lineWidth = 1; }
+      g.fillStyle = '#111827'; g.font = '700 13px system-ui,Arial,sans-serif'; g.textAlign = 'center';
+      const lines = c.text.split('\n').filter(Boolean).slice(0, 3);
+      const ly = y + RH / 2 - (lines.length - 1) * 8;
+      lines.forEach((ln, li) => g.fillText(ln, x + CW / 2, ly + li * 16));
+    });
+    y += RH;
+  });
+  if (!dataRows.length) { g.fillStyle = '#9ca3af'; g.font = '600 13px system-ui,Arial,sans-serif'; g.textAlign = 'left'; g.fillText('Bu hafta için vardiya kaydı yok.', PAD, y + 24); }
   const blob = await new Promise(ok => canvas.toBlob(ok, 'image/png'));
   const file = new File([blob], 'vardiya.png', { type: 'image/png' });
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Vardiya Programı' }); return; } } catch (e) { if (e && e.name == 'AbortError') return; }
@@ -5956,6 +5993,14 @@ window.vardShareImg = async function () {
   pop('🖼 Vardiya görseli', '<img src="' + url + '" style="width:100%;border-radius:12px"><div class="shg" style="margin-top:10px"><a class="a an" href="' + url + '" download="vardiya.png">⬇ Görseli indir</a></div><p class="sub" style="margin:8px 2px;line-height:1.5">Görsele uzun basıp kaydedebilir ya da WhatsApp\'a paylaşabilirsin.</p>', true);
   $('mo').textContent = 'Kapat';
 };
+function wrapText(g, text, x, y, maxW, lh) {
+  const words = text.split(' '); let line = '', lines = [];
+  words.forEach(w => { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; });
+  if (line) lines.push(line);
+  lines = lines.slice(0, 2);
+  const sy = y - (lines.length - 1) * (lh / 2);
+  lines.forEach((ln, i) => g.fillText(ln, x, sy + i * lh));
+}
 window.postaShare = async function () {
   const wk = {}; pgSrv().forEach(w => { wk[w.s.id] = w; });
   const rows = PL.filter(p => PA[p] && wk[PA[p]]).map(p => ({ x: wk[PA[p]], p: p }));
