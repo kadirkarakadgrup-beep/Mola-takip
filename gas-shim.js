@@ -63,7 +63,9 @@ const roleOf_ = async pin => {
   const m = a.list.find(x => x.h === h); return m ? { role: 'admin', name: m.name, id: m.id, perms: Array.isArray(m.perms) ? m.perms : null } : null;
 };
 const checkPin_ = pin => String(pin) === String(CFG.PIN);
-const total_ = b => (CFG.SEQ[b] || CFG.SEQ.opt).reduce((a, q) => a + q.d, 0);
+// Mavi Bahçe: cumartesi/pazar öğlen yemeği 30 dk (hafta içi 40 dk)
+const seq_ = b => { const q = CFG.SEQ[b] || CFG.SEQ.opt; return (b === 'mavi' && wd_() >= 5) ? q.map(x => x.k === 'yemek' ? Object.assign({}, x, { d: 30 }) : x) : q; };
+const total_ = b => seq_(b).reduce((a, q) => a + q.d, 0);
 const mins_ = x => Number(x && typeof x === 'object' ? x.m : x) || 0;
 const mainT_ = s => (s.done || []).filter(x => x && (x.k === 'mola' || x.k === 'yemek')).reduce((a, x) => a + mins_(x), 0);
 const usedK_ = (s, k) => (s.done || []).filter(x => x && x.k === k).reduce((a, x) => a + mins_(x), 0);
@@ -102,7 +104,7 @@ const hhmm_ = h => (h < 10 ? '0' : '') + h + ':00';
 const winTxt_ = (f, t) => 'saat ' + hhmm_(f % 24) + ' ile ' + hhmm_(t % 24) + ' arasında';
 // Garsonun göreceği TÜM mola seçenekleri; ok=false olanlar gri gösterilir (neden: why)
 function all_(s) {
-  const r = [], md = md_(), seq = CFG.SEQ[s.branch] || CFG.SEQ.opt, seen = {}, W = CFG.MAIN;
+  const r = [], md = md_(), seq = seq_(s.branch), seen = {}, W = CFG.MAIN;
   seq.forEach(q => {
     if (seen[q.k]) return; seen[q.k] = 1;
     const quota = seq.filter(x => x.k === q.k).reduce((a, x) => a + x.d, 0), rem = quota - usedK_(s, q.k);
@@ -116,7 +118,7 @@ function all_(s) {
   return r;
 }
 function opts_(s) { return all_(s).filter(o => o.ok).map(o => ({ k: o.k, n: o.n, d: o.d, full: o.full })); }
-function rnd_(s) { const T = mainT_(s); let b = 0, i = 0; for (const q of (CFG.SEQ[s.branch] || CFG.SEQ.opt)) { b += q.d; if (T < b) return i; i++; } return i; }
+function rnd_(s) { const T = mainT_(s); let b = 0, i = 0; for (const q of seq_(s.branch)) { b += q.d; if (T < b) return i; i++; } return i; }
 const isoD_ = d => d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
 const weekIso_ = () => { const o = tp_(), base = Date.UTC(+o.year, +o.month - 1, +o.day) - wd_() * 86400000; return [0, 1, 2, 3, 4, 5, 6].map(i => isoD_(new Date(base + i * 86400000))); };
 // Etkin haftalık vardiya: tarihli kayıt (shd) varsa bu haftanın tarihlerinden, yoksa son yüklenen hafta (sh)
@@ -274,7 +276,7 @@ const API = {
     const onl = staff.filter(c => c.on && !c.off).sort((a, b) => a.shStart - b.shStart || a.name.localeCompare(b.name, 'tr'));
     onl.forEach((c, i) => { if (c.sh) c.sira = i + 1; });
     if (staff.some(c => c.sh) && md >= CFG.MAIN.from * 60 && md < CFG.MAIN.to * 60) {
-      const n = (CFG.SEQ[branch] || CFG.SEQ.opt).length;
+      const n = seq_(branch).length;
       const cand = onl.filter(c => !c.active && rnd_(c) < n).sort((a, b) => rnd_(a) - rnd_(b) || (a.sira || 999) - (b.sira || 999));
       if (cand[0]) cand[0].turn = true;
     }
@@ -6720,31 +6722,33 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
   };
   // ===== 📲 WhatsApp'ta görsel paylaş =====
   window.tipShare = async () => {
-    const C = calc(), W = 900, rh = 46, pad = 34;
+    const C = calc(), W = 1400, rh = 46, pad = 34, cw = (W - 3 * pad) / 2;
     const R = C.R.filter(r => r.pay > 0 || r.h > 0), Y = C.Y.filter(y => y.d > 0);
-    const H = pad + 120 + 70 + R.length * rh + 90 + 70 + Y.length * rh + 90 + (grouped(R).length + grouped(Y).length) * rh;
+    const hs = rows => 50 + 26 + (grouped(rows).length + rows.length) * rh + rh + 8 + 30;
+    const H = pad + 90 + Math.max(hs(R), hs(Y)) + pad;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0f172a'); bg.addColorStop(1, '#1e1b4b'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    const txt = (t, x, y, f, c, a) => { g.font = f; g.fillStyle = c; g.textAlign = a || 'left'; g.fillText(t, x, y); };
+    const txt = (t, x, y, f, c, a, mw) => { g.font = f; g.fillStyle = c; g.textAlign = a || 'left'; if (mw) g.fillText(t, x, y, mw); else g.fillText(t, x, y); };
     const br = B == 'mavi' ? 'Mavi Bahçe' : 'Optimum';
-    let y = pad + 40; txt('💰 Tip Box', pad, y, 'bold 40px sans-serif', '#fff'); y += 40; txt(br + ' · ' + weekLbl(), pad, y, '24px sans-serif', '#cbd5e1');
-    const sec = (title, col, colR, rows, label, tot, vf) => {
-      y += 50; g.fillStyle = col; g.fillRect(pad, y - 30, W - 2 * pad, 44); txt(title, pad + 14, y, 'bold 24px sans-serif', '#fff'); txt('Gün', W - 300, y, 'bold 20px sans-serif', '#fff', 'center'); txt(label, W - pad - 14, y, 'bold 20px sans-serif', '#fff', 'right'); y += 26;
+    let y0 = pad + 40; txt('💰 Tip Box', pad, y0, 'bold 40px sans-serif', '#fff'); y0 += 40; txt(br + ' · ' + weekLbl(), pad, y0, '24px sans-serif', '#cbd5e1');
+    const sec = (x0, title, col, colR, rows, label, tot, vf) => {      // iki bölüm yan yana: sol = ödeme alanlar, sağ = ödeme yapanlar
+      let y = y0, gx = x0 + cw - 250, rx = x0 + cw - 14;
+      y += 50; g.fillStyle = col; g.fillRect(x0, y - 30, cw, 44); txt(title, x0 + 14, y, 'bold 24px sans-serif', '#fff'); txt('Gün', gx, y, 'bold 20px sans-serif', '#fff', 'center'); txt(label, rx, y, 'bold 20px sans-serif', '#fff', 'right'); y += 26;
       grouped(rows).forEach(([dep, rs]) => {
-        y += rh; g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(pad, y - 32, W - 2 * pad, rh);
-        txt('▸ ' + dep.toLocaleUpperCase('tr') + ' · ' + rs.length + ' kişi', pad + 14, y, 'bold 21px sans-serif', colR);
-        txt(money(rs.reduce((a, r) => a + vf(r), 0)) + ' TL', W - pad - 14, y, 'bold 20px sans-serif', colR, 'right');
+        y += rh; g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x0, y - 32, cw, rh);
+        txt('▸ ' + dep.toLocaleUpperCase('tr') + ' · ' + rs.length + ' kişi', x0 + 14, y, 'bold 21px sans-serif', colR, 'left', cw - 220);
+        txt(money(rs.reduce((a, r) => a + vf(r), 0)) + ' TL', rx, y, 'bold 20px sans-serif', colR, 'right');
         rs.forEach((r, i) => {
-          y += rh; if (i % 2) { g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(pad, y - 32, W - 2 * pad, rh); }
-          txt(r.p.name + (T.paid && T.paid[r.p.id] ? '  ✓' : ''), pad + 14, y, '24px sans-serif', T.paid && T.paid[r.p.id] ? '#86efac' : '#f1f5f9');
-          txt(String(r.d % 1 ? r.d : Math.round(r.d)), W - 300, y, '24px sans-serif', '#cbd5e1', 'center');
-          txt(money(vf(r)) + ' TL', W - pad - 14, y, 'bold 24px sans-serif', colR, 'right');
+          y += rh; if (i % 2) { g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(x0, y - 32, cw, rh); }
+          txt(r.p.name + (T.paid && T.paid[r.p.id] ? '  ✓' : ''), x0 + 14, y, '24px sans-serif', T.paid && T.paid[r.p.id] ? '#86efac' : '#f1f5f9', 'left', cw - 330);
+          txt(String(r.d % 1 ? r.d : Math.round(r.d)), gx, y, '24px sans-serif', '#cbd5e1', 'center');
+          txt(money(vf(r)) + ' TL', rx, y, 'bold 24px sans-serif', colR, 'right');
         });
       });
-      y += rh + 8; g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(pad, y - 34, W - 2 * pad, 48); txt('TOPLAM', pad + 14, y, 'bold 26px sans-serif', '#fff'); txt(money(tot) + ' TL', W - pad - 14, y, 'bold 26px sans-serif', colR, 'right');
+      y += rh + 8; g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x0, y - 34, cw, 48); txt('TOPLAM', x0 + 14, y, 'bold 26px sans-serif', '#fff'); txt(money(tot) + ' TL', rx, y, 'bold 26px sans-serif', colR, 'right');
     };
-    sec('💸 ÖDEME ALANLAR', '#047857', '#6ee7b7', R, 'Alacağı', C.pool, r => r.pay);
-    sec('🧾 ÖDEME YAPANLAR', '#b45309', '#fcd34d', Y, 'Ödeyeceği', C.pool, y2 => y2.share);
+    sec(pad, '💸 ÖDEME ALANLAR', '#047857', '#6ee7b7', R, 'Alacağı', C.pool, r => r.pay);
+    sec(2 * pad + cw, '🧾 ÖDEME YAPANLAR', '#b45309', '#fcd34d', Y, 'Ödeyeceği', C.pool, y2 => y2.share);
     const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
     const file = new File([blob], 'tip-box.png', { type: 'image/png' }), cap = '💰 Tip Box · ' + br + ' · ' + weekLbl();
     try {
@@ -8565,9 +8569,34 @@ ${P} #nv.pnv button:active,${P} #list .admbar .a:active,${P} #bnav button:active
     '#ov.tipfull .tb{width:100%!important;max-width:100%!important;min-height:100%;border-radius:18px;padding:12px 10px calc(env(safe-area-inset-bottom,0px) + 24px)}',
     '#ov.tipfull .tb *{max-width:100%}',
     '#ov.tipfull .tb-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}',
-    '#ov.tipfull .tb-act{grid-template-columns:repeat(2,minmax(0,1fr))!important}'
+    '#ov.tipfull .tb-act{grid-template-columns:repeat(2,minmax(0,1fr))!important}',
+    '#ov.tipfull .tb{min-height:0!important;padding:8px 8px 10px!important}',
+    '#ov.tipfull .tb-per{margin-bottom:6px}#ov.tipfull .tb-nav{width:32px;height:32px}#ov.tipfull .tb-wk{font-size:13px}#ov.tipfull .tb-badge{margin-top:2px;font-size:10px;padding:1px 8px}',
+    '#ov.tipfull .tb-devret{margin-bottom:6px;padding:6px;font-size:12px}#ov.tipfull .tb-devret small{display:none}',
+    '#ov.tipfull .tb-hero{padding:10px 10px 8px;border-radius:18px}#ov.tipfull .tb-pool{font-size:30px;margin:2px 0 6px}#ov.tipfull .tb-stat{padding:5px 4px}#ov.tipfull .tb-sv{font-size:16px}#ov.tipfull .tb-sl{font-size:10px}#ov.tipfull .tb-lab{font-size:11px}',
+    '#ov.tipfull .tb-seg{margin-top:8px}#ov.tipfull .tb-seg button{padding:8px 4px;font-size:13px}#ov.tipfull .tb-sum{margin-top:8px}#ov.tipfull .tb-grid{gap:6px;margin-top:8px}',
+    '#ov.tipfull .tb-p{padding:9px 8px 8px;border-radius:15px}#ov.tipfull .tb-av{width:28px;height:28px;font-size:13px}#ov.tipfull .tb-nm{font-size:13px}#ov.tipfull .tb-sub{margin-top:6px;font-size:10.5px}#ov.tipfull .tb-amt{font-size:18px}',
+    '#ov.tipfull .tb-step{margin-top:6px}#ov.tipfull .tb-step button{width:32px;height:32px;font-size:18px}#ov.tipfull .tb-step div{font-size:18px}#ov.tipfull .tb-pay{margin-top:6px;padding:6px;font-size:11.5px}',
+    '#ov.tipfull .tb-act{margin-top:8px;gap:6px}#ov.tipfull .tb-act button{padding:7px 4px;font-size:12px}#ov.tipfull .tb-act button i{display:inline;font-size:14px;margin-right:4px}#ov.tipfull .tb-act small{display:none}',
+    '#ov.tipfull .tb-big{margin-top:6px;padding:9px;font-size:13.5px}#ov.tipfull .tb-big small{display:none}#ov.tipfull .tb-foot{margin-top:6px}'
   ].join('');
   document.head.appendChild(st);
+  // içerik ekrana sığmıyorsa tüm Tip Box'ı orantılı küçült (en fazla %35)
+  (function () {
+    let raf = 0;
+    const fit = () => {
+      raf = 0;
+      const o = document.getElementById('ov'), tb = o && o.classList.contains('tipfull') && o.querySelector('.tb');
+      if (!tb) return;
+      const mb = o.querySelector('.mb'); if (mb) mb.scrollTop = 0;
+      tb.style.zoom = 1;
+      const avail = window.innerHeight - tb.getBoundingClientRect().top - 8, need = tb.scrollHeight;
+      tb.style.zoom = need > avail && avail > 100 ? Math.max(0.65, avail / need).toFixed(3) : 1;
+    };
+    const sched = () => { if (!raf) raf = requestAnimationFrame(fit); };
+    new MutationObserver(sched).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', sched);
+  })();
   let tries = 0;
   const t = setInterval(() => {
     try {
