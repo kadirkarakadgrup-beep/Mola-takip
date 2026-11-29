@@ -5925,74 +5925,71 @@ function postaCanvas(rows, dt) {
   g.fillText('Toplam ' + rows.length + ' kişi', 56, H - 50);
   return c;
 }
-window.vardShareImg = async function () {
-  const tbl = document.querySelector('.vdw table.vd');
-  if (!tbl) { msg('Önce vardiya tablosu açık olsun.'); return; }
-  const trs = Array.from(tbl.querySelectorAll('tr'));
-  const headTr = trs[0];
-  const heads = Array.from(headTr.children).slice(1, -1).map(th => Array.from(th.childNodes).filter(n => n.nodeType === 3 || (n.nodeType === 1 && n.tagName !== 'SPAN')).map(n => n.textContent.trim()).join('').trim() || th.textContent.trim());
-  const rowsData = [];
-  for (let i = 1; i < trs.length; i++) {
-    const tr = trs[i], tds = Array.from(tr.children);
-    if (tds.length === 1) { rowsData.push({ sec: tds[0].textContent.trim() }); continue; }
-    const nameTd = tds[0], name = Array.from(nameTd.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() || nameTd.textContent.replace(/[✏️🗑]/g, '').trim();
-    const cells = tds.slice(1, -1).map(td => ({ text: (td.innerText || td.textContent || '').trim(), bg: getComputedStyle(td).backgroundColor, today: td.classList.contains('tdy') }));
-    rowsData.push({ name, cells });
-  }
-  const DC = heads.length, CW = 118, NW = 200, RH = 64, HH = 56, PAD = 24, TITLE_H = 54;
-  const W = PAD * 2 + NW + DC * CW, dataRows = rowsData.filter(r => !r.sec);
-  const H = TITLE_H + HH + rowsData.length * RH + PAD * 2 + (dataRows.length === 0 ? 40 : 0);
-  if (!Number.isFinite(W) || !Number.isFinite(H) || W <= 0 || H <= 0) { msg('Görsel boyutu hesaplanamadı (W=' + W + ', H=' + H + ').'); return; }
-  const canvas = document.createElement('canvas'), scale = 2;
-  canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
-  const g = canvas.getContext('2d'); g.scale(scale, scale);
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-  g.textBaseline = 'middle';
-  g.fillStyle = '#7f1d1d'; g.font = '800 20px system-ui,Arial,sans-serif';
-  const wl = window.__vwkCur == 1 ? 'Gelecek hafta' : (window.__vwkCur == -1 ? 'Geçen hafta' : 'Bu hafta');
-  g.fillText((BR[B] || '') + ' · ' + wl + ' vardiya programı', PAD, PAD + TITLE_H / 2);
-  let y = PAD + TITLE_H;
-  g.fillStyle = '#7f1d1d'; g.fillRect(PAD, y, NW + DC * CW, HH);
-  g.fillStyle = '#ffffff'; g.font = '700 14px system-ui,Arial,sans-serif'; g.textAlign = 'left';
-  g.fillText('Personel', PAD + 10, y + HH / 2);
-  g.textAlign = 'center';
-  heads.forEach((h, i) => {
-    const lines = h.split('\n').filter(Boolean);
-    const cx = PAD + NW + i * CW + CW / 2;
-    if (lines.length > 1) { g.fillText(lines[0], cx, y + HH / 2 - 9); g.font = '600 11px system-ui,Arial,sans-serif'; g.fillStyle = '#fecaca'; g.fillText(lines.slice(1).join(' '), cx, y + HH / 2 + 9); g.fillStyle = '#ffffff'; g.font = '700 14px system-ui,Arial,sans-serif'; }
-    else g.fillText(lines[0] || '', cx, y + HH / 2);
-  });
-  y += HH;
-  rowsData.forEach(r => {
-    if (r.sec) {
-      g.fillStyle = '#fee2e2'; g.fillRect(PAD, y, NW + DC * CW, RH * 0.6);
-      g.fillStyle = '#7f1d1d'; g.font = '800 13px system-ui,Arial,sans-serif'; g.textAlign = 'left';
-      g.fillText(r.sec, PAD + 10, y + (RH * 0.6) / 2);
-      y += RH * 0.6; return;
+window.vardShareImg = async function () {      // Excel vardiya tablosuyla aynı görünüm (renkli başlangıç, bitiş, servis altında posta)
+  const wk = window.__vwkCur || 0, t0 = new Date(istIso2(0) + 'T00:00:00Z'); t0.setUTCDate(t0.getUTCDate() - (t0.getUTCDay() + 6) % 7 + wk * 7);
+  const dates = []; for (let i = 0; i < 7; i++) { const d = new Date(t0); d.setUTCDate(t0.getUTCDate() + i); dates.push(d.toISOString().slice(0, 10)); }
+  let st = stfX(); if (st.some(s => s.sec)) st = st.filter(s => s.sec);
+  st.sort((x, y) => ((x.ord || 1e9) - (y.ord || 1e9)) || x.name.localeCompare(y.name, 'tr'));
+  const sk = s => String(s.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').trim(), so = [];
+  st.forEach(s => { const k = sk(s); if (so.indexOf(k) < 0) so.push(k); });
+  st.sort((x, y) => so.indexOf(sk(x)) - so.indexOf(sk(y)));
+  const val = (s, i) => wk ? (s.shd ? s.shd[dates[i]] : undefined) : (s.sh ? s.sh[i] : undefined);
+  if (!st.some(s => dates.some((d, i) => val(s, i) !== undefined))) { msg('Bu hafta için vardiya kaydı yok.'); return; }
+  const isS = s => { const k = sk(s); return k.indexOf('SERV') == 0 || k.indexOf('EGIT') == 0; };
+  let pm = dates.map(() => ({}));
+  try { pm = await Promise.all(dates.map(d => gs('getPosta', B, d).then(r => (r && r.m) || {}).catch(() => ({})))); } catch (e) {}
+  const inv = pm.map(m => { const o = {}; Object.keys(m).forEach(k => { o[m[k]] = k; }); return o; });
+  const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'], GN = ['PAZAR', 'PAZARTESİ', 'SALI', 'ÇARŞAMBA', 'PERŞEMBE', 'CUMA', 'CUMARTESİ'];
+  const dd = d => { const x = new Date(d + 'T00:00:00Z'); return { d: x.getUTCDate(), m: x.getUTCMonth(), y: x.getUTCFullYear(), w: x.getUTCDay() }; };
+  const NW = 240, SW = 116, EW = 74, DW = SW + EW, H0 = 30, H1 = 46, HP = 50, HQ = 32, HR = 38, HS = 34, FONT = 'Arial,Helvetica,sans-serif';
+  const W = NW + 7 * DW;
+  const rowsPlan = []; let prevS = null;
+  st.forEach(s => { const k = sk(s); if (k !== prevS) { if (!(rowsPlan.length == 0 && isS(s))) rowsPlan.push({ sec: s.sec || '' }); prevS = k; } rowsPlan.push({ s: s, srv: isS(s) }); });
+  let H = H0 + H1; rowsPlan.forEach(r => { H += r.sec !== undefined ? HS : (r.srv ? HP + HQ : HR); });
+  const scale = 2, cv = document.createElement('canvas'); cv.width = Math.round(W * scale); cv.height = Math.round(H * scale);
+  const g = cv.getContext('2d'); g.scale(scale, scale); g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle';
+  const cell = (x, y, w, h, bg) => { if (bg) { g.fillStyle = bg; g.fillRect(x, y, w, h); } g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, w - 1, h - 1); };
+  const txt = (t, cx, cy, size, color, align, under, wt) => { g.font = (wt || '700') + ' ' + size + 'px ' + FONT; g.fillStyle = color; g.textAlign = align || 'center'; g.fillText(t, cx, cy); if (under) { const w = g.measureText(t).width, x0 = align == 'left' ? cx : cx - w / 2; g.fillRect(x0, cy + size * 0.55, w, 1); } };
+  const ft = (h, m) => (+h) + '.' + m;
+  const colr = h => h <= 9 ? '#FFFF00' : (h == 10 ? '#FFC000' : (h <= 13 ? '#00FFFF' : (h <= 15 ? '#92D050' : '#00B050')));
+  let y = 0;
+  cell(0, y, NW, H0); txt('TARİH', 6, y + H0 / 2, 14, '#000', 'left');
+  dates.forEach((d, i) => { const q = dd(d); cell(NW + i * DW, y, DW, H0); txt(q.d + '.' + AY[q.m] + '.' + String(q.y).slice(2), NW + i * DW + DW / 2, y + H0 / 2, 14, '#000'); });
+  y += H0;
+  const q0 = dd(dates[0]), q6 = dd(dates[6]);
+  cell(0, y, NW, H1); txt(q0.d + '/' + (q0.m + 1) + '/' + q0.y + '-' + q6.d + '/' + (q6.m + 1) + '/' + q6.y, 6, y + H1 / 2, 19, '#000', 'left');
+  dates.forEach((d, i) => { cell(NW + i * DW, y, DW, H1); txt(GN[dd(d).w], NW + i * DW + DW / 2, y + H1 / 2, 14, '#0000FF', 'center', true, '600'); });
+  y += H1;
+  rowsPlan.forEach(r => {
+    if (r.sec !== undefined) {
+      cell(0, y, NW, HS, '#FFFF00'); txt(String(r.sec).toLocaleUpperCase('tr'), 6, y + HS / 2, 14, '#000', 'left', true);
+      dates.forEach((d, i) => { cell(NW + i * DW, y, DW, HS); txt(GN[dd(d).w], NW + i * DW + DW / 2, y + HS / 2, 14, '#0000FF', 'center', true, '600'); });
+      y += HS; return;
     }
-    g.strokeStyle = '#eceff3'; g.strokeRect(PAD, y, NW, RH);
-    g.fillStyle = '#111827'; g.font = '800 13px system-ui,Arial,sans-serif'; g.textAlign = 'left';
-    wrapText(g, r.name.toLocaleUpperCase('tr'), PAD + 10, y + RH / 2, NW - 16, 15);
-    r.cells.forEach((c, i) => {
-      const x = PAD + NW + i * CW;
-      g.fillStyle = (c.bg && c.bg !== 'rgba(0, 0, 0, 0)' && c.bg !== 'transparent') ? c.bg : '#ffffff';
-      g.fillRect(x, y, CW, RH);
-      g.strokeStyle = '#eceff3'; g.strokeRect(x, y, CW, RH);
-      if (c.today) { g.strokeStyle = '#7f1d1d'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, CW - 2, RH - 2); g.lineWidth = 1; }
-      g.fillStyle = '#111827'; g.font = '700 13px system-ui,Arial,sans-serif'; g.textAlign = 'center';
-      const lines = c.text.split('\n').filter(Boolean).slice(0, 3);
-      const ly = y + RH / 2 - (lines.length - 1) * 8;
-      lines.forEach((ln, li) => g.fillText(ln, x + CW / 2, ly + li * 16));
+    const s = r.s, h = r.srv ? HP : HR;
+    cell(0, y, NW, h); txt(nice(s.name).toLocaleUpperCase('tr'), 6, y + h / 2, 15, '#000', 'left', r.srv);
+    dates.forEach((d, i) => {
+      const x = NW + i * DW, v = val(s, i);
+      if (v === undefined || v === null) { cell(x, y, SW, h); cell(x + SW, y, EW, h); return; }
+      const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(v);
+      if (v === '' || !m) { cell(x, y, SW, h, '#FF0000'); cell(x + SW, y, EW, h); txt('0.00', x + SW / 2, y + h / 2, 15, '#0000FF', 'center', true); txt('0.00', x + SW + EW / 2, y + h / 2, 14, '#0000FF', 'center', true); return; }
+      const sh = +m[1], eh = (+m[3] == 0 && sh > 0) ? 24 : +m[3];
+      cell(x, y, SW, h, colr(sh)); cell(x + SW, y, EW, h);
+      txt(ft(sh, m[2]), x + SW / 2, y + h / 2, 15, '#000'); txt(ft(eh, m[4]), x + SW + EW / 2, y + h / 2, 14, '#000');
     });
-    y += RH;
+    y += h;
+    if (r.srv) {
+      cell(0, y, NW, HQ);
+      dates.forEach((d, i) => { const x = NW + i * DW, v = val(s, i), pk = (v ? inv[i][s.id] : '') || ''; cell(x, y, SW, HQ); cell(x + SW, y, EW, HQ); if (pk) txt(pk, x + SW / 2, y + HQ / 2, 14, '#000', 'center', true); });
+      y += HQ;
+    }
   });
-  if (!dataRows.length) { g.fillStyle = '#9ca3af'; g.font = '600 13px system-ui,Arial,sans-serif'; g.textAlign = 'left'; g.fillText('Bu hafta için vardiya kaydı yok.', PAD, y + 24); }
-  const blob = await new Promise(ok => canvas.toBlob(ok, 'image/png'));
-  if (!blob) { msg('Görsel oluşturulamadı (canvas boş döndü). Tabloda çok fazla satır olabilir, farklı bir haftayı dene.'); return; }
-  const file = new File([blob], 'vardiya.png', { type: 'image/png' });
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  if (!blob) { msg('Görsel oluşturulamadı.'); return; }
+  const fn = 'vardiya_' + dates[0] + '_' + dates[6] + '.png', file = new File([blob], fn, { type: 'image/png' });
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Vardiya Programı' }); return; } } catch (e) { if (e && e.name == 'AbortError') return; }
   const url = URL.createObjectURL(blob);
-  pop('🖼 Vardiya görseli', '<img src="' + url + '" style="width:100%;border-radius:12px"><div class="shg" style="margin-top:10px"><a class="a an" href="' + url + '" download="vardiya.png">⬇ Görseli indir</a></div><p class="sub" style="margin:8px 2px;line-height:1.5">Görsele uzun basıp kaydedebilir ya da WhatsApp\'a paylaşabilirsin.</p>', true);
+  pop('🖼 Vardiya görseli', '<img src="' + url + '" style="width:100%;border-radius:12px"><div class="shg" style="margin-top:10px"><a class="a an" href="' + url + '" download="' + fn + '">⬇ Görseli indir</a></div><p class="sub" style="margin:8px 2px;line-height:1.5">Görsele uzun basıp kaydedebilir ya da WhatsApp\'a paylaşabilirsin.</p>', true);
   $('mo').textContent = 'Kapat';
 };
 function wrapText(g, text, x, y, maxW, lh) {
