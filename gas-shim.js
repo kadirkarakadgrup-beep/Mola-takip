@@ -3552,6 +3552,7 @@ const zYmNow = () => {
 const zDayNow = () => { try { return +tp_().day || 1; } catch (e) { return new Date().getDate(); } };
 const zNum = v => { let s = String(v == null ? '' : v).trim().replace(/\s/g, ''); if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return isFinite(n) ? n : 0; };
 const zPosVal = id => { const el = document.getElementById(id); if (!el) return 0; return zNum(el.value !== undefined ? el.value : el.textContent); };
+const zFarkClr = f => (Number(f) || 0) > -0.005 ? '#16a34a' : '#dc2626';   // fazlalık (veya tuttu) yeşil, eksik kırmızı
 const zPosFmt = n => { n = Math.round((Number(n) || 0) * 100) / 100; if (!n) n = 0; return n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 function zPosInp(id, v, bg) {
   const b = bg || '#fef08a';
@@ -3782,7 +3783,7 @@ window.zPosCalc = function () {
     const tEl = document.getElementById('zg_' + i + '_toplam');
     const fEl = document.getElementById('zg_' + i + '_fark');
     if (tEl) tEl.textContent = zPosFmt(rowSum);
-    if (fEl) { fEl.textContent = zPosFmt(rowSum - ciro); fEl.style.color = Math.abs(rowSum - ciro) < 0.005 ? '#16a34a' : '#dc2626'; }
+    if (fEl) { fEl.textContent = zPosFmt(rowSum - ciro); fEl.style.color = zFarkClr(rowSum - ciro); }
   }
   ZG_COLS.forEach(c => {
     const el = document.getElementById('zg_tot_' + c);
@@ -3791,7 +3792,7 @@ window.zPosCalc = function () {
   const setT = (id, n) => { const e = document.getElementById(id); if (e) e.textContent = zPosFmt(n); };
   setT('zg_tot_toplam', colTot.toplam);
   setT('zg_tot_ciro', colTot.ciro);
-  setT('zg_tot_fark', colTot.toplam - colTot.ciro);
+  setT('zg_tot_fark', colTot.toplam - colTot.ciro); { const e = document.getElementById('zg_tot_fark'); if (e) e.style.color = zFarkClr(colTot.toplam - colTot.ciro); }
   setT('zg_tot_check', colTot.check);
   // Özet
   setT('oz_nakit', colTot.nakit);
@@ -3804,7 +3805,7 @@ window.zPosCalc = function () {
     (ZPOS_FARK_MAP[p.id] || []).forEach(lab => { extraSum += zPosVal('zex_' + lab.replace(/[^a-zA-Z0-9]/g, '_')); });
     const fark = k - (pk + extraSum) - qr;
     const el = document.getElementById('zfark_' + p.id);
-    if (el) { el.textContent = zPosFmt(fark); el.style.color = Math.abs(fark) < 0.005 ? '#16a34a' : '#dc2626'; }
+    if (el) { el.textContent = zPosFmt(fark); el.style.color = zFarkClr(fark); }
   });
   // TOPLAM KASA
   let tPk = 0, tN = 0, tK = 0, tQr = 0, tKf = 0, tNf = 0;
@@ -3813,7 +3814,7 @@ window.zPosCalc = function () {
     tQr += zPosVal('zqr_' + p.id); tKf += zPosVal('zkf_' + p.id); tNf += zPosVal('znf_' + p.id);
   });
   ZPOS_EXTRA.forEach(lab => { tPk += zPosVal('zex_' + lab.replace(/[^a-zA-Z0-9]/g, '_')); });
-  setT('ztk_fark', tK - tPk - tQr); setT('ztk_pk', tPk + tQr); setT('ztk_n', tN); setT('ztk_k', tK); setT('ztk_qr', tQr); setT('ztk_kf', tKf); setT('ztk_nf', tNf);
+  setT('ztk_fark', tK - tPk - tQr); { const e = document.getElementById('ztk_fark'); if (e) e.style.color = zFarkClr(tK - tPk - tQr); } setT('ztk_pk', tPk + tQr); setT('ztk_n', tN); setT('ztk_k', tK); setT('ztk_qr', tQr); setT('ztk_kf', tKf); setT('ztk_nf', tNf);
   // Yemek POS toplam + FARK (Excel: F55-B20 vb.)
   let yGrand = 0;
   ZPOS_YEMEK.forEach(name => {
@@ -3824,7 +3825,7 @@ window.zPosCalc = function () {
     const gk = ZPOS_YEMEK_KEY[name];
     const gTot = colTot[gk] || 0;
     const fEl = document.getElementById('zyf_' + key);
-    if (fEl) { fEl.textContent = zPosFmt(s - gTot); fEl.style.color = Math.abs(s - gTot) < 0.005 ? '#16a34a' : '#dc2626'; }
+    if (fEl) { fEl.textContent = zPosFmt(s - gTot); fEl.style.color = zFarkClr(s - gTot); }
   });
   setT('zy_grand', yGrand);
   setT('oz_ykpos', yGrand);
@@ -8623,4 +8624,17 @@ ${P} #nv.pnv button:active,${P} #list .admbar .a:active,${P} #bnav button:active
       }, 250);
     } catch (e) {}
   }, 250);
+})();
+
+// ===== Mola süresi rengi: akarken yeşil, durdurulunca turuncu, süre aşılınca kırmızı =====
+(function () {
+  const st = document.createElement('style');
+  st.id = 'tmColors';
+  st.textContent = [
+    'html body #list .card .tm,html body .card .tm{background:none!important;-webkit-text-fill-color:#16a34a!important;color:#16a34a!important}',
+    'html body #list .card.pz .tm,html body .card.pz .tm{-webkit-text-fill-color:#d97706!important;color:#d97706!important}',
+    'html body #list .card.late .tm,html body .card.late .tm{-webkit-text-fill-color:#dc2626!important;color:#dc2626!important}',
+    'html body #list .card.late{background:#fff1f2!important;border-color:#dc2626!important}'
+  ].join('\n');
+  document.head.appendChild(st);
 })();
