@@ -8850,3 +8850,53 @@ ${PX} #nv.pnv button.t86 .bdg{background:linear-gradient(180deg,#f43f5e 0%,#be12
   const st = document.createElement('style'); st.id = 'v77btn3d'; st.textContent = css; document.head.appendChild(st);
   try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v77'; } catch (e) {}
 })();
+
+// ===== v78: Resim-2 görünümü — parlak altın metal çerçeve + iç oyuk + büyük parlak ikonlar =====
+(function () {
+  const PX = 'html:root body' + '.hg'.repeat(11);
+  const RIM = 'linear-gradient(160deg,#fff3c4 0%,#e9c46a 22%,#a8782a 50%,#f1d37a 78%,#8a6420 100%)';
+  const S = a => a.map(x => PX + ' ' + x).join(',');
+  const act = sel => sel.split(',').map(s => s.trim() + ':active').join(',');
+  // inner: iç yüzey · w: çerçeve kalınlığı · t: alt kalınlık · tc: kalınlık rengi
+  const bev = (sel, inner, w, t, tc, pressable) => `${sel}{border:${w}px solid transparent!important;background:${inner} padding-box,${RIM} border-box!important;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.78),inset 0 2px 3px rgba(255,255,255,.2),inset 0 -4px 8px rgba(0,0,0,.65),0 ${t}px 0 ${tc},0 ${t * 2 + 2}px 18px rgba(0,0,0,.78),0 0 16px rgba(243,208,120,.22)!important}
+${pressable ? `${act(sel)}{transform:translateY(${t - 2}px)!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.8),inset 0 2px 5px rgba(0,0,0,.7),0 2px 0 ${tc},0 4px 8px rgba(0,0,0,.6),0 0 10px rgba(243,208,120,.25)!important}` : ''}`;
+  const BODY = 'radial-gradient(120% 100% at 50% 0%,#34343f 0%,#17171d 55%,#0d0d11 100%)';
+  const PILL = 'radial-gradient(120% 130% at 50% 0%,#1d1d25 0%,#050507 100%)';
+  const HERO = 'linear-gradient(155deg,#7f1022 0%,#430812 55%,#1c070b 100%)';
+  const css = `
+/* ana kutucuklar (Hızlı İşlemler) */
+${bev(S(['#nv.pnv button']), BODY, 3, 6, '#07070a', true)}
+${bev(S(['#nv.pnv button.on']), 'radial-gradient(120% 100% at 50% 0%,#8a1428 0%,#4a0a15 60%,#26060c 100%)', 3, 6, '#07070a', true)}
+${bev(S(['#nv.pnv button.t86']), 'radial-gradient(120% 100% at 50% 0%,#5a1220 0%,#2a0a11 60%,#14060a 100%)', 3, 6, '#07070a', true)}
+/* ikonlar: büyük, parlak, arkada altın ışık */
+${PX} #nv.pnv button i{width:52px!important;height:52px!important;font-size:34px!important;border-radius:50%!important;background:radial-gradient(circle at 50% 45%,rgba(243,208,120,.32) 0%,rgba(243,208,120,.08) 55%,transparent 72%)!important;filter:drop-shadow(0 5px 6px rgba(0,0,0,.75)) drop-shadow(0 0 10px rgba(243,208,120,.35))!important}
+${PX}.adm #nv.pnv.ynv button i{width:44px!important;height:44px!important;font-size:30px!important}
+
+/* Molaya Çık (kırmızı) · Profil Değiştir (koyu) */
+${bev(S(['button.a.mola', '#list .grid.one .card .btns button.a.mola']), 'linear-gradient(180deg,#e02828 0%,#b31212 100%)', 3, 6, '#6e0808', true)}
+${bev(S(['#list>button.a.x']), 'linear-gradient(180deg,#4b5563 0%,#272e38 100%)', 3, 6, '#14181f', true)}
+
+/* sayaçlar · tarih · mola kartları */
+${bev(S(['#list .stats .st']), PILL, 2.5, 4, '#050507', false)}
+${bev(S(['.dt', '#list>.dt', '#list>.dt[data-f]']), PILL, 2.5, 4, '#050507', false)}
+${bev(S(['#list .grid .card']), 'linear-gradient(165deg,#22222b 0%,#0e0e13 100%)', 2.5, 4, '#050507', false)}
+
+/* Telsiz · Mesaj · Postalar · Menü */
+${bev(S(['#list .admbar .a']), 'linear-gradient(160deg,#2b2f3a 0%,#171a21 100%)', 2, 4, '#07070a', true)}
+${bev(S(['#list .admbar .a.an']), 'linear-gradient(180deg,#b91c1c 0%,#6b0f0f 100%)', 2, 4, '#3f0707', true)}
+${bev(S(['#list .admbar .a.off']), 'linear-gradient(180deg,#d97706 0%,#78350f 100%)', 2, 4, '#451a03', true)}
+${bev(S(['#list .admbar .a.ed']), 'linear-gradient(160deg,#34353b 0%,#1d1e22 100%)', 2, 4, '#07070a', true)}
+
+/* üst kartlar */
+${bev(S(['#list .hi', '.adm header.hd']), HERO, 3, 5, '#1a0509', false)}
+/* şube sekmesi (aktif) */
+${bev(S(['.top .tab.on', '.top .tab.m.on']), 'linear-gradient(180deg,#dc2626 0%,#881313 100%)', 2, 3, '#4a0a0a', false)}
+/* alt dock */
+${bev(S(['#bnav']), 'linear-gradient(#101015,#0b0b0f)', 3, 4, '#050507', false)}
+${PX} #bnav{border-radius:28px!important}
+`;
+  const old = document.getElementById('v78rim'); if (old) old.remove();
+  const st = document.createElement('style'); st.id = 'v78rim'; st.textContent = css; document.head.appendChild(st);
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v78'; } catch (e) {}
+})();
