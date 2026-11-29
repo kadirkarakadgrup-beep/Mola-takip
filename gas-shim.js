@@ -2051,7 +2051,7 @@ async function renderPg(cache,vv0,ret){
     }else{
       title='🗓️ Haftalık Şhift';
       const si=await gs('getShiftImg',B).catch(()=>null);window.__shi=(si&&si.img)?si:null;
-      acts=(adm?b('shiftXlsPick()','📎 Vardiya Excel yükle','an')+b('postaUI()','📋 Postalar')+b('shAdd()','➕ Vardiyaya kişi ekle')+(window.__shi?b('shImgDel()','🗑 Görseli kaldır','off'):'')+b('shiftClr()','🗑 Tabloyu temizle','off'):'');
+      acts=(adm?b('shiftXlsPick()','📎 Vardiya Excel yükle','an')+(window.__vtab!='m'?b('vardShareImg()','📤 WhatsApp\'a gönder'):'')+b('postaUI()','📋 Postalar')+b('shAdd()','➕ Vardiyaya kişi ekle')+(window.__shi?b('shImgDel()','🗑 Görseli kaldır','off'):'')+b('shiftClr()','🗑 Tabloyu temizle','off'):'');
       body=vtBar()+(window.__vtab=='m'?mesaiHtml():(window.__shi?`<div class="simg"><div class="simgh">🖼 Güncel vardiya görseli<span>${new Date(si.t).toLocaleDateString('tr-TR')}</span></div><img src="${si.img}" alt="Vardiya" onclick="showShImg()"><div class="simgt">Büyütmek için dokun</div></div>`:'')+vardHtml());
     }
   }catch(e){body='<div class="err">'+esc(emsg(e))+'</div>';}
@@ -5925,6 +5925,37 @@ function postaCanvas(rows, dt) {
   g.fillText('Toplam ' + rows.length + ' kişi', 56, H - 50);
   return c;
 }
+window.vardShareImg = async function () {
+  const tbl = document.querySelector('.vdw table.vd');
+  if (!tbl) { msg('Önce vardiya tablosu açık olsun.'); return; }
+  const clone = tbl.cloneNode(true);
+  clone.querySelectorAll('tr').forEach(tr => { const n = tr.children.length; if (n > 1) tr.removeChild(tr.children[n - 1]); });   // Mesai sütununu kaldır
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'display:inline-block;background:#fff;padding:16px;font-family:system-ui,Arial,sans-serif';
+  const h2 = document.createElement('div');
+  h2.style.cssText = 'font:800 15px/1.3 system-ui,Arial;color:#7f1d1d;margin-bottom:10px';
+  h2.textContent = BR[B] + ' · ' + (window.__vwkCur == 1 ? 'Gelecek hafta' : (window.__vwkCur == -1 ? 'Geçen hafta' : 'Bu hafta')) + ' vardiya programı';
+  const cw = document.createElement('div'); cw.className = 'vdw'; cw.style.cssText = 'border:1px solid #e5e7eb;border-radius:12px;overflow:hidden'; cw.appendChild(clone);
+  wrap.appendChild(h2); wrap.appendChild(cw);
+  const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-99999px;top:0'; host.appendChild(wrap); document.body.appendChild(host);
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const w = wrap.offsetWidth, h = wrap.offsetHeight;
+  const css = Array.from(document.querySelectorAll('style')).map(s => s.textContent).join('\n');
+  const xml = new XMLSerializer().serializeToString(wrap);
+  document.body.removeChild(host);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style>' + css + '</style>' + xml + '</div></foreignObject></svg>';
+  const img = new Image();
+  try { await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }); }
+  catch (e) { msg('Görsel oluşturulamadı.'); return; }
+  const scale = 2, canvas = document.createElement('canvas'); canvas.width = w * scale; canvas.height = h * scale;
+  const ctx = canvas.getContext('2d'); ctx.scale(scale, scale); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+  const blob = await new Promise(ok => canvas.toBlob(ok, 'image/png'));
+  const file = new File([blob], 'vardiya.png', { type: 'image/png' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Vardiya Programı' }); return; } } catch (e) { if (e && e.name == 'AbortError') return; }
+  const url = URL.createObjectURL(blob);
+  pop('🖼 Vardiya görseli', '<img src="' + url + '" style="width:100%;border-radius:12px"><div class="shg" style="margin-top:10px"><a class="a an" href="' + url + '" download="vardiya.png">⬇ Görseli indir</a></div><p class="sub" style="margin:8px 2px;line-height:1.5">Görsele uzun basıp kaydedebilir ya da WhatsApp\'a paylaşabilirsin.</p>', true);
+  $('mo').textContent = 'Kapat';
+};
 window.postaShare = async function () {
   const wk = {}; pgSrv().forEach(w => { wk[w.s.id] = w; });
   const rows = PL.filter(p => PA[p] && wk[PA[p]]).map(p => ({ x: wk[PA[p]], p: p }));
