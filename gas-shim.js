@@ -5930,7 +5930,7 @@ window.vardShareImg = async function () {
   if (!tbl) { msg('Önce vardiya tablosu açık olsun.'); return; }
   const trs = Array.from(tbl.querySelectorAll('tr'));
   const headTr = trs[0];
-  const heads = Array.from(headTr.children).slice(0, -1).map(th => Array.from(th.childNodes).filter(n => n.nodeType === 3 || (n.nodeType === 1 && n.tagName !== 'SPAN')).map(n => n.textContent.trim()).join('').trim() || th.textContent.trim());
+  const heads = Array.from(headTr.children).slice(1, -1).map(th => Array.from(th.childNodes).filter(n => n.nodeType === 3 || (n.nodeType === 1 && n.tagName !== 'SPAN')).map(n => n.textContent.trim()).join('').trim() || th.textContent.trim());
   const rowsData = [];
   for (let i = 1; i < trs.length; i++) {
     const tr = trs[i], tds = Array.from(tr.children);
@@ -5942,8 +5942,9 @@ window.vardShareImg = async function () {
   const DC = heads.length, CW = 118, NW = 200, RH = 64, HH = 56, PAD = 24, TITLE_H = 54;
   const W = PAD * 2 + NW + DC * CW, dataRows = rowsData.filter(r => !r.sec);
   const H = TITLE_H + HH + rowsData.length * RH + PAD * 2 + (dataRows.length === 0 ? 40 : 0);
+  if (!Number.isFinite(W) || !Number.isFinite(H) || W <= 0 || H <= 0) { msg('Görsel boyutu hesaplanamadı (W=' + W + ', H=' + H + ').'); return; }
   const canvas = document.createElement('canvas'), scale = 2;
-  canvas.width = W * scale; canvas.height = H * scale;
+  canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
   const g = canvas.getContext('2d'); g.scale(scale, scale);
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
   g.textBaseline = 'middle';
@@ -5987,6 +5988,7 @@ window.vardShareImg = async function () {
   });
   if (!dataRows.length) { g.fillStyle = '#9ca3af'; g.font = '600 13px system-ui,Arial,sans-serif'; g.textAlign = 'left'; g.fillText('Bu hafta için vardiya kaydı yok.', PAD, y + 24); }
   const blob = await new Promise(ok => canvas.toBlob(ok, 'image/png'));
+  if (!blob) { msg('Görsel oluşturulamadı (canvas boş döndü). Tabloda çok fazla satır olabilir, farklı bir haftayı dene.'); return; }
   const file = new File([blob], 'vardiya.png', { type: 'image/png' });
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Vardiya Programı' }); return; } } catch (e) { if (e && e.name == 'AbortError') return; }
   const url = URL.createObjectURL(blob);
