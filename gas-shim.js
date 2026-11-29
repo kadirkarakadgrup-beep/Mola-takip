@@ -8555,3 +8555,43 @@ ${P} #nv.pnv button:active,${P} #list .admbar .a:active,${P} #bnav button:active
     } catch (e) {}
   }, 500);
 })();
+
+// ===== Tip Box: tam ekran + yana kayma yok =====
+(function () {
+  const st = document.createElement('style');
+  st.textContent = [
+    '#ov.tipfull .mb{overflow-x:hidden!important;overscroll-behavior-x:none;touch-action:pan-y}',
+    '#ov.tipfull .mb #mf{width:100%!important;max-width:100%!important;overflow-x:hidden!important}',
+    '#ov.tipfull .tb{width:100%!important;max-width:100%!important;min-height:100%;border-radius:18px;padding:12px 10px calc(env(safe-area-inset-bottom,0px) + 24px)}',
+    '#ov.tipfull .tb *{max-width:100%}',
+    '#ov.tipfull .tb-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}',
+    '#ov.tipfull .tb-act{grid-template-columns:repeat(2,minmax(0,1fr))!important}'
+  ].join('');
+  document.head.appendChild(st);
+  let tries = 0;
+  const t = setInterval(() => {
+    try {
+      if (++tries > 80) { clearInterval(t); return; }
+      if (typeof window.tipUI !== 'function' || typeof window.pop !== 'function') return;
+      clearInterval(t);
+      const p0 = window.pop;
+      window.pop = function () { const o = document.getElementById('ov'); if (o) o.classList.remove('tipfull'); return p0.apply(this, arguments); };
+      const t0 = window.tipUI;
+      window.tipUI = function () {
+        const r = t0.apply(this, arguments);
+        const o = document.getElementById('ov');
+        if (o) { o.classList.add('zfull', 'tipfull'); }
+        return r;
+      };
+      // yana kaymayı her durumda sıfırla
+      setInterval(() => {
+        try {
+          const o = document.getElementById('ov'); if (!o || o.hidden || !o.classList.contains('tipfull')) return;
+          const mb = o.querySelector('.mb');
+          if (mb && mb.scrollLeft) mb.scrollLeft = 0;
+          if (o.scrollLeft) o.scrollLeft = 0;
+        } catch (e) {}
+      }, 250);
+    } catch (e) {}
+  }, 250);
+})();
