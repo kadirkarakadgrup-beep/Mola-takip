@@ -8659,87 +8659,106 @@ ${P} #nv.pnv button:active,${P} #list .admbar .a:active,${P} #bnav button:active
   document.head.appendChild(st);
 })();
 
-// ===== v74: Yakut & Altın tasarım (yönetici + personel) · Tip Box kaldırıldı · Ciro/Ortalama sağda =====
+// ===== v75: 3D Premium Yakut & Altın tasarım — yönetici + personel · Tip Box yok · Ciro/Ortalama sağda =====
 (function () {
   const PP = 'html:root body.hg.hg.hg.hg.hg', NV = PP + ' #nv.pnv';
-  const GOLD = 'rgba(212,175,55,.38)';
-  const HERO = 'linear-gradient(145deg,#6e0d1d 0%,#3a0710 55%,#16090c 100%)';
-  const GLASS = 'linear-gradient(160deg,rgba(34,34,42,.9) 0%,rgba(18,18,23,.95) 100%)';
-  const TILE = 'linear-gradient(165deg,rgba(40,40,48,.92) 0%,rgba(20,20,26,.96) 100%)';
+  const GL = 'rgba(243,208,120,.62)';                       // altın kenar
+  const HERO = 'linear-gradient(155deg,#7f1022 0%,#430812 55%,#1c070b 100%)';
+  const HERO_SH = '0 20px 35px -10px rgba(0,0,0,.85),0 8px 20px -5px rgba(185,28,28,.35),inset 0 1.5px 1px rgba(255,255,255,.3),inset 0 -3px 6px rgba(0,0,0,.6)';
+  const TILE = 'linear-gradient(160deg,#272730 0%,#16161c 60%,#101014 100%)';
+  const TILE_SH = '0 10px 18px -4px rgba(0,0,0,.85),0 3px 0 #09090c,0 0 14px rgba(243,208,120,.12),inset 0 1px 1px rgba(255,255,255,.16),inset 0 -2px 4px rgba(0,0,0,.65)';
+  const TILE_ON = '0 3px 8px -2px rgba(0,0,0,.9),0 0 0 #09090c,inset 0 2px 5px rgba(0,0,0,.8)';
+  const GLASS = 'linear-gradient(165deg,rgba(32,32,40,.92) 0%,rgba(15,15,20,.96) 100%)';
+  const GLASS_SH = '0 12px 24px -6px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.14)';
   const css = `
-/* palet: hem gündüz hem karanlık modda koyu yakut/obsidyen */
-${PP}{--bg:#0b0b0e;--card:#1c1c22;--card2:#121217;--tx:#f8fafc;--mu:#94a3b8;--ln:rgba(255,255,255,.09);--sh:rgba(0,0,0,.6);--nav:rgba(16,16,22,.9);--navtx:#94a3b8;--chip:rgba(251,191,36,.16);--chiptx:#fcd34d;
-  background:radial-gradient(circle at top,#1f0a0e 0%,#0b0b0e 45%,#070709 100%) fixed!important;color:#f8fafc!important}
+/* ---- zemin + palet (gündüz/karanlık fark etmez) ---- */
+${PP}{--bg:#0b0b0e;--card:#1c1c22;--card2:#121217;--tx:#f8fafc;--mu:#94a3b8;--ln:rgba(255,255,255,.09);--sh:rgba(0,0,0,.6);--nav:rgba(14,14,19,.94);--navtx:#94a3b8;--chip:rgba(251,191,36,.16);--chiptx:#fcd34d;
+  background:radial-gradient(circle at 50% 0%,#2a080e 0%,#0d0d12 40%,#070709 100%) fixed!important;color:#f8fafc!important}
 html:root:has(body.hg.hg.hg.hg.hg){background:#0b0b0e!important}
 
-/* ÜST KART — personel */
-${PP} #list .hi{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;grid-template-areas:". av tp" "nm nm nm" "ps ps ps"!important;margin:0 0 12px!important;padding:16px 12px 14px!important;border-radius:28px!important;background:${HERO}!important;border:1px solid ${GOLD}!important;box-shadow:0 20px 40px -15px rgba(200,16,46,.45),inset 0 1px 1px rgba(255,255,255,.22)!important;overflow:hidden}
-${PP} .hi::before,${PP} .hi::after{display:none!important;content:none!important}
-${PP} #list .hi>b{background:linear-gradient(135deg,#f59e0b,#fde68a 55%,#d97706)!important;color:#3a0710!important;border:3px solid #2a080e!important;box-shadow:0 0 0 3px rgba(251,191,36,.75),0 12px 24px rgba(0,0,0,.55)!important}
+/* ---- eski kırmızı-beyaz kesikli çerçeveler tamamen kapalı ---- */
+${PP} header.hd::before,${PP} header.hd::after,${PP} .hi::before,${PP} .hi::after,
+${NV} button::after,${PP} #list .admbar .a::after,${PP} #pg .pgh button.a::after,
+${PP}.hasbn #list button.a::after,${PP}.hasbn #list .btns button::after{display:none!important;content:none!important;background:none!important}
+
+/* ---- ÜST KART: yönetici ---- */
+${PP}.adm header.hd{background:${HERO}!important;border:1px solid ${GL}!important;border-radius:28px!important;margin:0 0 12px!important;padding:16px 14px 18px!important;box-shadow:${HERO_SH}!important;text-align:center}
+${PP} header.hd .adl{background:#fff!important;border-radius:18px!important;box-shadow:0 10px 20px rgba(0,0,0,.6),inset 0 2px 3px #fff,0 0 0 3px rgba(243,208,120,.75)!important}
+${PP} header.hd .hn{background:rgba(10,10,14,.92)!important;color:#fde68a!important;border:1px solid rgba(251,191,36,.45)!important;border-radius:999px!important;font-weight:800!important;box-shadow:0 6px 15px rgba(0,0,0,.7),inset 0 1px 1px rgba(255,255,255,.2)!important}
+${PP} header.hd .hn::before{display:none!important}
+${PP} header.hd .vt{top:12px!important;bottom:auto!important;right:14px!important;background:rgba(0,0,0,.5)!important;border:1px solid rgba(251,191,36,.3)!important;color:#fcd34d!important;border-radius:999px!important;padding:2px 8px!important;font-size:10px!important;font-weight:700!important;opacity:1!important}
+
+/* ---- ÜST KART: personel (foto ortada · Ciro/Ortalama sağda · Tip Box yok) ---- */
+${PP} #list .hi{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;grid-template-areas:". av tp" "nm nm nm" "ps ps ps"!important;margin:0 0 12px!important;padding:16px 12px 14px!important;border-radius:28px!important;background:${HERO}!important;border:1px solid ${GL}!important;box-shadow:${HERO_SH}!important;overflow:hidden}
+${PP} #list .hi>b{background:linear-gradient(135deg,#f59e0b,#fde68a 55%,#d97706)!important;color:#3a0710!important;border:3px solid #2a080e!important;box-shadow:0 0 0 3px rgba(243,208,120,.8),0 12px 24px rgba(0,0,0,.6)!important}
 ${PP} #list .hi .hi1{color:#fff!important;font-size:18px!important;font-weight:800!important}
-/* Tip Box tamamen kaldırıldı */
 ${PP} .hi #hitip,${PP} #hitip{display:none!important}
-/* Ciro / Ortalama sağ tarafta */
 ${PP} #list .hi #himy{grid-area:tp!important;justify-self:end!important;align-self:center!important;text-align:right!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;color:#fecdd3!important;font-size:11px!important;line-height:1.35!important;white-space:normal!important}
 ${PP} #list .hi #himy div,${PP} #list .hi #himy span{text-align:right!important;color:#fecdd3!important}
 ${PP} #list .hi #himy .sv2{display:block!important;color:#fff!important;font-size:13.5px!important;font-weight:800!important;margin-top:1px!important}
-${PP} #list .hi #hipost{background:rgba(0,0,0,.38)!important;border:1px solid rgba(255,255,255,.12)!important;color:#ffe4e6!important;border-radius:999px!important;padding:5px 14px!important}
+${PP} #list .hi #hipost{background:rgba(0,0,0,.4)!important;border:1px solid rgba(255,255,255,.14)!important;color:#ffe4e6!important;border-radius:999px!important;padding:5px 14px!important}
 ${PP} #list .hi #hipost .sv2{color:#fcd34d!important}
 
-/* ÜST KART — yönetici */
-${PP}.adm header.hd{background:${HERO}!important;border:1px solid ${GOLD}!important;border-radius:28px!important;margin:0 0 12px!important;padding:16px 14px 18px!important;box-shadow:0 20px 40px -15px rgba(200,16,46,.45),inset 0 1px 1px rgba(255,255,255,.22)!important}
-${PP} header.hd .hn{background:rgba(10,10,14,.92)!important;color:#f3d078!important;border:1px solid rgba(251,191,36,.5)!important;box-shadow:0 8px 20px rgba(0,0,0,.6)!important}
-${PP} header.hd .hn::before{background:#f3d078!important}
-${PP} header.hd .adl{box-shadow:0 10px 20px -8px rgba(0,0,0,.6),0 0 0 3px rgba(251,191,36,.75)!important}
+/* ---- 3D BUTON KARTLARI (personel + yönetici) ---- */
+${NV}::before{color:#e2e8f0!important}
+${NV} button{background:${TILE}!important;color:#f1f5f9!important;font-weight:700!important;border:1.5px solid ${GL}!important;border-top-color:rgba(255,236,170,.9)!important;border-radius:20px!important;box-shadow:${TILE_SH}!important;transition:transform .12s ease,box-shadow .12s ease!important;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+${NV} button:active{transform:translateY(3px)!important;box-shadow:${TILE_ON}!important;border-color:rgba(243,208,120,.9)!important}
+${NV} button i{background:transparent!important;border:0!important;box-shadow:none!important;width:44px!important;height:44px!important;font-size:30px!important;filter:drop-shadow(0 4px 5px rgba(0,0,0,.7)) drop-shadow(0 0 8px rgba(243,208,120,.28))}
+${PP}.adm ${'#nv.pnv.ynv'} button i{width:38px!important;height:38px!important;font-size:27px!important}
+${NV} button.on{background:linear-gradient(160deg,#6b0f1f 0%,#2e0810 100%)!important;border-color:rgba(253,224,71,.8)!important}
+${NV} button[data-upl]{background:${TILE}!important;border:1.5px solid rgba(251,191,36,.8)!important}
+${NV} button.t86{background:linear-gradient(160deg,#3d0f17 0%,#1a070b 100%)!important;border:1.5px solid rgba(248,113,113,.75)!important}
+${NV} button.t86 i{background:transparent!important}
+${NV} button.t86 .bdg{background:#e11d48!important;border:1px solid rgba(255,255,255,.35)!important;box-shadow:0 3px 8px rgba(0,0,0,.7)!important}
 
-/* tarih rozeti */
-${PP} .dt{background:${GLASS}!important;color:#e2e8f0!important;border:1px solid rgba(255,255,255,.09)!important;box-shadow:0 8px 18px -8px rgba(0,0,0,.6)!important}
+/* ---- şube seçici: gömme havuz ---- */
+${PP} .top{background:#0c0c10!important;border:1px solid rgba(255,255,255,.08)!important;border-radius:999px!important;padding:5px!important;box-shadow:inset 0 4px 10px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.08)!important}
+${PP} .top .tab{border-radius:999px!important;color:#94a3b8!important;background:transparent!important;box-shadow:none!important;border:1px solid transparent!important}
+${PP} .top .tab.on,${PP} .top .tab.m.on{background:linear-gradient(180deg,#dc2626 0%,#881313 100%)!important;color:#fff!important;font-weight:800!important;border:1px solid rgba(253,224,71,.5)!important;box-shadow:0 6px 15px rgba(220,38,38,.45),inset 0 1.5px 1px rgba(255,255,255,.4),inset 0 -2px 4px rgba(0,0,0,.5)!important}
 
-/* şube seçici */
-${PP} .top{background:${GLASS}!important;border:1px solid rgba(255,255,255,.09)!important;border-radius:999px!important;padding:5px!important;box-shadow:0 8px 18px -8px rgba(0,0,0,.6)!important}
-${PP} .top .tab{border-radius:999px!important;color:#cbd5e1!important;background:transparent!important;box-shadow:none!important;border:1px solid transparent!important}
-${PP} .top .tab.on,${PP} .top .tab.m.on{background:linear-gradient(135deg,#b91c1c 0%,#7f1d1d 100%)!important;color:#fff!important;border:1px solid rgba(251,191,36,.5)!important;box-shadow:0 4px 15px rgba(185,28,28,.5),inset 0 1px 1px rgba(255,255,255,.3)!important}
+/* ---- tarih rozeti ---- */
+${PP} .dt{background:${GLASS}!important;color:#fde68a!important;font-weight:800!important;border:1.5px solid ${GL}!important;box-shadow:${GLASS_SH}!important}
 
-/* mola kartı + sayaç */
-${PP} #list .card{background:${GLASS}!important;border:1px solid rgba(251,191,36,.28)!important;box-shadow:0 10px 25px -5px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.12)!important;color:#f8fafc!important;border-radius:24px!important}
-${PP} #list .grid:not(.one) .card{border-radius:14px!important}
-${PP} #list .card.on{border-color:rgba(251,191,36,.5)!important}
-${PP} #list .card .nm{color:#fff!important}
-${PP} #list .card .tm{color:#34d399!important;text-shadow:0 0 14px rgba(52,211,153,.4)!important}
-${PP} #list .card.pz .tm{color:#facc15!important}
-${PP} #list .card .chip{background:rgba(245,158,11,.14)!important;color:#fde68a!important;border:1px solid rgba(251,191,36,.32)!important}
-${PP} #list .card .chip.cur{background:rgba(255,255,255,.05)!important;color:#e2e8f0!important;border-color:rgba(255,255,255,.14)!important}
-${PP} #list .card .chip.left,${PP} #list .card .sub{background:rgba(244,63,94,.14)!important;color:#fecdd3!important}
-${PP} #list .card button.a.end{background:linear-gradient(180deg,#1e222b 0%,#0f1116 100%)!important;color:#fff!important;border:1px solid rgba(212,175,55,.5)!important;box-shadow:0 8px 20px rgba(0,0,0,.7),inset 0 1px 1px rgba(255,255,255,.18)!important}
+/* ---- Telsiz / Mesaj / Postalar / Menü kapsülleri ---- */
+${PP} #list .admbar .a{border-radius:26px!important;color:#fff!important;font-weight:800!important;border:1px solid rgba(255,255,255,.2)!important;border-top-color:rgba(255,255,255,.34)!important;text-shadow:0 1px 2px rgba(0,0,0,.6);background:linear-gradient(160deg,#2b2f3a 0%,#171a21 100%)!important;box-shadow:0 6px 12px rgba(0,0,0,.7),0 2px 0 #09090c,inset 0 1px 1px rgba(255,255,255,.25)!important}
+${PP} #list .admbar .a.an{background:linear-gradient(180deg,#b91c1c 0%,#6b0f0f 100%)!important;box-shadow:0 6px 12px rgba(0,0,0,.7),0 2px 0 #3f0707,inset 0 1px 1px rgba(255,255,255,.35)!important}
+${PP} #list .admbar .a.off{background:linear-gradient(180deg,#d97706 0%,#78350f 100%)!important;box-shadow:0 6px 12px rgba(0,0,0,.7),0 2px 0 #451a03,inset 0 1px 1px rgba(255,255,255,.35)!important}
+${PP} #list .admbar .a.ed{background:linear-gradient(160deg,#34353b 0%,#1d1e22 100%)!important}
+${PP} #list .admbar .a:active{transform:translateY(2px)!important}
+${PP} #list>button.a:not(.end){background:${TILE}!important;color:#f1f5f9!important;border:1.5px solid ${GL}!important;box-shadow:${TILE_SH}!important}
 
-/* sayaçlar (Molada / Süre aşan / Vardiyada / Toplam) */
-${PP} #list .stats .st{background:${GLASS}!important;border:1px solid rgba(255,255,255,.09)!important;box-shadow:0 10px 25px -8px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.12)!important;border-radius:18px!important}
+/* ---- sayaçlar: altın kenarlı hap ---- */
+${PP} #list .stats .st{background:radial-gradient(120% 120% at 50% 0%,#17171d 0%,#050507 100%)!important;border:1.5px solid ${GL}!important;border-radius:26px!important;box-shadow:0 8px 16px -4px rgba(0,0,0,.85),inset 0 1px 1px rgba(255,255,255,.12)!important}
 ${PP} #list .stats .st b{color:#fbbf24!important}
 ${PP} #list .stats .st.g b{color:#34d399!important}
 ${PP} #list .stats .st.r b{color:#fb7185!important}
 ${PP} #list .stats .st span{color:#94a3b8!important}
-${PP} .sec2,${PP} .sec{color:#e2e8f0!important;text-shadow:none!important}
-${PP} .sec2 span{background:#be123c!important;color:#fff!important}
+${PP} .sec2,${PP} .sec{color:#e2e8f0!important;text-shadow:none!important;font-weight:900!important;letter-spacing:.14em!important}
+${PP} .sec2 span{background:rgba(120,90,40,.5)!important;color:#fde68a!important;border:1px solid rgba(243,208,120,.35)}
 
-/* HIZLI İŞLEMLER butonları (personel + yönetici) */
-${NV}::before{color:#e2e8f0!important}
-${NV} button{background:${TILE}!important;color:#f1f5f9!important;border:1px solid rgba(255,255,255,.08)!important;border-radius:20px!important;box-shadow:0 8px 16px -4px rgba(0,0,0,.65),inset 0 1px 1px rgba(255,255,255,.14)!important}
-${NV} button i{background:radial-gradient(circle at 30% 25%,rgba(251,191,36,.28),rgba(255,255,255,.04))!important;border:1px solid rgba(251,191,36,.38)!important;box-shadow:0 0 14px rgba(251,191,36,.16),inset 0 1px 1px rgba(255,255,255,.2)!important;color:inherit}
-${NV} button.on{background:linear-gradient(165deg,#5a0f1c 0%,#2a0a10 100%)!important;border-color:rgba(251,191,36,.6)!important}
-${NV} button:active{border-color:rgba(212,175,55,.5)!important}
-${PP} #list .admbar .a,${PP} #list>button.a:not(.end){background:${TILE}!important;color:#f1f5f9!important;border:1px solid rgba(251,191,36,.3)!important;box-shadow:0 8px 16px -4px rgba(0,0,0,.65),inset 0 1px 1px rgba(255,255,255,.14)!important}
+/* ---- mola kartları ---- */
+${PP} #list .card{background:${GLASS}!important;border:1.5px solid ${GL}!important;box-shadow:${GLASS_SH}!important;color:#f8fafc!important;border-radius:22px!important}
+${PP} #list .grid:not(.one) .card{border-radius:16px!important}
+${PP} #list .card .nm{color:#fff!important}
+${PP} #list .card .tm{color:#34d399!important;text-shadow:0 0 14px rgba(52,211,153,.45)!important}
+${PP} #list .card.pz .tm{color:#facc15!important}
+${PP} #list .card .chip{background:rgba(245,158,11,.15)!important;color:#fcd34d!important;border:1px solid rgba(251,191,36,.35)!important}
+${PP} #list .card .chip.cur{background:rgba(255,255,255,.05)!important;color:#e2e8f0!important;border-color:rgba(255,255,255,.16)!important}
+${PP} #list .card .chip.left,${PP} #list .card .sub{background:rgba(244,63,94,.14)!important;color:#fecdd3!important}
+${PP} #list .card button.a.end{background:linear-gradient(180deg,#1e222b 0%,#0f1116 100%)!important;color:#fff!important;border:1px solid rgba(243,208,120,.55)!important;box-shadow:0 8px 20px rgba(0,0,0,.7),inset 0 1px 1px rgba(255,255,255,.18)!important}
 
-/* alt gezinme çubuğu */
-${PP} #bnav{background:rgba(16,16,22,.9)!important;border-top:1px solid rgba(212,175,55,.3)!important;box-shadow:0 -14px 30px -14px rgba(0,0,0,.8)!important;backdrop-filter:blur(20px)!important;-webkit-backdrop-filter:blur(20px)!important}
-${PP} #bnav button{color:#94a3b8!important}
+/* ---- alt dock: yüzen, altın çerçeveli ---- */
+${PP} #bnav{left:8px!important;right:8px!important;bottom:max(8px,env(safe-area-inset-bottom))!important;border-radius:28px!important;background:rgba(14,14,19,.94)!important;border:1.5px solid ${GL}!important;box-shadow:0 -6px 30px rgba(0,0,0,.85),0 10px 24px rgba(0,0,0,.6),inset 0 1px 1px rgba(255,255,255,.1)!important;backdrop-filter:blur(20px)!important;-webkit-backdrop-filter:blur(20px)!important}
+${PP} #bnav button{color:#94a3b8!important;font-weight:700!important}
+${PP} #bnav button i{filter:drop-shadow(0 3px 4px rgba(0,0,0,.7))}
 ${PP} #bnav button.on{color:#fb7185!important}
-${PP} #bnav button.on i{background:rgba(244,63,94,.16)!important;box-shadow:0 0 14px rgba(244,63,94,.25)}
+${PP} #bnav button.on i{background:transparent!important;padding:0!important;filter:drop-shadow(0 0 8px rgba(244,63,94,.8))!important}
 `;
-  const st = document.createElement('style'); st.id = 'v74ruby'; st.textContent = css;
+  const old = document.getElementById('v74ruby'); if (old) old.remove();
+  const st = document.createElement('style'); st.id = 'v75ruby'; st.textContent = css;
   document.head.appendChild(st);
-  // Tip Box satırı hiçbir yerde oluşturulmasın
   const kill = () => { try { document.querySelectorAll('#hitip').forEach(e => e.remove()); } catch (e) {} };
   try { new MutationObserver(kill).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
   kill();
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v74'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v75'; } catch (e) {}
 })();
