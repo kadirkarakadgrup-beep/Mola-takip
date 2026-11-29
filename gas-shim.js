@@ -8388,9 +8388,9 @@ document.head.appendChild(st);})();
   const RSOL = 'linear-gradient(180deg,#C8141C 0%,#9E0F16 100%)';
   const pal = [['#e3edfd','#c9dcfb','#2f6fdb'],['#f5e7da','#ebd3bb','#8a5a35'],['#fde6e7','#fbc9cc','#D71920'],['#ece5fb','#d9ccf7','#7a55d6'],['#fdebd3','#fad6a6','#e08a1e'],['#fbe2eb','#f6c4d6','#d6477a'],['#dbf1f6','#b8e4ee','#1d9bb5'],['#ececec','#d6d6d6','#222222'],['#fcf0cc','#f8e29a','#d9a010'],['#e6e8f7','#ccd1f0','#5c6bc0'],['#e3edfd','#c9dcfb','#2f6fdb'],['#f5e7da','#ebd3bb','#8a5a35']];
   let css = `
-${B}{--bg:#F5F3F1;--card:#ffffff;--card2:#faf8f7;--tx:#161616;--mu:#6b6b6b;--ln:rgba(0,0,0,.07);--sh:rgba(0,0,0,.22);--nav:rgba(255,255,255,.93);--navtx:#8a6a55;--chip:#FDE6E7;--chiptx:#B3121B}
-@media (prefers-color-scheme:dark){html:root:not([data-theme="light"]) body.hg{--bg:#0e0e0f;--card:#1c1c1e;--card2:#151516;--tx:#f4f1ef;--mu:#a7a09c;--ln:rgba(255,255,255,.09);--sh:rgba(0,0,0,.65);--nav:rgba(22,22,24,.93);--navtx:#bf9d86;--chip:#3a1316;--chiptx:#ff8a90}}
-html:root[data-theme="dark"] body.hg{--bg:#0e0e0f;--card:#1c1c1e;--card2:#151516;--tx:#f4f1ef;--mu:#a7a09c;--ln:rgba(255,255,255,.09);--sh:rgba(0,0,0,.65);--nav:rgba(22,22,24,.93);--navtx:#bf9d86;--chip:#3a1316;--chiptx:#ff8a90}
+${B}{--bg:#EFECE7;--card:#FBFAF8;--card2:#F6F3EF;--tx:#161616;--mu:#6b6b6b;--ln:rgba(0,0,0,.07);--sh:rgba(0,0,0,.22);--nav:rgba(255,255,255,.93);--navtx:#8a6a55;--chip:#FDE6E7;--chiptx:#B3121B}
+@media (prefers-color-scheme:dark){html:root:not([data-theme="light"]) body.hg{--bg:#20232a;--card:#2b2f38;--card2:#262a32;--tx:#eceae6;--mu:#a9adb5;--ln:rgba(255,255,255,.10);--sh:rgba(0,0,0,.35);--nav:rgba(36,39,46,.94);--navtx:#c7ab98;--chip:#4a2428;--chiptx:#ffb0b4}}
+html:root[data-theme="dark"] body.hg{--bg:#20232a;--card:#2b2f38;--card2:#262a32;--tx:#eceae6;--mu:#a9adb5;--ln:rgba(255,255,255,.10);--sh:rgba(0,0,0,.35);--nav:rgba(36,39,46,.94);--navtx:#c7ab98;--chip:#4a2428;--chiptx:#ffb0b4}
 ${P}{background:var(--bg)!important;color:var(--tx)!important}
 html:root:has(body.hg){background:var(--bg,#F5F3F1)}
 ${P} .sec,${P} .legend,${P} .sub,${P} .pgh,${P} .pgh *,${P} .sec2{color:var(--mu)!important;text-shadow:none!important}
@@ -8626,15 +8626,27 @@ ${P} #nv.pnv button:active,${P} #list .admbar .a:active,${P} #bnav button:active
   }, 250);
 })();
 
-// ===== Mola süresi rengi: akarken yeşil, durdurulunca turuncu, süre aşılınca kırmızı =====
+// ===== Mola süresi rengi: akarken yumuşak yeşil, durdurulunca amber, süre aşılınca kırmızı (açık/koyu temaya göre) =====
 (function () {
   const st = document.createElement('style');
   st.id = 'tmColors';
   st.textContent = [
-    'html body #list .card .tm,html body .card .tm{background:none!important;-webkit-text-fill-color:#16a34a!important;color:#16a34a!important}',
-    'html body #list .card.pz .tm,html body .card.pz .tm{-webkit-text-fill-color:#d97706!important;color:#d97706!important}',
-    'html body #list .card.late .tm,html body .card.late .tm{-webkit-text-fill-color:#dc2626!important;color:#dc2626!important}',
-    'html body #list .card.late{background:#fff1f2!important;border-color:#dc2626!important}'
+    ':root{--tmg:#2f8f5b;--tmp:#c27a1a;--tml:#d64545;--tmlb:#fff1f2}',
+    '@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--tmg:#86d4a6;--tmp:#e8b765;--tml:#f47272;--tmlb:rgba(220,38,38,.16)}}',
+    ':root[data-theme="dark"]{--tmg:#86d4a6;--tmp:#e8b765;--tml:#f47272;--tmlb:rgba(220,38,38,.16)}',
+    'html body #list .card .tm,html body .card .tm{background:none!important;-webkit-text-fill-color:var(--tmg)!important;color:var(--tmg)!important;font-weight:700!important;text-shadow:none!important}',
+    'html body #list .card.pz .tm,html body .card.pz .tm{-webkit-text-fill-color:var(--tmp)!important;color:var(--tmp)!important}',
+    'html body #list .card.late .tm,html body .card.late .tm{-webkit-text-fill-color:var(--tml)!important;color:var(--tml)!important}',
+    'html body #list .card.late{background:var(--tmlb)!important;border-color:var(--tml)!important}'
   ].join('\n');
+  document.head.appendChild(st);
+})();
+
+// ===== Koyu temada daha yumuşak yüzeyler (saf siyah yerine kömür grisi) =====
+(function () {
+  const st = document.createElement('style');
+  st.id = 'softDark';
+  const r = 'body.hg #list .stats .st{background:linear-gradient(165deg,#3a3e48 0%,#2a2d35 100%)!important;box-shadow:0 10px 20px -12px rgba(0,0,0,.45),inset 0 2px 0 rgba(215,25,32,.75)!important}';
+  st.textContent = '@media (prefers-color-scheme:dark){html:root:not([data-theme="light"]) ' + r + '}\nhtml:root[data-theme="dark"] ' + r;
   document.head.appendChild(st);
 })();
