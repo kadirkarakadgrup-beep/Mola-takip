@@ -1480,7 +1480,106 @@ const API = {
       n++;
     }
     return n;
+  },
+  // ===== 🚽 Tuvalet Kontrol: 20 / 21 / 22 saatlerinde ntfy + personel adı kaydı =====
+  async tuvaletGet(branch, pin) {
+    auth_(pin);
+    barSube_(branch);
+    const id = 'tuvalet_' + branch + '_' + today_();
+    const d = await col('cfg').doc(id).get();
+    const data = d.exists ? d.data() : {};
+    data.slots = data.slots || {};
+    return { day: today_(), slots: data.slots, notified: data.notified || {} };
+  },
+  async tuvaletSet(branch, slot, name, pin) {
+    auth_(pin);
+    barSube_(branch);
+    slot = String(slot);
+    if (['20', '21', '22'].indexOf(slot) < 0) throw new Error('Saat dilimi geçersiz (20/21/22)');
+    name = nice_(String(name || '').trim());
+    if (name.length < 2) throw new Error('Personel adı gerekli');
+    const id = 'tuvalet_' + branch + '_' + today_();
+    const ref = col('cfg').doc(id);
+    await db.runTransaction(async tx => {
+      const sn = await tx.get(ref);
+      const data = sn.exists ? sn.data() : {};
+      data.slots = data.slots || {};
+      data.slots[slot] = { n: name, t: Date.now(), by: (VER[String(pin)] || {}).name || 'Yönetici' };
+      data.t = Date.now();
+      tx.set(ref, data);
+    });
+    return 'ok';
+  },
+  async tuvaletClear(branch, slot, pin) {
+    auth_(pin);
+    barSube_(branch);
+    slot = String(slot);
+    if (['20', '21', '22'].indexOf(slot) < 0) throw new Error('Saat dilimi geçersiz');
+    const id = 'tuvalet_' + branch + '_' + today_();
+    const ref = col('cfg').doc(id);
+    await db.runTransaction(async tx => {
+      const sn = await tx.get(ref);
+      if (!sn.exists) return;
+      const data = sn.data();
+      data.slots = data.slots || {};
+      delete data.slots[slot];
+      data.t = Date.now();
+      tx.set(ref, data);
+    });
+    return 'ok';
+  },
+  async tuvaletNotify(branch, slot, pin) {
+    auth_(pin);
+    barSube_(branch);
+    slot = String(slot);
+    if (['20', '21', '22'].indexOf(slot) < 0) throw new Error('Saat dilimi geçersiz');
+    const br = branchName_(branch);
+    const r = await post_(topicOf_('yonetici'), '🚽 Tuvalet kontrol · ' + slot + ':00', br + ' şubesinde ' + slot + ':00 tuvalet kontrolü zamanı.\\nKontrol eden yöneticiyi uygulamadan seçin.');
+    if (!r.ok) throw new Error(r.err || 'Bildirim gönderilemedi');
+    const id = 'tuvalet_' + branch + '_' + today_();
+    const ref = col('cfg').doc(id);
+    await db.runTransaction(async tx => {
+      const sn = await tx.get(ref);
+      const data = sn.exists ? sn.data() : {};
+      data.notified = data.notified || {};
+      data.notified[slot] = Date.now();
+      data.t = Date.now();
+      tx.set(ref, data);
+    });
+    return 'ok';
+  },
+  async tuvaletAutoCheck() {
+    const md = md_();
+    const slots = [
+      { k: '20', from: 20 * 60, to: 20 * 60 + 12 },
+      { k: '21', from: 21 * 60, to: 21 * 60 + 12 },
+      { k: '22', from: 22 * 60, to: 22 * 60 + 12 }
+    ];
+    const due = slots.filter(s => md >= s.from && md < s.to);
+    if (!due.length) return 0;
+    let sent = 0;
+    for (const branch of ['opt', 'mavi']) {
+      const id = 'tuvalet_' + branch + '_' + today_();
+      const d = await col('cfg').doc(id).get();
+      const data = d.exists ? d.data() : {};
+      const slotsData = data.slots || {};
+      const notified = data.notified || {};
+      for (const s of due) {
+        if (slotsData[s.k] && slotsData[s.k].n) continue;
+        if (notified[s.k] && Date.now() - notified[s.k] < 25 * 60000) continue;
+        const br = branchName_(branch);
+        const r = await post_(topicOf_('yonetici'), '🚽 Tuvalet kontrol · ' + s.k + ':00', br + ' şubesinde ' + s.k + ':00 tuvalet kontrolü zamanı!\\nKontrol eden yöneticiyi uygulamadan kaydedin.');
+        if (r.ok) {
+          sent++;
+          try {
+            await col('cfg').doc(id).set({ notified: Object.assign({}, notified, { [s.k]: Date.now() }), t: Date.now() }, { merge: true });
+          } catch (e) {}
+        }
+      }
+    }
+    return sent;
   }
+
 };
 
 // ---------- google.script.run uyumluluğu ----------
@@ -3138,6 +3237,7 @@ function admDraw(){
   const rest=S.filter(s=>!s.active).sort((a,b)=>((a.off?2:a.on===false?1:0)-(b.off?2:b.on===false?1:0))||(a.sira||999)-(b.sira||999)||a.name.localeCompare(b.name,'tr'));
   let h=admBar()+'<div class="stats">'+st(act.length,'Molada','b')+st(late,'Süre aşan',late?'r':'')+st(onsh,'Vardiyada','g')+st(S.length,'Toplam')+'</div>';
   h+='<div class="dt">📅 '+new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric',weekday:'long'})+'</div>';
+  h+='<div id="tvcard" class="tvcard"><div class="tvhd" onclick="tuvaletUI()"><b>🚽 Tuvalet Kontrol</b><span class="tvhint">20 · 21 · 22</span></div><div id="tvbody" class="tvbody"><span class="sub">Yükleniyor…</span></div></div>';
   if(act.length)h+='<div class="sec2">MOLADA <span>'+act.length+'</span></div><div class="grid">'+act.map(tile).join('')+'</div>';
   const hasSec=S.some(s=>s.sec),G=[],gm={};
   rest.forEach(s=>{const k=s.sec?s.sec:(hasSec?'VARDİYA LİSTESİNDE OLMAYANLAR':'PERSONEL');if(!gm[k]){gm[k]={k:k,o:s.sec?(s.ord||1e9):2e9,l:[]};G.push(gm[k]);}gm[k].l.push(s);});
@@ -3149,6 +3249,7 @@ function admDraw(){
   $('list').innerHTML=h;
   document.querySelectorAll('#list .card[data-id]').forEach(c=>c.insertAdjacentHTML('beforeend','<div class="btns" style="flex-direction:row"><button class="a an" style="flex:2" onclick="msgStaff(\''+c.dataset.id+'\')">🔔 Mesaj</button><button class="a x" style="flex:1" onclick="sheet(\''+c.dataset.id+'\')">⋯</button></div>'));
   tick();
+  try{tuvaletCard();}catch(e){}
 }
 const cl="$('ov').hidden=true;";
 window.sheet=id=>{
@@ -3443,6 +3544,139 @@ window.msgPick=()=>{
   pop('🔔 Kime mesaj gönderilsin?','<div class="shg"><button class="a an" onclick="$(\'ov\').hidden=true;msgAll()">📢 '+BR[B]+' · tüm personel</button>'+S.map(s=>`<button class="a ed" onclick="$('ov').hidden=true;msgStaff('${s.id}')">${esc(nice(s.name))}${st(s)}</button>`).join('')+'</div>');
   $('mo').textContent='Kapat';
 };
+
+
+// ===== 🚽 Tuvalet Kontrol UI (ana sayfa kartı + pop) =====
+window.tuvaletCard = async function () {
+  const el = document.getElementById('tvbody');
+  if (!el || M !== 'y') return;
+  try {
+    const data = await gs('tuvaletGet', B, PIN);
+    const slots = ['20', '21', '22'];
+    const fmtT = t => { try { return new Date(t).toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+    el.innerHTML = slots.map(slot => {
+      const rec = (data.slots || {})[slot];
+      const done = !!(rec && rec.n);
+      if (done) {
+        return '<button type="button" class="tvslot ok" onclick="tuvaletUI()"><span class="tvt">' + slot + ':00</span><span class="tvn">✓ ' + esc(rec.n) + '</span><span class="tvs">' + fmtT(rec.t) + '</span></button>';
+      }
+      return '<button type="button" class="tvslot wait" onclick="tuvaletPick(\'' + slot + '\')"><span class="tvt">' + slot + ':00</span><span class="tvn">Yönetici seç</span><span class="tvs">Bekliyor</span></button>';
+    }).join('');
+  } catch (e) {
+    el.innerHTML = '<span class="sub" style="color:#f87171">' + esc(emsg(e)) + '</span>';
+  }
+};
+window.tuvaletLoadAdmins = async function () {
+  if (window.__tvAdmins && window.__tvAdmins.length) return window.__tvAdmins;
+  try {
+    const L = await gs('adminNames');
+    const names = ['Ana yönetici'].concat((L || []).map(x => x.name).filter(Boolean));
+    // unique, preserve order
+    const seen = {}, out = [];
+    names.forEach(n => { const k = String(n).trim(); if (k && !seen[k]) { seen[k] = 1; out.push(k); } });
+    window.__tvAdmins = out;
+    return out;
+  } catch (e) {
+    return ['Ana yönetici'];
+  }
+};
+window.tuvaletUI = async function () {
+  if (M !== 'y') { msg('Bu bölüm sadece yöneticiye açık.'); return; }
+  pop('🚽 Tuvalet Kontrol · ' + (typeof BR !== 'undefined' ? BR[B] : B), '<p class="sub">Yükleniyor…</p>');
+  try {
+    const [data, admins] = await Promise.all([gs('tuvaletGet', B, PIN), tuvaletLoadAdmins()]);
+    const slots = ['20', '21', '22'];
+    window.__tvAdmins = admins;
+    const fmtT = t => { if (!t) return ''; try { return new Date(t).toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+    let html = '<p class="sub" style="margin:0 0 12px">Her akşam <b>20:00 · 21:00 · 22:00</b> ntfy bildirimi gider. Kontrolü <b>kayıtlı yönetici</b> adına kaydedin.</p>';
+    html += '<div style="display:grid;gap:10px">';
+    slots.forEach(slot => {
+      const rec = (data.slots || {})[slot];
+      const done = !!(rec && rec.n);
+      html += '<div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px 14px">';
+      html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">';
+      html += '<b style="font-size:16px">🕐 ' + slot + ':00</b>';
+      html += done ? '<span style="color:#4ade80;font-weight:700;font-size:13px">✓ Yapıldı</span>' : '<span style="color:#fbbf24;font-weight:700;font-size:13px">Bekliyor</span>';
+      html += '</div>';
+      if (done) {
+        html += '<div style="font-size:14px;margin-bottom:8px">Kontrol eden: <b>' + esc(rec.n) + '</b>';
+        if (rec.t) html += ' <span class="sub">· ' + fmtT(rec.t) + '</span>';
+        if (rec.by) html += '<br><span class="sub">Kaydeden: ' + esc(rec.by) + '</span>';
+        html += '</div>';
+        html += '<button class="a off" style="width:100%" onclick="tuvaletClear(\'' + slot + '\')">🗑 Kaydı sil</button>';
+      } else {
+        html += '<button class="a an" style="width:100%;margin-bottom:6px" onclick="tuvaletPick(\'' + slot + '\')">👤 Yönetici seç</button>';
+        html += '<button class="a ed" style="width:100%" onclick="tuvaletNotifyNow(\'' + slot + '\')">🔔 Şimdi bildirim gönder</button>';
+      }
+      html += '</div>';
+    });
+    html += '</div>';
+    $('mf').innerHTML = html;
+  } catch (e) {
+    $('mf').innerHTML = '<p class="sub" style="color:#f87171">' + esc(emsg(e)) + '</p>';
+  }
+  $('mo').textContent = 'Kapat';
+  $('mc').style.display = 'none';
+};
+window.tuvaletPick = async function (slot) {
+  const admins = await tuvaletLoadAdmins();
+  if (!admins.length) {
+    ask('Kontrol eden yönetici', [{ label: 'Ad Soyad' }], v => {
+      if (!v[0] || !v[0].trim()) return;
+      gs('tuvaletSet', B, slot, v[0].trim(), PIN).then(() => { msg('Kaydedildi ✅'); try { tuvaletCard(); } catch (e) {} if (!$('ov').hidden) tuvaletUI(); }).catch(e => msg(emsg(e)));
+    }, 'Kaydet');
+    return;
+  }
+  const opts = admins.map(n => [n, n]);
+  ask('🚽 ' + slot + ':00 · hangi yönetici kontrol etti?', [{ label: 'Yönetici', type: 'select', opts: opts }], v => {
+    if (!v[0]) return;
+    gs('tuvaletSet', B, slot, v[0], PIN).then(() => { msg('Kaydedildi ✅'); try { tuvaletCard(); } catch (e) {} if (!$('ov').hidden && $('mt').textContent.indexOf('Tuvalet') >= 0) tuvaletUI(); }).catch(e => msg(emsg(e)));
+  }, 'Kaydet');
+};
+window.tuvaletClear = function (slot) {
+  ask(slot + ':00 kaydı silinsin mi?', [], () => {
+    gs('tuvaletClear', B, slot, PIN).then(() => { msg('Silindi'); try { tuvaletCard(); } catch (e) {} tuvaletUI(); }).catch(e => msg(emsg(e)));
+  }, 'Sil');
+};
+window.tuvaletNotifyNow = function (slot) {
+  gs('tuvaletNotify', B, slot, PIN).then(() => msg('Bildirim gönderildi ✅')).catch(e => msg(emsg(e)));
+};
+// Otomatik kontrol: yönetici modunda her 90 sn'de bir
+if (!window.__tvTimer) {
+  window.__tvTimer = setInterval(() => {
+    try {
+      if (typeof M === 'undefined' || M !== 'y') return;
+      if (document.hidden) return;
+      const h = new Date().toLocaleString('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hour12: false });
+      const hh = parseInt(h, 10);
+      if (hh < 19 || hh > 22) return;
+      gs('tuvaletAutoCheck').catch(() => {});
+    } catch (e) {}
+  }, 90000);
+}
+// Kart stilleri
+(function () {
+  if (document.getElementById('tvcss')) return;
+  const st = document.createElement('style');
+  st.id = 'tvcss';
+  st.textContent = `
+.tvcard{margin:0 0 14px;border-radius:18px;border:1px solid rgba(251,191,36,.35);background:linear-gradient(160deg,rgba(120,53,15,.55),rgba(30,20,10,.9));box-shadow:0 8px 22px rgba(0,0,0,.35);overflow:hidden}
+.tvhd{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px;cursor:pointer}
+.tvhd b{font-size:15px;color:#fde68a}
+.tvhint{font-size:12px;font-weight:700;color:#fcd34d;opacity:.9}
+.tvbody{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 10px 12px}
+.tvslot{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.25);color:#fff;text-align:left;font:inherit;cursor:pointer}
+.tvslot .tvt{font-weight:800;font-size:14px}
+.tvslot .tvn{font-size:12px;font-weight:700;line-height:1.2}
+.tvslot .tvs{font-size:11px;opacity:.75}
+.tvslot.wait{border-color:rgba(251,191,36,.45)}
+.tvslot.wait .tvn{color:#fbbf24}
+.tvslot.ok{border-color:rgba(74,222,128,.4)}
+.tvslot.ok .tvn{color:#4ade80}
+`;
+  document.head.appendChild(st);
+})();
+
 window.msgAll=()=>ask('📢 '+BR[B]+' tüm personele mesaj',[{label:'Mesaj',val:'Dikkat: '}],async v=>{
   try{const r=await gs('notifyBranch',B,v[0],PIN);msg(r.n+' personele mesaj gönderildi ✅\n'+r.ok+' kişiye telefon bildirimi iletildi, diğerleri uygulamayı açınca görür.');}catch(e){msg(emsg(e));}
 },'Gönder');
