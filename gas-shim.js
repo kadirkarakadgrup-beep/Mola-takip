@@ -1911,7 +1911,7 @@ const nvDraw=()=>{
     NV.innerHTML=pTiles().map(t=>'<button class="'+(navOn(t)?'on':'')+'" onclick="'+t[3]+'"><i>'+t[1]+'</i>'+t[2]+'</button>').join('');
   }else if(M=='y'){
     NV.className='nv pnv ynv';
-    NV.innerHTML=(hasPerm('personel')?'<button onclick="stfOpen()"><i>👥</i>Personel Listesi</button>':'')+items.filter(n=>['mola','e86','rez','tip','vard'].indexOf(n[0])<0).map(n=>'<button class="'+(navOn(n)?'on':'')+'" onclick="'+navGo(n)+'"><i>'+n[1]+'</i>'+esc(navLb(n))+'</button>').join('');
+    NV.innerHTML=(hasPerm('personel')?'<button onclick="stfOpen()"><i>👥</i>Personel Listesi</button>':'')+items.filter(n=>['mola','e86','rez','tip','vard'].indexOf(n[0])<0).map(n=>'<button class="'+(navOn(n)?'on':'')+'" onclick="'+navGo(n)+'"><i>'+n[1]+'</i>'+esc(navLb(n))+'</button>').join('')+'<button onclick="tuvaletUI()"><i>🚽</i>Tuvalet Kontrol</button>';
   }else{
     NV.className='nv';
     NV.innerHTML='<button class="'+(PGV=='mola'?'on':'')+'" onclick="goPg(\'mola\')"><i>🕐</i>Mola</button><button onclick="molaList()"><i>☕</i>Moladakiler</button>'+((PGV!='mola'&&cur&&cur[0]!='ml')?'<button class="on"><i>'+cur[1]+'</i>'+navLb(cur)+'</button>':'');
@@ -3660,6 +3660,7 @@ if (!window.__tvTimer) {
   const st = document.createElement('style');
   st.id = 'tvcss';
   st.textContent = `
+#list>.tvcard{order:-1!important;display:block!important}
 .tvcard{margin:0 0 14px;border-radius:18px;border:1px solid rgba(251,191,36,.35);background:linear-gradient(160deg,rgba(120,53,15,.55),rgba(30,20,10,.9));box-shadow:0 8px 22px rgba(0,0,0,.35);overflow:hidden}
 .tvhd{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px;cursor:pointer}
 .tvhd b{font-size:15px;color:#fde68a}
