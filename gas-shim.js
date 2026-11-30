@@ -9056,3 +9056,19 @@ ${PX} #list .hi #hipost .sv2{color:#fcd34d!important;font-weight:800!important;f
   fix(); setInterval(fix, 1200);
   try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v80'; } catch (e) {}
 })();
+
+// ===== v81: Yönetici Paneli yazısı altın 3B hap (ikinci resimdeki gibi) + Happy Moon's logosu büyük =====
+(function () {
+  const PX = 'html:root body' + '.hg'.repeat(14);
+  const RIM = 'linear-gradient(160deg,#fff3c4 0%,#e9c46a 22%,#a8782a 50%,#f1d37a 78%,#8a6420 100%)';
+  const FILL = 'linear-gradient(180deg,#7a5a22 0%,#4a3414 45%,#2b1d08 100%)';
+  const css = `
+/* Yönetici Paneli: altın çerçeveli, kahve-altın dolgulu, parlayan yazılı hap */
+${PX} header.hd .hn{border:3px solid transparent!important;background:${FILL} padding-box,${RIM} border-box!important;color:#fde68a!important;font-size:25px!important;font-weight:800!important;letter-spacing:.01em!important;padding:6px 26px 8px!important;border-radius:999px!important;text-shadow:0 0 10px rgba(252,211,77,.55),0 2px 3px rgba(0,0,0,.75)!important;box-shadow:inset 0 2px 3px rgba(255,235,170,.35),inset 0 -3px 6px rgba(0,0,0,.45),0 4px 0 #1a1204,0 10px 16px rgba(0,0,0,.7),0 0 18px rgba(243,208,120,.35)!important}
+/* Logo: kutu büyük, iç boşluk yok */
+${PX} header.hd img.adl{height:116px!important;width:116px!important;padding:0!important;object-fit:cover!important;border-radius:24px!important;background:#fff!important}
+`;
+  const old = document.getElementById('v81hdr'); if (old) old.remove();
+  const st = document.createElement('style'); st.id = 'v81hdr'; st.textContent = css; document.head.appendChild(st);
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v81'; } catch (e) {}
+})();
