@@ -4753,9 +4753,10 @@ window.zPosXls = async () => {
   const N = v => Number(v) || 0;
   const LET = 'BCDEFGHIJ';
   // Şablondaki ek satır etiketleri ve satır numaraları
-  const EXROW = { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
-    'PS9481-57307617': [47, 'PS9481-57307617'], 'PS0275-10043049': [48, 'PS0275-10043049'], 'PS4861-2D10008634': [49, 'PS4861-2D10008634'], 'PS4860-2D10008641': [50, 'PS4860-2D10008641'] };
-  const FARK_ROW = { 35: [42, 47], 36: [43, 48], 37: [44, 49], 38: [45, 50], 39: [46, 51] };
+  const MV = ZPOS_MAIN.length > 5;   // Mavi Bahçe: 5 POS + SABİT (eski yerleşim) · Optimum: 4 POS + boş satır + SABİT
+  const EXROW = Object.assign(MV ? { '1427-52870738': [41, '1427-52870738'] } : {}, { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
+    'PS9481-57307617': [47, 'PS9481-57307617'], 'PS0275-10043049': [48, 'PS0275-10043049'], 'PS4861-2D10008634': [49, 'PS4861-2D10008634'], 'PS4860-2D10008641': [50, 'PS4860-2D10008641'] });
+  const FARK_ROW = MV ? { 35: [41], 36: [42, 47], 37: [43, 48], 38: [44, 49], 39: [45, 50] } : { 35: [42, 47], 36: [43, 48], 37: [44, 49], 38: [45, 50], 39: [46, 51] };
   const build = d => {
     const dd = dayData(d), ws = {};
     const S = (a, v) => { ws[a] = { t: 's', v: String(v) }; };
@@ -4823,7 +4824,7 @@ window.zPosXls = async () => {
       const f = 'E' + r + '-(B' + r + '+B' + ex[0] + ')-F' + r + (ex[1] ? '-B' + ex[1] : '');
       F('I' + r, f, N(v.k) - (N(v.pk) + es) - N(v.qr));
     });
-    if (!ws['I39']) { V('B39', 0); F('I39', 'E39-(B39+B46)-F39-B51', 0); }   // şablondaki boş POS satırı
+    if (!MV && !ws['I39']) { V('B39', 0); F('I39', 'E39-(B39+B46)-F39-B51', 0); }   // şablondaki boş POS satırı
     Object.keys(EXROW).forEach(lab => { const e = EXROW[lab]; S('A' + e[0], e[1]); if (dd.extra[lab] !== undefined && dd.extra[lab] !== '') V('B' + e[0], N(dd.extra[lab])); });
     S('A52', 'TOPLAM KASA');
     F('B52', 'SUM(B35:B51)+F35+F36+F37+F38+F39+F40', tPk); F('D52', 'SUM(D35:D51)', tN); F('E52', 'SUM(E35:E51)', tK);
