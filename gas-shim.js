@@ -3821,7 +3821,7 @@ const ZPOS_YEMEK = ['TİCKET', 'SODEXHO', 'MULTİNET', 'METROPOL', 'SETCARD', 'T
 const ZPOS_YEMEK_KEY = { 'TİCKET': 'ticket', 'SODEXHO': 'sodexho', 'MULTİNET': 'multinet', 'METROPOL': 'metropol', 'SETCARD': 'setcard', 'TOKEN FLEX': 'token' };
 const ZPOS_GARSON_DEFAULT = [
   'AHMET POLAT', 'ALİ YILDAN', 'ENES BERK', 'FURKAN ÖZCAN',
-  'GÜLKAN KORKUSUZ', 'ÖMER KARA', 'TEOMAN NEZİR', 'Aleyna Pilgir', 'ŞİYAR ERTAŞ'
+  'GÜLKAN KORKUSUZ', 'ÖMER KARA', 'TEOMAN NEZİR', 'ALEYNA PİLGİR', 'ŞİYAR ERTAŞ'
 ];
 const ZPOS_CFG = {
   opt: {
@@ -4753,9 +4753,9 @@ window.zPosXls = async () => {
   const N = v => Number(v) || 0;
   const LET = 'BCDEFGHIJ';
   // Şablondaki ek satır etiketleri ve satır numaraları
-  const EXROW = { '1427-52870738': [41, '1427-52870738'], '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
+  const EXROW = { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
     'PS9481-57307617': [47, 'PS9481-57307617'], 'PS0275-10043049': [48, 'PS0275-10043049'], 'PS4861-2D10008634': [49, 'PS4861-2D10008634'], 'PS4860-2D10008641': [50, 'PS4860-2D10008641'] };
-  const FARK_ROW = { 35: [41], 36: [42, 47], 37: [43, 48], 38: [44, 49], 39: [45, 50], 40: [46, 51] };
+  const FARK_ROW = { 35: [42, 47], 36: [43, 48], 37: [44, 49], 38: [45, 50], 39: [46, 51] };
   const build = d => {
     const dd = dayData(d), ws = {};
     const S = (a, v) => { ws[a] = { t: 's', v: String(v) }; };
@@ -4773,7 +4773,7 @@ window.zPosXls = async () => {
     for (let i = 0; i < 17; i++) {
       const g = order[i] || { name: '' }, r = 3 + i;
       const named = !!String(g.name || '').trim();
-      if (named) S('A' + r, g.name);
+      if (named) S('A' + r, String(g.name).toLocaleUpperCase('tr'));
       let sum = 0;
       ZG_COLS.forEach((c, ci) => { const v = N(g[c]); ct[c] += v; if (c !== 'hediye') sum += v; if (named || v) V(LET[ci] + r, v); });
       const ciro = N(g.ciro), chk = N(g.check);
@@ -4811,17 +4811,19 @@ window.zPosXls = async () => {
     // ---- POS NO - Z 34..53
     ['POS NO - Z', 'POS KREDİ', 'POS', 'Z NAKİT', 'Z KREDİ', 'QR FAST İŞLEM', 'KREDİ FATURA', 'NAKİT FATURA', 'FARK'].forEach((h, i) => S('ABCDEFGHI'[i] + '34', h));
     ZPOS_MAIN.forEach((p, idx) => {
-      const r = 35 + idx, v = dd.main[p.id] || {};
+      const r = p.id === 'SABİT' ? 40 : 35 + idx, v = dd.main[p.id] || {};
       const num = s => /^-?\d+$/.test(s) ? V : S;
       if (p.a) (num(p.a) === V ? V('A' + r, Number(p.a)) : S('A' + r, p.a));
       V('B' + r, N(v.pk)); if (/^-?\d+$/.test(p.c)) V('C' + r, Number(p.c)); else S('C' + r, p.c);
       V('D' + r, N(v.n)); V('E' + r, N(v.k));
       if (v.qr) V('F' + r, N(v.qr)); if (v.kf) V('G' + r, N(v.kf)); if (v.nf) V('H' + r, N(v.nf));
-      const ex = FARK_ROW[r] || [];
+      const ex = FARK_ROW[r];
+      if (!ex) return;   // SABİT satırında şablonda fark formülü yok
       let es = 0; (ZPOS_FARK_MAP[p.id] || []).forEach(lab => { es += N(dd.extra[lab]); });
       const f = 'E' + r + '-(B' + r + '+B' + ex[0] + ')-F' + r + (ex[1] ? '-B' + ex[1] : '');
       F('I' + r, f, N(v.k) - (N(v.pk) + es) - N(v.qr));
     });
+    if (!ws['I39']) { V('B39', 0); F('I39', 'E39-(B39+B46)-F39-B51', 0); }   // şablondaki boş POS satırı
     Object.keys(EXROW).forEach(lab => { const e = EXROW[lab]; S('A' + e[0], e[1]); if (dd.extra[lab] !== undefined && dd.extra[lab] !== '') V('B' + e[0], N(dd.extra[lab])); });
     S('A52', 'TOPLAM KASA');
     F('B52', 'SUM(B35:B51)+F35+F36+F37+F38+F39+F40', tPk); F('D52', 'SUM(D35:D51)', tN); F('E52', 'SUM(E35:E51)', tK);
