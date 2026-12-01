@@ -3799,7 +3799,6 @@ sty6.textContent+='.mgrp{font-size:11px;letter-spacing:.12em;color:#fca5a5;margi
 
 // ===== 💳 GÜNSONU KASA RAPORU (Excel birebir) =====
 const ZPOS_MAIN = [
-  { id: '52870738', a: '-52870738', c: '52870738' },
   { id: '57307617', a: '-57307617', c: '57307617' },
   { id: '2D10043049', a: '2D10043049', c: '2D10043049' },
   { id: '2D10008634', a: 'QE10-8634', c: '2D10008634' },
@@ -3812,7 +3811,6 @@ const ZPOS_EXTRA = [
   'PS9481-57307617', 'PS0275-10043049', 'PS4861-2D10008634', 'PS4860-2D10008641'
 ];
 const ZPOS_FARK_MAP = {
-  '52870738': ['1427-52870738'],
   '57307617': ['1128-57307617', 'PS9481-57307617'],
   '2D10043049': ['0988-10043049', 'PS0275-10043049'],
   '2D10008634': ['2D10008634', 'PS4861-2D10008634'],
@@ -3822,8 +3820,8 @@ const ZPOS_FARK_MAP = {
 const ZPOS_YEMEK = ['TİCKET', 'SODEXHO', 'MULTİNET', 'METROPOL', 'SETCARD', 'TOKEN FLEX'];
 const ZPOS_YEMEK_KEY = { 'TİCKET': 'ticket', 'SODEXHO': 'sodexho', 'MULTİNET': 'multinet', 'METROPOL': 'metropol', 'SETCARD': 'setcard', 'TOKEN FLEX': 'token' };
 const ZPOS_GARSON_DEFAULT = [
-  'AHMET POLAT', 'ALİ YILDAN', 'BETÜL DUMAN', 'ENES BERK', 'FURKAN ÖZCAN',
-  'GÜLKAN KORKUSUZ', 'ÖMER KARA', 'TEOMAN NEZİR', 'AHMET ÇANCI', 'Aleyna Pilgir', 'ŞİYAR ERTAŞ'
+  'AHMET POLAT', 'ALİ YILDAN', 'ENES BERK', 'FURKAN ÖZCAN',
+  'GÜLKAN KORKUSUZ', 'ÖMER KARA', 'TEOMAN NEZİR', 'Aleyna Pilgir', 'ŞİYAR ERTAŞ'
 ];
 const ZPOS_CFG = {
   opt: {
@@ -4328,6 +4326,7 @@ function zPosRender() {
   let garson = ZPOS_GARSON_DEFAULT.map(n => { const g = _byName[_normG(n)]; return g ? Object.assign({}, g, { name: n }) : { name: n }; });
   Object.keys(_byName).forEach(k => {
     if (ZPOS_GARSON_DEFAULT.some(n => _normG(n) === k)) return;
+    if (['BETÜL DUMAN', 'AHMET ÇANCI'].indexOf(zNormN(_byName[k].name)) >= 0 && !zGHas(_byName[k])) return;   // listeden silindi; verisi boşsa görünmesin
     if (typeof B !== 'undefined' && B === 'mavi' && !zGHas(_byName[k])) return;   // serviste olmayan ve verisi boş olanlar listeden çıkar
     garson.push(_byName[k]);
   });
