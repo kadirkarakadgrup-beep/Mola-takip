@@ -149,6 +149,7 @@ function shift_(s, md, wd) {
   if (y && y.b <= y.a && md < y.b) return { on: true, start: y.a - 1440, txt: y.t };
   return { on: false, start: t ? t.a : 9999, txt: t ? t.t : '' };
 }
+window.curMon = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).slice(0, 7);   // YYYY-AA (içinde bulunulan ay)
 const normR_ = s => String(s || '').trim().replace(/\s*[-–—]\s*/g, '-').replace(/\s+/g, ' ');
 const todayLbl_ = () => new Date().toLocaleDateString('tr-TR', { timeZone: TZ });
 const msgOf_ = (s, a) => `${nice_(s.name)} (${branchName_(s.branch)}) - ${a.dur} dk ${a.n} süresi doldu!`;
@@ -2022,7 +2023,8 @@ const rVard=()=>[['Ad Soyad'].concat(DAYS.map(d=>d.charAt(0)+d.slice(1).toLocale
 const PSEL={ciro:null,bira:null,cat:null},PC={ciro:[],bira:[],cat:[]};
 const nR=s=>String(s||'').trim().replace(/\s*[-–—]\s*/g,'-').replace(/\s+/g,' ');
 const grp=L=>{const m={};L.forEach(r=>{const k=nR(r.range)||('Yükleme '+new Date(r.t||0).toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'}));const g=m[k]||(m[k]={k:k,t:0,rows:[]});g.rows.push(r);g.t=Math.max(g.t,r.t||0);});return Object.values(m).sort((a,b)=>b.t-a.t);};
-const selG=k=>{const G=PC[k];return (M=='y'&&PSEL[k]&&G.find(g=>g.k==PSEL[k]))||G[0]||null;};
+const curG=G=>G.find(g=>{const m=String(g.k).match(/\d{1,2}\.\d{1,2}\.\d{4}/g);let ym;if(m){const t=m[m.length-1].split('.');ym=t[2]+'-'+('0'+t[1]).slice(-2);}else ym=new Date(g.t||0).toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'}).slice(0,7);return ym===window.curMon();})||null;
+const selG=k=>{const G=PC[k];return (M=='y'&&PSEL[k]&&G.find(g=>g.k==PSEL[k]))||curG(G);};
 const ensG=async k=>{if(!PC[k].length)PC[k]=grp(await(k=='ciro'?fCiro():(k=='cat'?fCat():fBira())));return selG(k);};
 window.setPer=(k,p)=>{PSEL[k]=p;renderPg(true);};
 window.delPer=k=>{const g=selG(k);if(!g)return;ask('“'+g.k+'” dönemindeki '+g.rows.length+' kayıt silinsin mi?',[],async()=>{try{for(const r of g.rows)await gs(k=='ciro'?'delReport':(k=='cat'?'delCat':'delBeer'),r.key,PIN);PSEL[k]=null;rptLoad();}catch(e){msg(emsg(e));}},'Sil');};
@@ -2130,11 +2132,11 @@ async function renderPg(cache,vv0,ret){
     }else if(v=='rep'&&jr){
       const m=goModel(),L=m.names.map(n=>{const t=m.tot[n];return {name:n,ciro:t[1],hesap:t[0],ort:t[0]?t[1]/t[0]:0};}).filter(r=>(r.ciro>0&&r.hesap>=5)||(isZeroAcc(r.name)&&r.hesap>0)),hid=m.names.length-L.length;
       window.__jrRows=L.filter(r=>!isZeroAcc(r.name));
-      const yrs=new Set(m.all.map(k=>k.slice(0,4))).size>1,lab=k=>{const t=adFmtD(k);return yrs?t:t.slice(0,5);},opts=sel=>m.all.map(k=>'<option value="'+k+'"'+(k==sel?' selected':'')+'>'+lab(k)+'</option>').join('');
+      const yrs=new Set(m.all.map(k=>k.slice(0,4))).size>1,lab=k=>{const t=adFmtD(k);return yrs?t:t.slice(0,5);},opts=sel=>(m.all.indexOf(sel)<0?'<option value="'+sel+'" selected>'+lab(sel)+'</option>':'')+m.all.map(k=>'<option value="'+k+'"'+(k==sel?' selected':'')+'>'+lab(k)+'</option>').join('');
       const exN=m.ds.length-(m.on?m.on.length:m.ds.length);
       title='📁 Personel Performans';per='';
       acts=(adm?b("goUp('rep')",'📎 Fiş jurnali yükle','an')+b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('jrXls()','⬇ Excel','')+(adm?b('goNames()','✏️ İsimler'):'');
-      const SRC=window.__REPSRC==='det'?'det':'jr';let jrBody='<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button></div>'
+      const SRC=window.__REPSRC==='det'?'det':'jr';let jrBody='<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button><button onclick="GO.man=0;PSIG=\'\';pgSync()">Bu ay</button></div>'
         +'<div class="perl" style="margin:6px 2px 10px">'+adFmtD(GO.f)+' – '+adFmtD(GO.e)+' · <b>'+m.ds.length+'</b> gün'+(exN>0?' ('+exN+' gün hesaba katılmıyor)':'')+(GO.t?' · yüklenme '+new Date(GO.t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+(hid>0?' · '+hid+' kişi (5\'ten az hesap) gizlendi':'')+'</div>'
         +(L.length?lbCiro(L,false,CSUB):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
       body='<div class="srcseg"><button class="'+(SRC=='jr'?'on':'')+'" onclick="repSrc(\'jr\')">🧾 Fiş jurnali</button><button class="'+(SRC=='det'?'on':'')+'" onclick="repSrc(\'det\')">📄 Personel satış detay</button></div>'+(SRC=='jr'?jrBody:'');
@@ -3045,8 +3047,11 @@ const goFold = x => String(x || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').
 function goModel() {
   const all = Object.keys(GO.d || {}).sort();
   if (!all.length) return { all: [], ds: [], names: [], vis: [], tot: {}, head: [], hidden: 0 };
-  if (!GO.f || all.indexOf(GO.f) < 0) GO.f = all[0];
-  if (!GO.e || all.indexOf(GO.e) < 0) GO.e = all[all.length - 1];
+  if (!GO.man) { const cm = window.curMon(), md = all.filter(k => k.slice(0, 7) === cm); if (md.length) { GO.f = md[0]; GO.e = md[md.length - 1]; } else { GO.f = cm + '-01'; GO.e = cm + '-31'; } }   // yeni ay: sıfırdan başlar
+  else {
+    if (!GO.f || all.indexOf(GO.f) < 0) GO.f = all[0];
+    if (!GO.e || all.indexOf(GO.e) < 0) GO.e = all[all.length - 1];
+  }
   if (GO.f > GO.e) { const x = GO.f; GO.f = GO.e; GO.e = x; }
   const ds = all.filter(k => k >= GO.f && k <= GO.e), on = ds.filter(k => !GO.ex[k]), tot = {}, st = (D && D.staff) || [], disp = {};
   st.forEach(x => { disp[goFold(x.name)] = nice(x.name); });
@@ -3161,8 +3166,8 @@ window.goUp = back => {
   };
   i.click();
 };
-window.repRange = (w, v) => { GO[w] = v; PSIG = ''; pgSync(); };
-window.repLast = n => { const all = Object.keys(GO.d || {}).sort(); if (!all.length) return; GO.e = all[all.length - 1]; GO.f = n ? all[Math.max(0, all.length - n)] : all[0]; PSIG = ''; pgSync(); };
+window.repRange = (w, v) => { GO[w] = v; GO.man = 1; PSIG = ''; pgSync(); };
+window.repLast = n => { GO.man = 1; const all = Object.keys(GO.d || {}).sort(); if (!all.length) return; GO.e = all[all.length - 1]; GO.f = n ? all[Math.max(0, all.length - n)] : all[0]; PSIG = ''; pgSync(); };
 window.jrXls = () => {
   const L = (window.__jrRows || []).slice().sort((a, b) => b.ort - a.ort); if (!L.length) { msg('İndirilecek kayıt yok.'); return; }
   const r2 = x => Math.round(x * 100) / 100, tc = L.reduce((a, r) => a + r.ciro, 0), th = L.reduce((a, r) => a + r.hesap, 0);
@@ -5529,6 +5534,7 @@ function shiftTwo(s){
     const al = GO.al || {}, me = goFold(name), tk = me.split(' ').filter(Boolean); let c = 0, s = 0, f = '', l = '';
     Object.keys(GO.d || {}).sort().forEach(d => {
       if (GO.ex && GO.ex[d]) return;
+      if (d.slice(0, 7) !== window.curMon()) return;   // her ay sıfırlanır
       const o = GO.d[d];
       Object.keys(o).forEach(n => { const k = goFold(al[n] || n); if (k === me || (tk.length > 1 && tk.every(t => k.indexOf(t) >= 0))) { c += o[n][0]; s += o[n][1]; if (!f) f = d; l = d; } });
     });
