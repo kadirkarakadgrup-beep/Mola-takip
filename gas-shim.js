@@ -1603,11 +1603,20 @@ const API = {
       const data = d.exists ? d.data() : {};
       const slotsData = data.slots || {};
       const notified = data.notified || {};
+      let tvStaff = null;
       for (const k of due) {
         if (slotsData[k] && slotsData[k].n) continue;
         if (notified[k] && Date.now() - notified[k] < 25 * 60000) continue;
         const br = branchName_(branch);
-        const r = await post_(topicOf_('yonetici'), '🚽 Tuvalet kontrol · ' + k + ':00', br + ' · ' + k + ':00 WC kontrol zamanı!\nSadece yöneticilere.\nUygulamadan kontrol eden yöneticiyi kaydedin.');
+        const r = await post_(topicOf_('yonetici'), '🚽 Tuvalet kontrol · ' + k + ':00', br + ' · ' + k + ':00 WC kontrol zamanı!\nYöneticiler, Runner ve Temizlik\'e gönderildi.\nUygulamadan kontrol edeni kaydedin.');
+        if (tvStaff === null) {
+          try {
+            tvStaff = (await allStaff_(branch)).filter(s => !s.off && /RUNNER|TEMIZL/.test(String(s.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I')));
+          } catch (e) { tvStaff = []; }
+        }
+        for (const st of tvStaff) {
+          try { await post_(topicOf_(st.id), '🚽 Tuvalet kontrol · ' + k + ':00', br + ' · ' + k + ':00 WC kontrol zamanı! Kontrol edip uygulamadan kendi adınla işaretle.'); } catch (e) {}
+        }
         if (r.ok) {
           sent++;
           try {
@@ -3605,7 +3614,8 @@ window.tuvaletCard = async function () {
       if (done) {
         return '<button type="button" class="tvslot ok" onclick="tuvaletUI()"><span class="tvt">' + lab + '</span><span class="tvn">✓ ' + esc(rec.n) + '</span><span class="tvs">' + fmtT(rec.t) + '</span></button>';
       }
-      return '<button type="button" class="tvslot wait" onclick="tuvaletPick(\'' + slot + '\')"><span class="tvt">' + lab + '</span><span class="tvn">Yönetici seç</span><span class="tvs">Bekliyor</span></button>';
+      const waitLbl = (typeof M !== 'undefined' && M === 'y') ? 'Yönetici seç' : 'Kontrol et';
+      return '<button type="button" class="tvslot wait" onclick="tuvaletPick(\'' + slot + '\')"><span class="tvt">' + lab + '</span><span class="tvn">' + waitLbl + '</span><span class="tvs">Bekliyor</span></button>';
     }).join('') + '<button type="button" class="tvslot add" onclick="tuvaletUI()"><span class="tvt">＋</span><span class="tvn">Saat</span><span class="tvs">Ekle / düzenle</span></button>';
   } catch (e) {
     el.innerHTML = '<span class="sub" style="color:#f87171">' + esc(emsg(e)) + '</span>';
@@ -3714,6 +3724,16 @@ window.tuvaletHourDel = function (h) {
   }, 'Sil');
 };
 window.tuvaletPick = async function (slot) {
+  const isAdm = (typeof M !== 'undefined' && M === 'y');
+  if (!isAdm) {
+    let myName = '';
+    try { const s0 = ((D && D.staff) || []).find(x => x.id == getMe()); myName = (s0 && s0.name) || ''; } catch (e) {}
+    if (!myName) { msg('Önce adını seç.'); return; }
+    ask('🚽 ' + slot + ':00 WC kontrolü', [], () => {
+      gs('tuvaletSet', B, slot, myName, tvCred().pin, tvCred().me).then(() => { msg('Kaydedildi ✅'); try { tuvaletCard(); } catch (e) {} if (!$('ov').hidden && $('mt').textContent.indexOf('Tuvalet') >= 0) tuvaletUI(); }).catch(e => msg(emsg(e)));
+    }, 'Kontrol ettim, kaydet');
+    return;
+  }
   const admins = await tuvaletLoadAdmins();
   if (!admins.length) {
     ask('Kontrol eden yönetici', [{ label: 'Ad Soyad' }], v => {
@@ -3739,7 +3759,6 @@ window.tuvaletNotifyNow = function (slot) {
 if (!window.__tvTimer) {
   window.__tvTimer = setInterval(() => {
     try {
-      if (typeof M === 'undefined' || M !== 'y') return;
       if (document.hidden) return;
       gs('tuvaletAutoCheck').catch(() => {});
     } catch (e) {}
@@ -3989,7 +4008,7 @@ const bdRow = (l, r, red) => '<div style="display:flex;align-items:center;gap:8p
 const bdLogHtml = (L, lab) => '<div style="font-weight:800;font-size:13px;margin:10px 0 6px">' + lab + '</div>' + (L.length ? L.slice(0, 25).map(x => '<div style="font-size:12px;color:#334155;padding:4px 2px;border-bottom:1px solid #e5e7eb"><b>' + e86eh(x.who || '?') + '</b> · ' + (bdTy[x.ty] || '') + ' · ' + e86eh(x.n) + (x.q != null ? ' · <b>' + x.q + '</b> adet' : '') + ' · <span style="color:#64748b">' + bdTm(x.t) + '</span></div>').join('') : '<p class="sub" style="color:#64748b">Henüz hareket yok.</p>');
 const bdWho = () => (BAR.who || '').trim() || e86Who();
 const bdNeedWho = () => { if (!(BAR.who || '').trim()) { msg('Önce sayfanın üstünden “İşlemi yapan” bar personelini seç'); return false; } return true; };
-const bdTy = { cek: '⬆ Depodan çekildi', stok: '＋ Depoya stok girdi', yeni: '🆕 Yeni ürün', dus: '➖ Bardan düşüldü', kayip: '➖ Bardan düşüldü', bara: '➕ Bara eklendi', ad: '✎ Adı değişti', depoekle: '📦 Depo listesine eklendi' };
+const bdTy = { cek: '⬆ Depodan çekildi', stok: '＋ Depoya stok girdi', yeni: '🆕 Yeni ürün', dus: '➖ Bardan düşüldü', kayip: '➖ Bardan düşüldü', bara: '➕ Bara eklendi', ad: '✎ Adı değişti', depoekle: '📦 Depo listesine eklendi', sayim: '🔢 Sayım düzeltmesi' };
 async function bdWrite(upd, log) {
   const lid = bdId(); upd['l.' + lid] = Object.assign({ t: Date.now(), who: bdWho() }, log);
   await bdRef().update(upd); await bdLoad();
@@ -4006,10 +4025,31 @@ window.bdDepoHtml = () => {
 window.bdEnvHtml = () => {
   const I = bdItems().filter(x => x.nd || (x.bar || 0) > 0 || (x.lost || 0) > 0), NDL = I.filter(x => x.nd), tb = I.reduce((s, x) => s + (x.bar || 0), 0), td = I.reduce((s, x) => s + (x.lost || 0), 0);
   return bdBox(bdWhoBar() + '<div style="display:flex;gap:8px;margin-bottom:10px"><div style="flex:1;background:#ecfdf5;border-radius:10px;padding:8px;text-align:center"><div style="font-size:11px;color:#065f46">Barda toplam</div><div style="font-weight:800;font-size:20px;color:#047857">' + tb + '</div></div><div style="flex:1;background:#f1f5f9;border-radius:10px;padding:8px;text-align:center"><div style="font-size:11px;color:#475569">Toplam düşülen</div><div style="font-weight:800;font-size:20px;color:#334155">' + td + '</div></div></div>'
+    + '<button class="a" style="width:100%;margin-bottom:10px;background:linear-gradient(135deg,#dc2626,#991b1b)" onclick="bdDailyUI()">📉 Günlük Düşüm (kaç tane, ne zaman)</button>'
     + (NDL.length ? '<div style="background:#fee2e2;border:1px solid #dc2626;color:#991b1b;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:12px;font-weight:800">⚠ ' + NDL.length + ' ürün barda var ama depo listesinde yok: ' + NDL.map(x => e86eh(x.n)).join(', ') + '</div>' : '')
     + I.map(x => bdRow('<div style="font-weight:800;font-size:14px;color:' + (x.nd ? '#dc2626' : '#111') + '">' + (x.nd ? '⚠ ' : '') + e86eh(x.n) + '</div>' + (x.nd ? '<div style="font-size:11px;font-weight:800;color:#dc2626">Depo listesinde yok!</div>' : '') + '<div style="font-size:12px;color:#64748b">Barda: <b style="font-size:15px;color:#111">' + (x.bar || 0) + '</b></div>',
-      '<div style="display:flex;flex-direction:column;gap:4px">' + '<div style="display:flex;gap:4px">' + bdBtn('#64748b', '✎', "barRename('" + x.id + "')") + bdBtn('linear-gradient(135deg,#16a34a,#15803d)', '➕', "barEnvAdd('" + x.id + "')") + bdBtn('linear-gradient(135deg,#dc2626,#b91c1c)', '➖', "barEnvDus('" + x.id + "')") + '</div>' + (x.nd ? bdBtn('linear-gradient(135deg,#2563eb,#1d4ed8)', '📦 Depoya ekle', "barNdOk('" + x.id + "')") : '') + '</div>', x.nd)).join('')
-    + bdLogHtml(bdLogs().filter(x => x.ty != 'stok'), '🕘 Son işlemler (kim ne yaptı)'));
+      '<div style="display:flex;flex-direction:column;gap:4px">' + '<div style="display:flex;gap:4px">' + bdBtn('#64748b', '✎', "barRename('" + x.id + "')") + bdBtn('linear-gradient(135deg,#16a34a,#15803d)', '➕', "barEnvAdd('" + x.id + "')") + bdBtn('linear-gradient(135deg,#dc2626,#b91c1c)', '➖', "barEnvDus('" + x.id + "')") + bdBtn('linear-gradient(135deg,#7c3aed,#5b21b6)', '🔢 Sayım', "barEnvCount('" + x.id + "')") + '</div>' + (x.nd ? bdBtn('linear-gradient(135deg,#2563eb,#1d4ed8)', '📦 Depoya ekle', "barNdOk('" + x.id + "')") : '') + '</div>', x.nd)).join('')
+    + bdLogHtml(bdLogs('cek'), '🕘 Son işlemler (depodan çekilenler)'));
+};
+window.bdDailyUI = function () {
+  const L = bdLogs().filter(x => x.ty == 'dus' || x.ty == 'kayip' || x.ty == 'sayim').map(x => Object.assign({}, x, { d: x.ty == 'sayim' ? (x.q || 0) : -(x.q || 0) }));
+  if (!L.length) { pop('📉 Günlük Düşüm', '<p class="sub">Henüz düşüm/sayım kaydı yok.</p>', true); return; }
+  const days = {};
+  L.forEach(x => { const dk = new Date(x.t).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric' }); (days[dk] = days[dk] || []).push(x); });
+  const order = Object.keys(days).sort((a, b) => days[b][0].t - days[a][0].t);
+  const html = order.slice(0, 30).map(dk => {
+    const items = days[dk], byProd = {};
+    items.forEach(x => { (byProd[x.n] = byProd[x.n] || []).push(x); });
+    const names = Object.keys(byProd).sort((a, b) => a.localeCompare(b, 'tr'));
+    const tot = items.reduce((s, x) => s + x.d, 0);
+    return '<div style="margin-bottom:14px"><div style="font-weight:800;font-size:13px;color:#7f1d1d;margin-bottom:6px">📅 ' + dk + ' · net ' + (tot >= 0 ? '+' : '') + tot + ' adet</div>'
+      + names.map(n => {
+        const arr = byProd[n], net = arr.reduce((s, x) => s + x.d, 0), son = arr.slice().sort((a, b) => b.t - a.t)[0];
+        const times = arr.map(x => new Date(x.t).toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' }) + ' · ' + (x.d >= 0 ? '+' : '') + x.d + ' adet' + (x.ty == 'sayim' ? ' (sayım)' : '') + ' · ' + (x.who || '?')).join('<br>');
+        return '<div style="font-size:12.5px;color:#334155;padding:5px 2px;border-bottom:1px solid #e5e7eb"><b>' + e86eh(n) + '</b> · <b style="color:' + (net < 0 ? '#dc2626' : '#16a34a') + '">' + (net >= 0 ? '+' : '') + net + ' adet</b>' + (son && son.ty == 'sayim' && son.kalan != null ? ' · kalan: <b>' + son.kalan + '</b>' : '') + '<div style="color:#64748b;font-size:11.5px;margin-top:2px">' + times + '</div></div>';
+      }).join('') + '</div>';
+  }).join('');
+  pop('📉 Günlük Düşüm (ürün bazlı)', html, true);
 };
 window.barDpNew = () => { if (!bdNeedWho()) return; ask('Depoya yeni ürün', [{ label: 'Ürün adı' }, { label: 'Depodaki adet', type: 'tel' }], async v => {
   const n = (v[0] || '').trim(), q = parseInt(v[1]) || 0; if (!n) { msg('Ürün adı yaz'); return; }
@@ -4039,6 +4079,23 @@ window.barEnvDus = id => { if (!bdNeedWho()) return; const x = BD.i[id]; ask('�
   const q = parseInt(v[0]) || 0; if (q < 1) { msg('Adet yaz'); return; } if (q > (x.bar || 0)) { msg('Barda sadece ' + (x.bar || 0) + ' adet var'); return; }
   try { await bdWrite({ ['i.' + id + '.bar']: bdFV().increment(-q), ['i.' + id + '.lost']: bdFV().increment(q) }, { ty: 'dus', id, n: x.n, q }); } catch (e) { msg(emsg(e)); } barRe();
 }, 'Düş'); };
+window.barEnvCount = id => {
+  if (!bdNeedWho()) return;
+  const x = BD.i[id];
+  ask('🔢 Sayım · ' + x.n + '\nSistemde şu an: ' + (x.bar || 0), [{ label: 'Şu an barda sayılan adet', type: 'tel' }], async v => {
+    if (v[0] === '' || v[0] == null) return;
+    const nq = parseInt(v[0]); if (!(nq >= 0)) { msg('Geçerli bir sayı yaz'); return; }
+    const old = x.bar || 0, diff = nq - old;
+    if (diff === 0) { msg('Fark yok, sayım tutuyor ✅'); return; }
+    try {
+      const upd = { ['i.' + id + '.bar']: nq };
+      if (diff < 0) upd['i.' + id + '.lost'] = bdFV().increment(-diff);
+      await bdWrite(upd, { ty: 'sayim', id, n: x.n, q: diff, kalan: nq });
+      msg((diff < 0 ? ('−' + (-diff)) : ('+' + diff)) + ' olarak kaydedildi. Kalan: ' + nq);
+    } catch (e) { msg(emsg(e)); }
+    barRe();
+  }, 'Kaydet');
+};
 window.barNdOk = id => { if (!bdNeedWho()) return; const x = BD.i[id]; ask('📦 Depo listesine ekle · ' + x.n + '\nKırmızı uyarı kalkar, depo listesinde 0 adetle görünür.', [{ label: 'Depodaki adet', type: 'tel', val: '0' }], async v => {
   const q = parseInt(v[0]) || 0;
   try { await bdWrite({ ['i.' + id + '.nd']: bdFV().delete(), ['i.' + id + '.depo']: q }, { ty: 'depoekle', id, n: x.n, q }); } catch (e) { msg(emsg(e)); } barRe();
