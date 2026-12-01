@@ -150,6 +150,10 @@ function shift_(s, md, wd) {
   return { on: false, start: t ? t.a : 9999, txt: t ? t.t : '' };
 }
 window.curMon = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).slice(0, 7);   // YYYY-AA (içinde bulunulan ay)
+window.tgtMon = () => window.__repMonth || window.curMon();
+window.ymOf = (r, txt) => { const m = String(txt(r) || '').match(/\d{1,2}\.\d{1,2}\.\d{4}/g); if (m) { const p = m[m.length - 1].split('.'); return p[2] + '-' + ('0' + p[1]).slice(-2); } return new Date(r.t || 0).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).slice(0, 7); };
+window.monthBar = (list, txt) => { const cm = window.curMon(), set = {}; set[cm] = 1; (list || []).forEach(r => { set[window.ymOf(r, txt)] = 1; }); const sel = window.tgtMon(); return '<div class="pers" style="margin:4px 0 10px">' + Object.keys(set).sort().reverse().map(k => '<button class="' + (k == sel ? 'on' : '') + '" onclick="repMonth(\'' + k + '\')">' + new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }) + '</button>').join('') + '</div>'; };
+window.repCur = (list, txt) => (list || []).find(r => { const m = String(txt(r) || '').match(/\d{1,2}\.\d{1,2}\.\d{4}/g); let ym; if (m) { const p = m[m.length - 1].split('.'); ym = p[2] + '-' + ('0' + p[1]).slice(-2); } else ym = new Date(r.t || 0).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).slice(0, 7); return ym === window.tgtMon(); }) || null;   // seçili ayın (varsayılan: içinde bulunulan ay) raporu
 const normR_ = s => String(s || '').trim().replace(/\s*[-–—]\s*/g, '-').replace(/\s+/g, ' ');
 const todayLbl_ = () => new Date().toLocaleDateString('tr-TR', { timeZone: TZ });
 const msgOf_ = (s, a) => `${nice_(s.name)} (${branchName_(s.branch)}) - ${a.dur} dk ${a.n} süresi doldu!`;
@@ -1803,7 +1807,7 @@ function trophyFill(s0){
     let e=$('trph');if(!e){hi.insertAdjacentHTML('afterend','<div id="trph"></div>');e=$('trph');}
     const srv=new Set(D.staff.filter(s=>!hasSec||srvOf_(s)).map(s=>nrm(s.name)));
     const L=TRC.filter(r=>r.sube==B&&srv.has(nrm(r.name)));
-    const G=grp(L)[0];if(!G||!G.rows.length){e.innerHTML='';return;}
+    const G=window.repCur(grp(L),x=>x.k);if(!G||!G.rows.length){e.innerHTML='';return;}
     const R=G.rows,bo=R.slice().sort((a,b)=>b.ort-a.ort)[0],bc=R.slice().sort((a,b)=>b.ciro-a.ciro)[0],my=nrm(s0.name);
     const card=(t,r,v)=>'<div class="tr1 zap'+(nrm(r.name)==my?' me':'')+'"><span class="bolt b1">⚡</span><span class="bolt b2">⚡</span><b class="mav big" data-nm="'+esc(r.name)+'">'+esc(ini(r.name))+'</b><span class="trc">🏆</span><div><small>'+t+'</small><b>'+esc(nice(r.name))+(nrm(r.name)==my?' (sen)':'')+'</b><em>'+v+'</em></div></div>';
     e.innerHTML='<div class="trw">'+card('Ortalama Birincisi',bo,tl2(bo.ort)+' TL')+card('Ciro Birincisi',bc,tl2(bc.ciro)+' TL')+'</div><div class="trp">'+esc(G.k)+'</div>';
@@ -2023,7 +2027,7 @@ const rVard=()=>[['Ad Soyad'].concat(DAYS.map(d=>d.charAt(0)+d.slice(1).toLocale
 const PSEL={ciro:null,bira:null,cat:null},PC={ciro:[],bira:[],cat:[]};
 const nR=s=>String(s||'').trim().replace(/\s*[-–—]\s*/g,'-').replace(/\s+/g,' ');
 const grp=L=>{const m={};L.forEach(r=>{const k=nR(r.range)||('Yükleme '+new Date(r.t||0).toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'}));const g=m[k]||(m[k]={k:k,t:0,rows:[]});g.rows.push(r);g.t=Math.max(g.t,r.t||0);});return Object.values(m).sort((a,b)=>b.t-a.t);};
-const curG=G=>G.find(g=>{const m=String(g.k).match(/\d{1,2}\.\d{1,2}\.\d{4}/g);let ym;if(m){const t=m[m.length-1].split('.');ym=t[2]+'-'+('0'+t[1]).slice(-2);}else ym=new Date(g.t||0).toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'}).slice(0,7);return ym===window.curMon();})||null;
+const curG=G=>G.find(g=>{const m=String(g.k).match(/\d{1,2}\.\d{1,2}\.\d{4}/g);let ym;if(m){const t=m[m.length-1].split('.');ym=t[2]+'-'+('0'+t[1]).slice(-2);}else ym=new Date(g.t||0).toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'}).slice(0,7);return ym===window.tgtMon();})||null;
 const selG=k=>{const G=PC[k];return (M=='y'&&PSEL[k]&&G.find(g=>g.k==PSEL[k]))||curG(G);};
 const ensG=async k=>{if(!PC[k].length)PC[k]=grp(await(k=='ciro'?fCiro():(k=='cat'?fCat():fBira())));return selG(k);};
 window.setPer=(k,p)=>{PSEL[k]=p;renderPg(true);};
@@ -2140,7 +2144,7 @@ async function renderPg(cache,vv0,ret){
         +'<div class="perl" style="margin:6px 2px 10px">'+adFmtD(GO.f)+' – '+adFmtD(GO.e)+' · <b>'+m.ds.length+'</b> gün'+(exN>0?' ('+exN+' gün hesaba katılmıyor)':'')+(GO.t?' · yüklenme '+new Date(GO.t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+(hid>0?' · '+hid+' kişi (5\'ten az hesap) gizlendi':'')+'</div>'
         +(L.length?lbCiro(L,false,CSUB):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
       body='<div class="srcseg"><button class="'+(SRC=='jr'?'on':'')+'" onclick="repSrc(\'jr\')">🧾 Fiş jurnali</button><button class="'+(SRC=='det'?'on':'')+'" onclick="repSrc(\'det\')">📄 Personel satış detay</button></div>'+(SRC=='jr'?jrBody:'');
-      if(SRC=='det'){try{const RG=grp(await fCiro()),g=RG[0];if(g&&g.rows.length){body+='<div class="perl" style="margin:16px 2px 4px"><b>📄 Personel detay raporu</b> · '+esc(g.k)+' · yüklenme '+new Date(g.t).toLocaleDateString('tr-TR')+'<br><span style="font-size:11px">Ortalama = Ödemeler Toplamı ÷ Hesap Sayısı</span></div>'+lbCiro(g.rows.slice().sort((a,c)=>c.ort-a.ort),false,'ort');}else body+='<p class="sub" style="padding:10px">Personel satış detay raporu henüz yüklenmemiş.</p>';}catch(e){body+='<p class="sub" style="padding:10px">Personel satış detay raporu okunamadı.</p>';}}
+      if(SRC=='det'){try{const RG=grp(await fCiro()),g=window.repCur(RG,x=>x.k);body+=window.monthBar(RG,x=>x.k);if(g&&g.rows.length){body+='<div class="perl" style="margin:16px 2px 4px"><b>📄 Personel detay raporu</b> · '+esc(g.k)+' · yüklenme '+new Date(g.t).toLocaleDateString('tr-TR')+'<br><span style="font-size:11px">Ortalama = Ödemeler Toplamı ÷ Hesap Sayısı</span></div>'+lbCiro(g.rows.slice().sort((a,c)=>c.ort-a.ort),false,'ort');}else body+='<p class="sub" style="padding:10px">Personel satış detay raporu henüz yüklenmemiş.</p>';}catch(e){body+='<p class="sub" style="padding:10px">Personel satış detay raporu okunamadı.</p>';}}
     }else if(v=='ciro'||v=='bira'||v=='rep'){
       const bi=v=='bira',vv=v=='rep'?'ciro':v;
       if(!(cache&&PC[vv].length))PC[vv]=grp(await(bi?fBira():fCiro()));
@@ -2152,17 +2156,17 @@ async function renderPg(cache,vv0,ret){
       body=(v=='rep'?leadCards(L):'')+seg+(L.length?(bi?lbBira(L.sort((a,c)=>c.qty-a.qty),adm,T):lbCiro(L,adm,CSUB)):'<p class="sub" style="padding:10px">Bu şube için henüz kayıt yok.'+(adm?' 📎 Excel yükle ile "Personel Satış Detay Raporu"nu ekle.':'')+'</p>');
     }else if(v=='prim'&&PS()=='cay'){
       const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;
-      const T=await tgtK('cay');window.__cayT=T;const wc=Lr.filter(r=>(r.cols||[]).indexOf('Çay')>0),sel=wc.find(r=>r.id==window.__repSel)||wc[0];
+      const T=await tgtK('cay');window.__cayT=T;const wc=Lr.filter(r=>(r.cols||[]).indexOf('Çay')>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('cay')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+(sel?cayKota(sel,T,adm,wc):'<p class="sub" style="padding:10px">Çay satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'&&PS()=='bira'){
       const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;
-      const T=window.__biraT=await tgtK('bira'),wb=Lr.filter(r=>(r.cols||[]).indexOf('Bira')>0),sel=wb.find(r=>r.id==window.__repSel)||wb[0];
+      const T=window.__biraT=await tgtK('bira'),wb=Lr.filter(r=>(r.cols||[]).indexOf('Bira')>0),sel=wb.find(r=>r.id==window.__repSel)||window.repCur(wb,x=>x.title);
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('bira')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+(sel?biraKota(sel,T,adm,wb):'<p class="sub" style="padding:10px">Bira satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'){
       const L=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=L;window.__cayT=await tgtK('cay');window.__biraT=await tgtK('bira');
-      const sel=L.find(r=>r.id==window.__repSel)||L[0];
+      const sel=L.find(r=>r.id==window.__repSel)||window.repCur(L,x=>x.title);
       title='💎 Primli Ürünler';acts=pAct(sel);
       body=repTabs()+(sel?(adm?window.repBoard(sel):window.repMine(sel)):'')+(L.length?'<div class="sec2">📁 KAYITLI RAPORLAR <span>'+L.length+'</span></div><div class="lb">'+L.map(r=>`<div class="lr"${sel&&r.id==sel.id?' style="border-color:#6366f1"':''}><b class="av">📊</b><div class="lm"><div class="ln">${esc(r.title)}</div><div class="ls">${new Date(r.t).toLocaleDateString('tr-TR')} · ${(r.cols||[]).length} sütun</div></div><div class="rb2"><button class="x2 w" data-i="${esc(r.id)}" onclick="repOpen(this.dataset.i)">👁</button>${adm?`<button class="x2 w" data-i="${esc(r.id)}" onclick="repXls(this.dataset.i)">⬇</button>`:''}${adm?`<button class="x2 w" data-i="${esc(r.id)}" onclick="repDel(this.dataset.i)">✕</button>`:''}</div></div>`).join('')+'</div>':'<p class="sub" style="padding:10px">Henüz kaydedilmiş rapor yok.'+(adm?' 🤖 ile bir tane oluştur.':'')+'</p>');
     }else if(v=='video'){
@@ -3166,6 +3170,7 @@ window.goUp = back => {
   };
   i.click();
 };
+window.repMonth = k => { window.__repMonth = (k === window.curMon()) ? null : k; window.__repSel = null; try { PSEL.ciro = null; PSEL.cat = null; PSEL.bira = null; } catch (e) {} PSIG = ''; pgSync(); };
 window.repRange = (w, v) => { GO[w] = v; GO.man = 1; PSIG = ''; pgSync(); };
 window.repLast = n => { GO.man = 1; const all = Object.keys(GO.d || {}).sort(); if (!all.length) return; GO.e = all[all.length - 1]; GO.f = n ? all[Math.max(0, all.length - n)] : all[0]; PSIG = ''; pgSync(); };
 window.jrXls = () => {
@@ -5384,7 +5389,8 @@ styRC.textContent='.rcl{display:block;font-size:12px;opacity:.7;margin:8px 0 4px
 document.head.appendChild(styRC);
 
 // ===== Ciro / ortalama birincisi kartları (Rapor > Ciro & Ortalama) =====
-const repTabs=()=>`<div class="seg"><button class="${PS()=='urun'?'on':''}" onclick="repSub('urun')">⭐ Primli ürünler</button><button class="${PS()=='cay'?'on':''}" onclick="repSub('cay')">🫖 Çay</button><button class="${PS()=='bira'?'on':''}" onclick="repSub('bira')">🍺 Bira</button></div>`;
+const repTabs0=()=>`<div class="seg"><button class="${PS()=='urun'?'on':''}" onclick="repSub('urun')">⭐ Primli ürünler</button><button class="${PS()=='cay'?'on':''}" onclick="repSub('cay')">🫖 Çay</button><button class="${PS()=='bira'?'on':''}" onclick="repSub('bira')">🍺 Bira</button></div>`;
+const repTabs=()=>repTabs0()+window.monthBar(window.__reps,x=>x.title);
 window.repSub=x=>{REPSUB=x;PSIG='';pgSync();};
 window.ciroRefresh=per=>{PSEL.ciro=per?nR(per):null;PC.ciro=[];REPSUB='ciro';if(PGV!='rep')goPg('rep');else{PSIG='';pgSync();}};
 function leadCards(L){
