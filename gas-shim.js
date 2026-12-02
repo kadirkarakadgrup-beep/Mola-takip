@@ -994,8 +994,13 @@ const API = {
       });
       const tk = (data && data.topkasa) || {};
       if (rnd(tk.blank) || rnd(tk.fark)) clean.topkasa = { blank: rnd(tk.blank), fark: rnd(tk.fark) };
-      const kd = (data && data.kdv) || {};
-      if (rnd(kd.k10) || rnd(kd.t10) || rnd(kd.k20) || rnd(kd.t20)) clean.kdv = { k10: rnd(kd.k10), t10: rnd(kd.t10), k20: rnd(kd.k20), t20: rnd(kd.t20) };
+      const kd = (data && data.kdv) || {}, ck = {};      // POS sicil no → KDV bilgisi
+      Object.keys(kd).forEach(pid => {
+        const x = kd[pid]; if (!x || typeof x !== 'object') return;
+        const o = { k10: rnd(x.k10), t10: rnd(x.t10), k20: rnd(x.k20), t20: rnd(x.t20) };
+        if (o.k10 || o.t10 || o.k20 || o.t20) ck[String(pid).slice(0, 24)] = o;
+      });
+      if (Object.keys(ck).length) clean.kdv = ck;
       const garson = (data && data.garson) || [];
       if (Array.isArray(garson)) {
         const nm = x => String(x || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, ' ').trim();
@@ -4394,7 +4399,7 @@ function zPosRender() {
       + (!p.a ? '<input type="hidden" id="zpk_' + p.id + '" value="' + (v.pk || '') + '">' : '')
       + '</div>';
   }).join('');
-  const tk = ddata.topkasa || {}, kd = ddata.kdv || {};
+  const tk = ddata.topkasa || {}, kdAll = zkdNorm(ddata.kdv);
   const tkBox = grid(box('POS KREDİ (+QR)', 'ztk_pk', '#2563eb') + box('Z NAKİT', 'ztk_n') + box('Z KREDİ', 'ztk_k')
     + box('QR FAST', 'ztk_qr') + box('KREDİ FAT.', 'ztk_kf') + box('NAKİT FAT.', 'ztk_nf')
     + box('Z KREDİ FARK', 'ztk_fark', '#dc2626') + '<div style="min-width:0">' + lab('NOT / EK') + zPosInp('ztk_blank', tk.blank) + '</div>');
@@ -4409,16 +4414,20 @@ function zPosRender() {
   const fs = 'background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:6px 7px;font-size:14px;margin:0;width:auto;';
   const ozr = (l, id, big) => '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed #e2e8f0' + (big ? ';font-weight:800;font-size:13px' : '') + '"><span style="min-width:0">' + l + '</span><b id="' + id + '" style="font-variant-numeric:tabular-nums">0,00</b></div>';
   const tbtn = (k, t) => '<button id="zt_b_' + k + '" onclick="zPosTab(\'' + k + '\')" style="flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:10px;padding:9px 3px;font-size:12px;font-weight:800;line-height:1.15;margin:0;background:#fff;color:#334155">' + t + '</button>';
-  const kdRate = (r, kk, tt) => '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px"><div style="font-size:12px;font-weight:800;margin-bottom:6px">KDV %' + r + '</div>'
-    + grid(cell('KDV TUTARI', 'zkd_k' + r, kk, '#fef08a') + cell('TOPLAM (KDV dahil)', 'zkd_t' + r, tt, '#fef08a') + box('MATRAH', 'zkd_m' + r)) + '</div>';
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Yazarkasa X/Z raporundaki “KDV BİLGİLERİ” bölümünü fotoğrafla ya da elle yaz. Excel’deki KDV bloğuna otomatik gider.</div>'
-    + '<div style="display:flex;gap:6px;margin-bottom:6px"><button onclick="zKdvPick(1)" style="flex:1;margin:0;padding:10px 4px;border:0;border-radius:10px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:13px;font-weight:800">📸 Fişi fotoğrafla</button>'
-    + '<button onclick="zKdvPick(0)" style="flex:1;margin:0;padding:10px 4px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#334155;font-size:13px;font-weight:800">🖼 Galeriden seç</button></div>'
+  const kdBtn = 'margin:0;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:13px;font-weight:800;color:#334155';
+  const kdPos = zkdPos().map((p, i) => { const k = zkdKey(p), v = kdAll[p.id] || {};
+    return '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px">'
+      + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="flex:1;min-width:0;font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span>'
+      + '<button onclick="zKdvPick(' + i + ',1)" style="' + kdBtn + ';background:#2563eb;color:#fff;border:0">📸 Fiş</button><button onclick="zKdvPick(' + i + ',0)" style="' + kdBtn + '">🖼</button><button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
+      + grid(cell('%10 KDV', 'zkd_' + k + '_k10', v.k10, '#fef08a') + cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%20 KDV', 'zkd_' + k + '_k20', v.k20, '#fef08a')
+        + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + box('POS TOPLAM', 'zkd_' + k + '_tt') + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '</div>'; }).join('');
+  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporundaki “KDV BİLGİLERİ” bölümünü, o cihazın kartındaki 📸 ile fotoğrafla ya da elle yaz. Excel’de POS sicil numarasına göre sıralanır.</div>'
     + '<input type="file" id="zkd_cam" accept="image/*" capture="environment" hidden onchange="zKdvPhoto(this)"><input type="file" id="zkd_gal" accept="image/*" hidden onchange="zKdvPhoto(this)">'
-    + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px"></div>'
-    + kdRate(10, kd.k10, kd.t10) + kdRate(20, kd.k20, kd.t20)
-    + grid(box('TOPLAM (KDV dahil)', 'zkd_tt') + box('TOPLAM KDV', 'zkd_tk', '#2563eb') + box('MATRAH', 'zkd_tm'))
-    + '<div style="height:6px"></div>' + grid(box('CİRO (garson)', 'zkd_ciro') + box('FARK (KDV top. − Ciro)', 'zkd_fark', '#dc2626') + '<div></div>')
+    + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px"></div>' + kdPos
+    + sec('TÜM POS CİHAZLARI')
+    + grid(box('%10 TOPLAM', 'zkd_s10') + box('%20 TOPLAM', 'zkd_s20') + box('TOPLAM KDV', 'zkd_tk', '#2563eb'))
+    + '<div style="height:6px"></div>' + grid(box('GENEL TOPLAM', 'zkd_tt') + box('MATRAH', 'zkd_tm') + box('CİRO (garson)', 'zkd_ciro'))
+    + '<div style="height:6px"></div>' + grid(box('FARK (KDV top. − Ciro)', 'zkd_fark', '#dc2626') + '<div></div><div></div>')
     + '<div id="zkd_chk" style="font-size:11px;font-weight:700;color:#b45309;margin-top:8px"></div>';
   $('mf').innerHTML = '<div id="zpw" style="background:#f8fafc;color:#111;border-radius:12px;padding:0 8px 8px;max-width:100%;box-sizing:border-box">'
     + '<style>#zpw summary::-webkit-details-marker{display:none}#zpw details[open]>summary{border-bottom:1px solid #e2e8f0}</style>'
@@ -4604,7 +4613,7 @@ window.zPosSave = async (silent) => {
     if (o.a || o.b || o.c) yemek[name] = o;
   });
   const topkasa = { blank: g('ztk_blank'), fark: g('ztk_fark') };
-  const kdv = { k10: g('zkd_k10'), t10: g('zkd_t10'), k20: g('zkd_k20'), t20: g('zkd_t20') };
+  const kdv = {}; zkdPos().forEach(p => { const k = zkdKey(p), o = { k10: g('zkd_' + k + '_k10'), t10: g('zkd_' + k + '_t10'), k20: g('zkd_' + k + '_k20'), t20: g('zkd_' + k + '_t20') }; if (o.k10 || o.t10 || o.k20 || o.t20) kdv[p.id] = o; });
   const _ng = x => String(x || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, ' ').trim();
   const garson = [];
   for (let i = 0; i < 20; i++) {
@@ -4633,21 +4642,39 @@ window.zPosSave = async (silent) => {
     if (silent && st) { st.textContent = '⚠ kaydedilemedi'; st.style.color = '#dc2626'; } else msg(emsg(e));
   }
 };
-// ===== KDV bilgileri (yazarkasa X/Z raporu): elle ya da fotoğraftan =====
+// ===== KDV bilgileri: POS sicil numarasına göre (her cihazın kendi X/Z raporu) =====
+const zkdPos = () => ZPOS_MAIN.filter(p => p.id !== 'SABİT');   // sicil numaralı POS cihazları
+const zkdKey = p => String(p.id).replace(/[^a-zA-Z0-9]/g, '_');
+const zkdNorm = kd => {   // { posId: {k10,t10,k20,t20} } (eski tek-cihaz kaydı ilk POS'a taşınır)
+  kd = kd || {}; const o = {}, P = zkdPos();
+  if (P[0] && (kd.k10 !== undefined || kd.t10 !== undefined || kd.k20 !== undefined || kd.t20 !== undefined)) o[P[0].id] = { k10: +kd.k10 || 0, t10: +kd.t10 || 0, k20: +kd.k20 || 0, t20: +kd.t20 || 0 };
+  Object.keys(kd).forEach(k => { if (kd[k] && typeof kd[k] === 'object') o[k] = kd[k]; });
+  return o;
+};
 window.zKdvCalc = () => {
+  if (!document.getElementById('zkd_tt')) return;
   const v = id => zPosVal(id), set = (id, n, c) => { const e = document.getElementById(id); if (e) { e.textContent = zPosFmt(n); if (c) e.style.color = c; } };
-  if (!document.getElementById('zkd_k10')) return;
-  const k10 = v('zkd_k10'), t10 = v('zkd_t10'), k20 = v('zkd_k20'), t20 = v('zkd_t20');
-  set('zkd_m10', t10 - k10); set('zkd_m20', t20 - k20);
-  const tt = t10 + t20, tk = k10 + k20; set('zkd_tt', tt); set('zkd_tk', tk); set('zkd_tm', tt - tk);
-  const ciro = v('zg_tot_ciro'); set('zkd_ciro', ciro); set('zkd_fark', tt ? tt - ciro : 0, zFarkClr(tt ? tt - ciro : 0));
-  const w = [];
-  if (t10 && Math.abs(k10 - t10 / 11) > 1) w.push('%10 KDV tutarı toplamdan beklenenle uyuşmuyor (beklenen ' + zPosFmt(t10 / 11) + ')');
-  if (t20 && Math.abs(k20 - t20 / 6) > 1) w.push('%20 KDV tutarı toplamdan beklenenle uyuşmuyor (beklenen ' + zPosFmt(t20 / 6) + ')');
-  const c = document.getElementById('zkd_chk'); if (c) c.textContent = w.length ? '⚠ ' + w.join(' · ') : '';
+  let s10 = 0, s20 = 0, sk = 0; const w = [];
+  zkdPos().forEach(p => {
+    const k = zkdKey(p), k10 = v('zkd_' + k + '_k10'), t10 = v('zkd_' + k + '_t10'), k20 = v('zkd_' + k + '_k20'), t20 = v('zkd_' + k + '_t20');
+    set('zkd_' + k + '_tt', t10 + t20); set('zkd_' + k + '_tk', k10 + k20);
+    s10 += t10; s20 += t20; sk += k10 + k20;
+    if (t10 && Math.abs(k10 - t10 / 11) > 1) w.push(p.c + ': %10 KDV beklenen ' + zPosFmt(t10 / 11));
+    if (t20 && Math.abs(k20 - t20 / 6) > 1) w.push(p.c + ': %20 KDV beklenen ' + zPosFmt(t20 / 6));
+  });
+  const tt = s10 + s20, ciro = v('zg_tot_ciro');
+  set('zkd_s10', s10); set('zkd_s20', s20); set('zkd_tk', sk); set('zkd_tt', tt); set('zkd_tm', tt - sk);
+  set('zkd_ciro', ciro); set('zkd_fark', tt ? tt - ciro : 0, zFarkClr(tt ? tt - ciro : 0));
+  const c = document.getElementById('zkd_chk'); if (c) c.textContent = w.length ? '⚠ KDV tutarı toplamla uyuşmuyor → ' + w.join(' · ') : '';
 };
 { const _zc0 = window.zPosCalc; window.zPosCalc = function () { const r = _zc0.apply(this, arguments); try { window.zKdvCalc(); } catch (e) {} return r; }; }
-window.zKdvPick = cam => { const e = document.getElementById(cam ? 'zkd_cam' : 'zkd_gal'); if (e) e.click(); };
+window.zKdvClear = i => {   // seçili POS'un KDV rakamlarını siler
+  const pos = zkdPos()[i]; if (!pos) return; const key = zkdKey(pos);
+  ['k10', 't10', 'k20', 't20'].forEach(k => { const el = document.getElementById('zkd_' + key + '_' + k); if (el) el.value = ''; });
+  const n = document.getElementById('zkd_note'); if (n) n.textContent = '🗑 ' + pos.c + ' temizlendi.';
+  zPosCalc(); zPosAuto();
+};
+window.zKdvPick = (i, cam) => { ZPOS.kdvI = i; const e = document.getElementById(cam ? 'zkd_cam' : 'zkd_gal'); if (e) e.click(); };
 const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğrafı (eğri, yansımalı olabilir). SADECE JSON döndür:\n'
   + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null}\n'
   + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki tutar kdv10, hemen altındaki "TOPLAM" satırı toplam10 (KDV dahil satış). "KDV %20.00" için aynı şekilde kdv20 ve toplam20. '
@@ -4655,19 +4682,20 @@ const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğraf
   + 'Sayılar Türk biçimindedir (1.158,67 = 1158.67); JSON\'da nokta ondalıklı düz sayı yaz, baştaki * işaretini yok say. Okuyamadığın veya fişte olmayan alan null olsun.';
 window.zKdvPhoto = async inp => {
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
-  const note = t => { const e = document.getElementById('zkd_note'); if (e) e.textContent = t; };
-  note('⏳ Fiş okunuyor…');
+  const P = zkdPos(), pos = P[ZPOS.kdvI || 0]; if (!pos) return;
+  const key = zkdKey(pos), note = t => { const e = document.getElementById('zkd_note'); if (e) e.textContent = t; };
+  note('⏳ ' + pos.c + ' fişi okunuyor…');
   try {
     const ask = await skAI(), out = await ask(ZKDV_PROMPT, await skJpeg(f, 1800));
     const num = x => { if (x == null || x === '') return null; const n = typeof x === 'number' ? x : zNum(String(x).replace(/\*/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
     const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
-    if (r.k10 == null && r.t10 == null && r.k20 == null && r.t20 == null) { note('⚠ Fişte KDV bilgisi okunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.'); return; }
-    ['k10', 't10', 'k20', 't20'].forEach(k => { const el = document.getElementById('zkd_' + k); if (el) el.value = r[k] ? String(r[k]) : ''; });
+    if (r.k10 == null && r.t10 == null && r.k20 == null && r.t20 == null) { note('⚠ ' + pos.c + ': fişte KDV bilgisi okunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.'); return; }
+    ['k10', 't10', 'k20', 't20'].forEach(k => { const el = document.getElementById('zkd_' + key + '_' + k); if (el) el.value = r[k] ? String(r[k]) : ''; });
     zPosCalc(); zPosAuto();
     const tt = num(out.toplam), tk = num(out.topkdv), w = [];
-    if (tt != null && Math.abs(tt - ((r.t10 || 0) + (r.t20 || 0))) > 1) w.push('fiş toplamı ' + zPosFmt(tt) + ' ile %10+%20 toplamı uyuşmuyor');
+    if (tt != null && Math.abs(tt - ((r.t10 || 0) + (r.t20 || 0))) > 1) w.push('fiş toplamı ' + zPosFmt(tt) + ' ile %10+%20 uyuşmuyor');
     if (tk != null && Math.abs(tk - ((r.k10 || 0) + (r.k20 || 0))) > 1) w.push('fiş TOPKDV ' + zPosFmt(tk) + ' ile KDV toplamı uyuşmuyor');
-    note(w.length ? '⚠ Okundu ama kontrol et: ' + w.join(' · ') : '✓ Okundu, rakamlar tutarlı. Yine de bir göz at.');
+    note(w.length ? '⚠ ' + pos.c + ' okundu, kontrol et: ' + w.join(' · ') : '✓ ' + pos.c + ' okundu, rakamlar tutarlı. Yine de bir göz at.');
   } catch (e) { note('⚠ Okunamadı: ' + (e.message || e) + ' · elle yazabilirsin.'); }
 };
 // ===== Excel stil tablosu (şablon: KASIM 2026 KASA FÖY · sayfa '14') =====
@@ -4747,8 +4775,8 @@ function kasaParseSheet(ws) {
   Object.keys(KIMP_EX).forEach(lab => { const v = nv('B' + KIMP_EX[lab]); if (v) extra[lab] = v; });
   const yemek = {};
   ZPOS_YEMEK.forEach((name, i) => { const r = 55 + i, o = { a: nv('C' + r), b: nv('D' + r), c: nv('E' + r) }; if (o.a || o.b || o.c) yemek[name] = o; });
-  const kdv = { k10: nv('K33'), t10: nv('M33'), k20: nv('K34'), t20: nv('M34') };
-  const hasK = !!(kdv.k10 || kdv.t10 || kdv.k20 || kdv.t20);
+  const kdv = {}; zkdPos().forEach((p, i) => { const r = 33 + 2 * i, o = { k10: nv('L' + r), t10: nv('M' + r), k20: nv('L' + (r + 1)), t20: nv('M' + (r + 1)) }; if (o.k10 || o.t10 || o.k20 || o.t20) kdv[p.id] = o; });
+  const hasK = Object.keys(kdv).length > 0;
   const has = garson.length || Object.keys(main).length || Object.keys(extra).length || Object.keys(yemek).length || hasK;
   return has ? (hasK ? { main, extra, yemek, kdv, garson } : { main, extra, yemek, garson }) : null;
 }
@@ -4819,7 +4847,7 @@ window.zPosXls = async () => {
   const MON = { '01': 'OCAK', '02': 'ŞUBAT', '03': 'MART', '04': 'NİSAN', '05': 'MAYIS', '06': 'HAZİRAN', '07': 'TEMMUZ', '08': 'AĞUSTOS', '09': 'EYLÜL', '10': 'EKİM', '11': 'KASIM', '12': 'ARALIK' };
   const dayData = d => {
     const raw = days[String(d)] || {};
-    return { main: raw.main || {}, extra: raw.extra || {}, yemek: raw.yemek || {}, kdv: raw.kdv || {}, garson: (Array.isArray(raw.garson) ? raw.garson : []).map(g => { if (!g || !g.name) return g; const k = zResolveG(g.name), hit = ZPOS_GARSON_DEFAULT.find(n => zNormN(n) === k); return hit ? Object.assign({}, g, { name: hit }) : g; }).filter(g => !(g && g.name && B === 'mavi' && !ZPOS_GARSON_DEFAULT.some(n => zNormN(n) === zNormN(g.name)) && !zGHas(g))) };
+    return { main: raw.main || {}, extra: raw.extra || {}, yemek: raw.yemek || {}, kdv: zkdNorm(raw.kdv), garson: (Array.isArray(raw.garson) ? raw.garson : []).map(g => { if (!g || !g.name) return g; const k = zResolveG(g.name), hit = ZPOS_GARSON_DEFAULT.find(n => zNormN(n) === k); return hit ? Object.assign({}, g, { name: hit }) : g; }).filter(g => !(g && g.name && B === 'mavi' && !ZPOS_GARSON_DEFAULT.some(n => zNormN(n) === zNormN(g.name)) && !zGHas(g))) };
   };
   const norm = s => String(s || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, ' ').trim();
   const defSet = {}; ZPOS_GARSON_DEFAULT.forEach(n => { defSet[norm(n)] = 1; });
@@ -4916,27 +4944,30 @@ window.zPosXls = async () => {
       F('G' + r, 'F' + r + '-' + GK[i] + '20', yRows[name] - ct[ZPOS_YEMEK_KEY[name]]);
     });
     S('B61', 'TOPLAM'); F('F61', 'SUM(F55:F60)', yGrand);
-    // ---- KDV BİLGİLERİ (J31:M37) · Excel'de işaretlenen boş alan
-    { const kd = dd.kdv || {}, k10 = N(kd.k10), t10 = N(kd.t10), k20 = N(kd.k20), t20 = N(kd.t20), has = !!(k10 || t10 || k20 || t20);
+    // ---- KDV BİLGİLERİ · POS sicil numarasına göre (J31 →) · Excel'de işaretlenen boş alan
+    const kdM = [{ s: { r: 30, c: 9 }, e: { r: 30, c: 12 } }];
+    { const kd = dd.kdv || {}, P = zkdPos(), r2 = v => Math.round(v * 100) / 100;
       const X = (a, v, x, f) => { ws[a] = { t: typeof v === 'number' ? 'n' : 's', v: v, x: x }; if (f) ws[a].f = f; };
       const H = { sz: 22, b: 1, fill: 'FFD9D9D9' }, LB = { sz: 22, b: 1 }, NM = { sz: 22, nf: '#,##0.00', al: 'right' }, TT = { sz: 22, b: 1, nf: '#,##0.00', al: 'right', fill: 'FFFFFF99' };
       X('J31', 'KDV BİLGİLERİ', { sz: 24, b: 1, fill: 'FFD9D9D9' }); ['K31', 'L31', 'M31'].forEach(a => X(a, '', { sz: 24, b: 1, fill: 'FFD9D9D9' }));
-      X('J32', 'KDV ORANI', H); X('K32', 'KDV TUTARI', H); X('L32', 'MATRAH', H); X('M32', 'TOPLAM', H);
-      [[33, '%10', k10, t10], [34, '%20', k20, t20]].forEach(([r, lbl, k, t]) => {
-        X('J' + r, lbl, LB);
-        if (k || t) { X('K' + r, Math.round(k * 100) / 100, NM); X('M' + r, Math.round(t * 100) / 100, NM); X('L' + r, Math.round((t - k) * 100) / 100, NM, 'M' + r + '-K' + r); }
-        else { X('K' + r, '', NM); X('L' + r, '', NM); X('M' + r, '', NM); }
+      X('J32', 'POS SİCİL NO', H); X('K32', 'KDV ORANI', H); X('L32', 'KDV TUTARI', H); X('M32', 'TOPLAM (KDV DAHİL)', H);
+      let r = 33, sk = 0, st = 0, any = false;
+      P.forEach(p => {
+        const v = kd[p.id] || {}, rows = [[r, '%10', N(v.k10), N(v.t10)], [r + 1, '%20', N(v.k20), N(v.t20)]];
+        X('J' + r, String(p.c), LB); X('J' + (r + 1), '', LB); kdM.push({ s: { r: r - 1, c: 9 }, e: { r: r, c: 9 } });
+        rows.forEach(([rr, lbl, k, t]) => {
+          X('K' + rr, lbl, LB);
+          if (k || t) { X('L' + rr, r2(k), NM); X('M' + rr, r2(t), NM); sk += k; st += t; any = true; } else { X('L' + rr, '', NM); X('M' + rr, '', NM); }
+        });
+        r += 2;
       });
-      X('J35', 'TOPLAM', LB);
-      if (has) { X('K35', Math.round((k10 + k20) * 100) / 100, TT, 'SUM(K33:K34)'); X('L35', Math.round((t10 - k10 + t20 - k20) * 100) / 100, TT, 'SUM(L33:L34)'); X('M35', Math.round((t10 + t20) * 100) / 100, TT, 'SUM(M33:M34)'); }
-      else { X('K35', '', TT); X('L35', '', TT); X('M35', '', TT); }
-      X('J36', 'CİRO', LB); X('K36', '', NM); X('L36', '', NM);
-      X('J37', 'FARK', LB); X('K37', '', NM); X('L37', '', NM);
-      if (has) { X('M36', Math.round(ct.ciro * 100) / 100, NM, 'L20'); X('M37', Math.round((t10 + t20 - ct.ciro) * 100) / 100, TT, 'M35-M36'); }
-      else { X('M36', '', NM); X('M37', '', TT); }
+      X('J' + r, 'TOPLAM', LB); X('K' + r, '', LB);
+      if (any) { X('L' + r, r2(sk), TT, 'SUM(L33:L' + (r - 1) + ')'); X('M' + r, r2(st), TT, 'SUM(M33:M' + (r - 1) + ')'); } else { X('L' + r, '', TT); X('M' + r, '', TT); }
+      X('J' + (r + 1), 'CİRO İLE FARK', LB); X('K' + (r + 1), '', LB); X('L' + (r + 1), '', NM);
+      if (any) X('M' + (r + 1), r2(st - ct.ciro), TT, 'M' + r + '-L20'); else X('M' + (r + 1), '', TT);
     }
     ws['!ref'] = 'A1:N61';
-    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }, { s: { r: 20, c: 0 }, e: { r: 20, c: 3 } }, { s: { r: 30, c: 9 }, e: { r: 30, c: 12 } }];
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }, { s: { r: 20, c: 0 }, e: { r: 20, c: 3 } }].concat(kdM);
     ws['!cols'] = [{ wch: 22 }, { wch: 13 }, { wch: 15 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 12 }];
     return ws;
   };
