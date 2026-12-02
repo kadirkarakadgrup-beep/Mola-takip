@@ -9889,3 +9889,69 @@ ${PX} header.hd img.adl{height:116px!important;width:116px!important;padding:0!i
   setInterval(chk, 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') chk(); });
 })();
+
+// ===== v82: Yönetici — isme tıklayınca personel gibi profil kartı (büyük foto + vardiya + sadece SERVİS'te Ciro/Ortalama) =====
+(function () {
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NZ = n => { try { return typeof nice === 'function' ? nice(n) : String(n || ''); } catch (e) { return String(n || ''); } };
+  const INI = n => NZ(n).split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('');
+  const isServ = s => { const c = String(s.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I'); return !c || c.indexOf('SERV') === 0; };   // personel ekranındaki kuralla aynı
+  const isoOff = o => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(Date.now() + o * 864e5));
+  const myGo = name => {
+    const GO = window.GO || {}, fo = window.goFold; if (!GO.d || !fo || GO.b != B) return null;
+    const al = GO.al || {}, me = fo(name), tk = me.split(' ').filter(Boolean); let c = 0, sm = 0;
+    Object.keys(GO.d).sort().forEach(d => {
+      if (GO.ex && GO.ex[d]) return;
+      if (d.slice(0, 7) !== window.curMon()) return;
+      const o = GO.d[d];
+      Object.keys(o).forEach(n => { const k = fo(al[n] || n); if (k === me || (tk.length > 1 && tk.every(t => k.indexOf(t) >= 0))) { c += o[n][0]; sm += o[n][1]; } });
+    });
+    return c ? { c: c, s: sm, ort: sm / c } : null;
+  };
+  const goHtml = r => r
+    ? '<div class="pfk"><b>' + Math.round(r.s).toLocaleString('tr-TR') + ' TL</b><span>Ciro</span></div><div class="pfk"><b>' + r.ort.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL</b><span>Ortalama</span></div>'
+    : '<div class="pfk" style="grid-column:1/-1"><span>Bu ay için ciro verisi yok</span></div>';
+  window.admProfile = async id => {
+    const s = ((typeof D !== 'undefined' && D && D.staff) || []).find(x => x.id == id); if (!s) return;
+    const serv = isServ(s), f = k => { try { const v = window.shiftOf && window.shiftOf(s, k); return v === undefined ? '—' : (v ? E(v.replace('-', '–')) : 'İzin'); } catch (e) { return '—'; } };
+    const left = (typeof usedOf === 'function' && typeof D !== 'undefined' && D.total != null) ? Math.max(0, D.total - usedOf(s)) : null;
+    const st = s.off ? 'İzinli' : (s.on === false ? 'Vardiya dışı' : (s.active ? 'Molada' : 'Vardiyada'));
+    const cl = "document.getElementById('ov').hidden=true;";
+    const html = '<div class="pfc"><b class="av pfbig" data-p="' + E(s.id) + '" onclick="phMenu(\'' + E(s.id) + '\')">' + E(INI(s.name)) + '</b>'
+      + '<div class="pfn">' + E(NZ(s.name)) + '</div><div class="pfs">' + E(s.sec || 'PERSONEL') + ' · ' + st + '</div>'
+      + '<div class="pfg"><div class="pfk"><b>' + f(isoOff(0)) + '</b><span>Bugün</span></div><div class="pfk"><b>' + f(isoOff(1)) + '</b><span>Yarın</span></div>'
+      + (left != null ? '<div class="pfk" style="grid-column:1/-1"><b>' + left + ' dk</b><span>Kalan mola</span></div>' : '')
+      + (serv ? '<span id="pfgo" style="display:contents"><div class="pfk" style="grid-column:1/-1"><span>Ciro yükleniyor…</span></div></span>' : '') + '</div>'
+      + '<div class="pfb"><button class="a an" onclick="' + cl + 'msgStaff(&#39;' + E(s.id) + '&#39;)">🔔 Mesaj</button><button class="a x" onclick="' + cl + 'sheet(&#39;' + E(s.id) + '&#39;)">⋯ İşlemler</button></div></div>';
+    pop('👤 Profil', html); const mo = document.getElementById('mo'), mc = document.getElementById('mc'); if (mo) mo.textContent = 'Kapat'; if (mc) mc.style.display = 'none';
+    if (serv) {   // Ciro / Ortalama sadece Servis personelinde
+      try { await window.goLoad(false); } catch (e) {}
+      const o = document.getElementById('pfgo'); if (o) o.innerHTML = goHtml(myGo(s.name));
+    }
+  };
+  document.addEventListener('click', e => {
+    try {
+      if (typeof M === 'undefined' || M !== 'y') return;
+      const t = e.target; if (!t || !t.closest || t.closest('button,a,input,select,.av')) return;
+      const row = t.closest('.row'); if (!row || !row.querySelector('.rn')) return;
+      const av = row.querySelector('.av[data-p]'); if (av) window.admProfile(av.dataset.p);
+    } catch (x) {}
+  });
+  const css = `
+html:root body .row .rm{cursor:pointer}
+html:root body .row .av[data-p]{width:54px!important;height:54px!important;position:relative}
+html:root body .row .av[data-p]::after{content:"📷";position:absolute;right:-4px;bottom:-4px;font-size:10px;background:#fff;border-radius:50%;width:18px;height:18px;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+html:root body .pfc{text-align:center}
+html:root body .pfbig[data-p]{width:112px!important;height:112px!important;font-size:38px!important;border-radius:50%!important;margin:0 auto 10px!important;display:grid!important;place-items:center;position:relative;overflow:hidden}
+html:root body .pfbig[data-p] img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+html:root body .pfn{font-size:20px;font-weight:800;color:#1A1A1A}
+html:root body .pfs{font-size:12.5px;color:#6b7280;margin:2px 0 12px}
+html:root body .pfg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+html:root body .pfk{background:#FFF5F5;border:1px solid #F6C7CA;border-radius:14px;padding:9px 6px}
+html:root body .pfk b{display:block;font-size:16px;color:#B3121B;font-weight:800}
+html:root body .pfk span{font-size:11.5px;color:#4b5563}
+html:root body .pfb{display:flex;gap:8px}html:root body .pfb .a{flex:1}
+`;
+  const st0 = document.createElement('style'); st0.id = 'v82prof'; st0.textContent = css; document.head.appendChild(st0);
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v82'; } catch (e) {}
+})();
