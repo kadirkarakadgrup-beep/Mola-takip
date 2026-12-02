@@ -4740,6 +4740,7 @@ async function kasaStyledXlsx(wsObj, sheetName, fileName) {
   });
   ws.properties.defaultRowHeight = 39.75;
   K.W.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  ws.getColumn(15).width = 44;   // O: KDV HARİÇ
   K.H.forEach((h, i) => { ws.getRow(i + 1).height = h; });
   for (let r = 0; r < K.R.length; r++) for (let c = 0; c < K.R[r].length; c++) {
     const st = K.S[K.R[r][c]], cell = ws.getCell(r + 1, c + 1);
@@ -4796,7 +4797,7 @@ function kasaParseSheet(ws) {
   Object.keys(KIMP_EX).forEach(lab => { const v = nv('B' + KIMP_EX[lab]); if (v) extra[lab] = v; });
   const yemek = {};
   ZPOS_YEMEK.forEach((name, i) => { const r = 55 + i, o = { a: nv('C' + r), b: nv('D' + r), c: nv('E' + r) }; if (o.a || o.b || o.c) yemek[name] = o; });
-  const kdv = {}; zkdPos().forEach((p, i) => { const r = 33 + 2 * i, o = { k10: nv('L' + r), t10: nv('M' + r), k20: nv('L' + (r + 1)), t20: nv('M' + (r + 1)) }; if (o.k10 || o.t10 || o.k20 || o.t20) kdv[p.id] = o; });
+  const kdv = {}; zkdPos().forEach((p, i) => { const r = 35 + i, o = { t20: nv('K' + r), k20: nv('L' + r), t10: nv('M' + r), k10: nv('N' + r) }; if (o.k10 || o.t10 || o.k20 || o.t20) kdv[p.id] = o; });
   const hasK = Object.keys(kdv).length > 0;
   const has = garson.length || Object.keys(main).length || Object.keys(extra).length || Object.keys(yemek).length || hasK;
   return has ? (hasK ? { main, extra, yemek, kdv, garson } : { main, extra, yemek, garson }) : null;
@@ -4965,31 +4966,37 @@ window.zPosXls = async () => {
       F('G' + r, 'F' + r + '-' + GK[i] + '20', yRows[name] - ct[ZPOS_YEMEK_KEY[name]]);
     });
     S('B61', 'TOPLAM'); F('F61', 'SUM(F55:F60)', yGrand);
-    // ---- KDV BİLGİLERİ · POS sicil numarasına göre (J31 →) · Excel'de işaretlenen boş alan
-    const kdM = [{ s: { r: 30, c: 9 }, e: { r: 30, c: 12 } }];
-    { const kd = dd.kdv || {}, P = zkdPos(), r2 = v => Math.round(v * 100) / 100;
+    // ---- KDV BİLGİLERİ · kullanıcının kendi tablosu gibi: %20 TOPLAM | TOPKDV | %10 TOPLAM | TOPKDV | KDV HARİÇ
+    //      Sol taraftaki POS satırlarıyla aynı satırlara hizalı (35..), yanında POS sicil numarası (J); toplam satırı başlığın üstünde (33)
+    const kdM = [{ s: { r: 40, c: 10 }, e: { r: 40, c: 14 } }];
+    { const kd = dd.kdv || {}, P = zkdPos(), r2 = v => Math.round(v * 100) / 100, NR = Math.max(P.length, 5), R0 = 35, RL = R0 + NR - 1;
       const X = (a, v, x, f) => { ws[a] = { t: typeof v === 'number' ? 'n' : 's', v: v, x: x }; if (f) ws[a].f = f; };
-      const H = { sz: 22, b: 1, fill: 'FFD9D9D9' }, LB = { sz: 22, b: 1 }, NM = { sz: 22, nf: '#,##0.00', al: 'right' }, TT = { sz: 22, b: 1, nf: '#,##0.00', al: 'right', fill: 'FFFFFF99' };
-      X('J31', 'KDV BİLGİLERİ', { sz: 24, b: 1, fill: 'FFD9D9D9' }); ['K31', 'L31', 'M31'].forEach(a => X(a, '', { sz: 24, b: 1, fill: 'FFD9D9D9' }));
-      X('J32', 'POS SİCİL NO', H); X('K32', 'KDV ORANI', H); X('L32', 'KDV TUTARI', H); X('M32', 'TOPLAM (KDV DAHİL)', H);
-      let r = 33, sk = 0, st = 0, any = false;
-      P.forEach(p => {
-        const v = kd[p.id] || {}, rows = [[r, '%10', N(v.k10), N(v.t10)], [r + 1, '%20', N(v.k20), N(v.t20)]];
-        X('J' + r, String(p.c), LB); X('J' + (r + 1), '', LB); kdM.push({ s: { r: r - 1, c: 9 }, e: { r: r, c: 9 } });
-        rows.forEach(([rr, lbl, k, t]) => {
-          X('K' + rr, lbl, LB);
-          if (k || t) { X('L' + rr, r2(k), NM); X('M' + rr, r2(t), NM); sk += k; st += t; any = true; } else { X('L' + rr, '', NM); X('M' + rr, '', NM); }
-        });
-        r += 2;
-      });
-      X('J' + r, 'TOPLAM', LB); X('K' + r, '', LB);
-      if (any) { X('L' + r, r2(sk), TT, 'SUM(L33:L' + (r - 1) + ')'); X('M' + r, r2(st), TT, 'SUM(M33:M' + (r - 1) + ')'); } else { X('L' + r, '', TT); X('M' + r, '', TT); }
-      X('J' + (r + 1), 'CİRO İLE FARK', LB); X('K' + (r + 1), '', LB); X('L' + (r + 1), '', NM);
-      if (any) X('M' + (r + 1), r2(st - ct.ciro), TT, 'M' + r + '-L20'); else X('M' + (r + 1), '', TT);
+      const MY = '"₺"#,##0.00';
+      const BK = { sz: 22, b: 1, fill: 'FF000000', c: 'FFFFFFFF' }, YH = { sz: 22, b: 1, fill: 'FFFFFF00' }, LB = { sz: 22, b: 1 };
+      const NY = { sz: 22, nf: MY, al: 'right', fill: 'FFFFFF00' }, NW = { sz: 22, nf: MY, al: 'right' }, TOT = { sz: 22, b: 1, nf: MY, al: 'right' };
+      X('J34', 'POS SİCİL NO', BK); X('K34', '%20.00 TOPLAM', BK); X('L34', 'TOPKDV', BK); X('M34', '%10.00 TOPLAM', BK); X('N34', 'TOPKDV', BK); X('O34', 'KDV HARİÇ', YH);
+      let s20 = 0, sk20 = 0, s10 = 0, sk10 = 0, any = false;
+      for (let i = 0; i < NR; i++) {
+        const r = R0 + i, p = P[i], v = p ? (kd[p.id] || {}) : {}, t20 = N(v.t20), k20 = N(v.k20), t10 = N(v.t10), k10 = N(v.k10);
+        X('J' + r, p ? String(p.c) : '', LB);
+        if (t20 || k20 || t10 || k10) {
+          X('K' + r, r2(t20), NY); X('L' + r, r2(k20), NW); X('M' + r, r2(t10), NY); X('N' + r, r2(k10), NW);
+          X('O' + r, r2(t20 + t10 - k20 - k10), NW, 'K' + r + '+M' + r + '-L' + r + '-N' + r);
+          s20 += t20; sk20 += k20; s10 += t10; sk10 += k10; any = true;
+        } else { X('K' + r, '', NY); X('L' + r, '', NW); X('M' + r, '', NY); X('N' + r, '', NW); X('O' + r, '', NW); }
+      }
+      X('J33', 'TOPLAM', LB);
+      if (any) {
+        X('K33', r2(s20), TOT, 'SUM(K' + R0 + ':K' + RL + ')'); X('L33', r2(sk20), TOT, 'SUM(L' + R0 + ':L' + RL + ')');
+        X('M33', r2(s10), TOT, 'SUM(M' + R0 + ':M' + RL + ')'); X('N33', r2(sk10), TOT, 'SUM(N' + R0 + ':N' + RL + ')');
+        X('O33', r2(s20 + s10 - sk20 - sk10), TOT, 'SUM(O' + R0 + ':O' + RL + ')');
+      } else ['K', 'L', 'M', 'N', 'O'].forEach(c => X(c + '33', '', TOT));
+      X('J41', 'CİRO İLE FARK', LB); ['L', 'M', 'N', 'O'].forEach(c => X(c + '41', '', TOT));
+      if (any) X('K41', r2(s20 + s10 - ct.ciro), TOT, 'K33+M33-L20'); else X('K41', '', TOT);
     }
-    ws['!ref'] = 'A1:N61';
+    ws['!ref'] = 'A1:O61';
     ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }, { s: { r: 20, c: 0 }, e: { r: 20, c: 3 } }].concat(kdM);
-    ws['!cols'] = [{ wch: 22 }, { wch: 13 }, { wch: 15 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 12 }];
+    ws['!cols'] = [{ wch: 22 }, { wch: 13 }, { wch: 15 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 12 }, { wch: 14 }];
     return ws;
   };
   const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '-' + (ZPOS.day < 10 ? '0' : '') + ZPOS.day + '.xlsx';
