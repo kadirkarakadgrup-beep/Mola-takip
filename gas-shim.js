@@ -9955,3 +9955,44 @@ html:root body .pfb{display:flex;gap:8px}html:root body .pfb .a{flex:1}
   const st0 = document.createElement('style'); st0.id = 'v82prof'; st0.textContent = css; document.head.appendChild(st0);
   try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v82'; } catch (e) {}
 })();
+
+// ===== v83: Yönetici başlığı — logo yerine profil resmi + "Merhaba <ad>" + "Kullanıcı değiştir" (ana sayfaya/kullanıcı seçimine) =====
+(function () {
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NZ = n => { try { return typeof nice === 'function' ? nice(n) : String(n || ''); } catch (e) { return String(n || ''); } };
+  const info = () => {
+    const a = window.__ADM || {}, owner = a.role === 'owner';
+    const id = 'adm_' + (owner ? 'owner' : (a.id || 'x'));
+    const full = owner ? 'Yönetici' : NZ(a.name || 'Yönetici');
+    const first = String(full).split(' ').filter(Boolean)[0] || 'Yönetici';
+    const ini = String(full).split(' ').filter(Boolean).slice(0, 2).map(w => w.charAt(0).toLocaleUpperCase('tr')).join('') || 'Y';
+    return { id: id, first: first, ini: ini };
+  };
+  window.admSwitchUser = () => { try { window.pickMe(null); } catch (e) {} };   // yönetici oturumunu kapatır, kullanıcı seçimi (ana sayfa) açılır
+  const css = `
+html:root body.adm header.hd img.adl,html:root body.adm header.hd .hn{display:none!important}
+html:root body.adm header.hd #admHi{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
+html:root body.adm header.hd #admHi .admav{width:116px!important;height:116px!important;border-radius:50%!important;display:grid!important;place-items:center;font-size:40px!important;font-weight:800;color:#fde68a;background:linear-gradient(180deg,#7a5a22 0%,#2b1d08 100%);border:3px solid #e9c46a;box-shadow:0 10px 18px rgba(0,0,0,.6),0 0 16px rgba(243,208,120,.4);position:relative;overflow:hidden;cursor:pointer;padding:0}
+html:root body.adm header.hd #admHi .admav img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+html:root body.adm header.hd #admHi .admhi{border:3px solid #e9c46a;background:linear-gradient(180deg,#7a5a22 0%,#4a3414 45%,#2b1d08 100%);color:#fde68a;font-size:23px;font-weight:800;padding:6px 26px 8px;border-radius:999px;text-shadow:0 0 10px rgba(252,211,77,.55),0 2px 3px rgba(0,0,0,.75);box-shadow:inset 0 2px 3px rgba(255,235,170,.35),0 4px 0 #1a1204,0 10px 16px rgba(0,0,0,.7)}
+html:root body.adm header.hd #admHi .admsw{border:2px solid #e9c46a;background:#1b1b22;color:#fde68a;font-size:14px;font-weight:700;padding:8px 18px;border-radius:999px;box-shadow:0 3px 0 #050507,0 6px 10px rgba(0,0,0,.6)}
+html:root body:not(.adm) [data-upl]{display:none!important}
+`;
+  const st = document.createElement('style'); st.id = 'v83adm'; st.textContent = css; document.head.appendChild(st);
+  const fix = () => {
+    try {
+      const hd = document.querySelector('header.hd'), on = document.body.classList.contains('adm') && typeof M !== 'undefined' && M === 'y';
+      let box = document.getElementById('admHi');
+      if (!on || !hd) { if (box) box.remove(); return; }
+      const i = info(), sig = i.id + '|' + i.first;
+      if (box && box.dataset.sig === sig) return;
+      if (!box) { box = document.createElement('div'); box.id = 'admHi'; hd.appendChild(box); }
+      box.dataset.sig = sig;
+      box.innerHTML = '<b class="admav" data-p="' + E(i.id) + '" onclick="phMenu(\'' + E(i.id) + '\')">' + E(i.ini) + '</b><div class="admhi">Merhaba ' + E(i.first) + '</div><button type="button" class="admsw" onclick="admSwitchUser()">🔄 Kullanıcı değiştir</button>';
+    } catch (e) {}
+  };
+  let q = 0; const sched = () => { if (q) return; q = requestAnimationFrame(() => { q = 0; fix(); }); };
+  try { new MutationObserver(sched).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); } catch (e) {}
+  fix(); setInterval(fix, 1200);
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v83'; } catch (e) {}
+})();
