@@ -9668,17 +9668,23 @@ ${PX} header.hd img.adl{height:116px!important;width:116px!important;padding:0!i
       google.script.run.withFailureHandler(() => msg('Şifre yanlış')).withSuccessHandler(i => {
         const mine = want === 'owner' ? (i && i.role === 'owner') : (i && i.id === want);
         if (!mine) { msg('Şifre yanlış'); return; }
-        try { localStorage.setItem('hm_apin2', p); localStorage.setItem('hm_adm_on', '1'); } catch (e) {}
+        try { localStorage.setItem('hm_apin2', p); localStorage.setItem('hm_adm_on', '1'); localStorage.setItem('hm_adm_ts', String(Date.now())); } catch (e) {}
         window.__ADM = i; PIN = p; M = 'y'; try { if (window.hideLogin) hideLogin(); } catch (e) {} load();
       }).adminInfo(p);
     }).checkPin(p);
   }
+  // Şifre 30 dakikada bir sorulur: şifre girildikten sonra 30 dk boyunca tekrar sorulmaz, sonra yönetici seçimi + şifre istenir
+  const TTL = 30 * 60000;
+  const fresh = () => { try { return Date.now() - (+localStorage.getItem('hm_adm_ts') || 0) < TTL; } catch (e) { return false; } };
   const _setM = window.setM;
   window.setM = function (m, noSaved) {
+    if (m == 'y' && PIN && !fresh()) { try { admForget(); } catch (e) {} PIN = ''; window.__ADM = null; M = 'g'; try { load(); } catch (e) {} window.admPickShow(); return; }
     if (m == 'y' && !PIN) {
       let sv = ''; try { sv = localStorage.getItem('hm_apin2') || ''; } catch (e) {}
-      if (!(sv && !noSaved)) { window.admPickShow(); return; }   // kayıtlı şifre yoksa: önce yönetici seç
+      if (noSaved || !sv || !fresh()) { try { if (sv && !fresh()) admForget(); } catch (e) {} window.admPickShow(); return; }
     }
     return _setM.apply(this, arguments);
   };
+  const chk = () => { try { if (M === 'y' && PIN && !fresh()) window.setM('y'); } catch (e) {} };
+  setInterval(chk, 60000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') chk(); });
 })();
