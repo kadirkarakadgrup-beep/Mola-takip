@@ -4392,7 +4392,7 @@ function zPosRender() {
     if (p.a) kc.push(cell(p.a, 'zpk_' + p.id, v.pk, BANK.is.bg, BANK.is.c));
     (ZPOS_FARK_MAP[p.id] || []).forEach(l => kc.push(exCell(l, /^PS/i.test(l) ? BANK.zi : BANK.ga)));
     return '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px">'
-      + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:800;color:#111"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span><button type="button" onclick="zPosClearPos(\'' + p.id + '\')" style="margin:0;border:1px solid #fca5a5;background:#fff;color:#b91c1c;border-radius:8px;padding:3px 8px;font-size:11px;font-weight:800;cursor:pointer">🗑</button><span style="font-size:10px;color:#64748b">FARK</span><span id="zfark_' + p.id + '" style="min-width:56px;text-align:right">0,00</span></div>'
+      + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:800;color:#111"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span><span style="font-size:10px;color:#64748b">FARK</span><span id="zfark_' + p.id + '" style="min-width:56px;text-align:right">0,00</span></div>'
       + grid(cell('Z NAKİT', 'zn_' + p.id, v.n) + cell('Z KREDİ', 'zk_' + p.id, v.k, '#fef08a') + cell('QR FAST', 'zqr_' + p.id, v.qr)
         + cell('KREDİ FAT.', 'zkf_' + p.id, v.kf) + cell('NAKİT FAT.', 'znf_' + p.id, v.nf))
       + (kc.length ? '<div style="font-size:9px;font-weight:800;color:#334155;margin:8px 0 3px;border-top:1px dashed #cbd5e1;padding-top:6px">POS KREDİ YATAN (farka dahil)</div>' + grid(kc.join('')) : '')
@@ -4421,7 +4421,7 @@ function zPosRender() {
       + '<button onclick="zKdvPick(' + i + ',1)" style="' + kdBtn + ';background:#2563eb;color:#fff;border:0">📸 Fiş</button><button onclick="zKdvPick(' + i + ',0)" style="' + kdBtn + '">🖼</button><button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
       + grid(cell('%10 KDV', 'zkd_' + k + '_k10', v.k10, '#fef08a') + cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%20 KDV', 'zkd_' + k + '_k20', v.k20, '#fef08a')
         + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + box('POS TOPLAM', 'zkd_' + k + '_tt') + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '</div>'; }).join('');
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki KREDİ + KAREKOD KART toplamı Z KREDİ’ye yazılır; QR FAST’e yazılmaz. Temizle hem KDV hem Z Rapor alanlarını siler. Elle de yazabilirsin.</div>'
+  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “karekod kart” Z KREDİ’ye dahildir, QR FAST’a yazılmaz. Elle de yazabilirsin.</div>'
     + '<input type="file" id="zkd_cam" accept="image/*" capture="environment" hidden onchange="zKdvPhoto(this)"><input type="file" id="zkd_gal" accept="image/*" hidden onchange="zKdvPhoto(this)">'
     + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
     + sec('TÜM POS CİHAZLARI')
@@ -4668,18 +4668,10 @@ window.zKdvCalc = () => {
   const c = document.getElementById('zkd_chk'); if (c) c.textContent = w.length ? '⚠ KDV tutarı toplamla uyuşmuyor → ' + w.join(' · ') : '';
 };
 { const _zc0 = window.zPosCalc; window.zPosCalc = function () { const r = _zc0.apply(this, arguments); try { window.zKdvCalc(); } catch (e) {} return r; }; }
-
-window.zPosClearPos = id => {   // Z Raporları: tek POS'un nakit/kredi/fatura alanlarını temizler (QR FAST hariç)
-  if (!id) return;
-  ['zn_', 'zk_', 'zkf_', 'znf_'].forEach(pre => { const el = document.getElementById(pre + id); if (el) el.value = ''; });
-  zPosCalc(); zPosAuto();
-};
-window.zKdvClear = i => {   // seçili POS'un KDV + Z Rapor ödeme alanlarını siler
+window.zKdvClear = i => {   // seçili POS'un KDV rakamlarını siler
   const pos = zkdPos()[i]; if (!pos) return; const key = zkdKey(pos);
   ['k10', 't10', 'k20', 't20'].forEach(k => { const el = document.getElementById('zkd_' + key + '_' + k); if (el) el.value = ''; });
-  // Z Raporları sekmesindeki aynı cihaz: nakit, kredi, kredi fat, nakit fat (QR FAST'e dokunma)
-  ['zn_', 'zk_', 'zkf_', 'znf_'].forEach(pre => { const el = document.getElementById(pre + pos.id); if (el) el.value = ''; });
-  const n = document.getElementById('zkd_note'); if (n) n.textContent = '🗑 ' + pos.c + ' KDV + Z Rapor alanları temizlendi.';
+  const n = document.getElementById('zkd_note'); if (n) n.textContent = '🗑 ' + pos.c + ' temizlendi.';
   zPosCalc(); zPosAuto();
 };
 window.zKdvPick = (i, cam) => { ZPOS.kdvI = i; const e = document.getElementById(cam ? 'zkd_cam' : 'zkd_gal'); if (e) e.click(); };
@@ -4688,7 +4680,8 @@ const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğraf
   + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki tutar kdv10, altındaki "TOPLAM" satırı toplam10 (KDV dahil satış). "KDV %20.00" varsa aynı şekilde kdv20 ve toplam20; fişte yoksa null. '
   + '"GÜNLÜK FİŞ DÖKÜMÜ" altındaki TOPLAM = toplam, TOPKDV = topkdv. MALİ BELLEK satırlarını KULLANMA. '
   + '"ÖDEME BİLGİLERİ" bölümünde: NAKİT satırının altındaki TOPLAM tutarı = nakit; KREDİ satırının altındaki TOPLAM tutarı = kredi (kredi kartı); KAREKOD KART satırının altındaki TOPLAM tutarı = karekod. Satır sonundaki küçük tam sayılar ADETTİR, tutar olarak alma; her zaman *’lı TUTARI al. '
-  + '"E-FATURA" bölümünde: "-NAKİT" tutarı = efaturaNakit, "-KREDİ" tutarı = efaturaKredi ("-DİĞER"i alma). '
+  + 'E-FATURA / efaturaNakit / efaturaKredi: SADECE fişte açıkça "E-FATURA" veya "E FATURA" başlıklı bir bölüm varsa o bölümdeki "-NAKİT" = efaturaNakit, "-KREDİ" = efaturaKredi. '
+  + 'ÖNEMLİ: "BELGE TİPLERİ", "OKC FİŞLERİ", "-KREDİ KARTI", "-SATIŞ TOPLAMI", "-NAKİT", "-DİĞER" satırları E-FATURA DEĞİLDİR — bunları efaturaNakit/efaturaKredi olarak YAZMA, null bırak. Fişte E-FATURA bölümü yoksa her iki alan da null olsun. '
   + 'Sayılar Türk biçimindedir (1.158,67 = 1158.67); JSON\'da nokta ondalıklı düz sayı yaz, baştaki * işaretini yok say. Fişte yazmayan veya okuyamadığın alan null olsun; fişte 0,00 yazıyorsa 0 yaz.';
 window.zKdvPhoto = async inp => {
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
@@ -4700,6 +4693,14 @@ window.zKdvPhoto = async inp => {
     const num = x => { if (x == null || x === '') return null; const n = typeof x === 'number' ? x : zNum(String(x).replace(/\*/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
     const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
     const o = { n: num(out.nakit), kr: num(out.kredi), qr: num(out.karekod), fn: num(out.efaturaNakit), fk: num(out.efaturaKredi) };
+    // E-FATURA koruması: AI bazen BELGE TİPLERİ altındaki "-KREDİ KARTI" satırını e-fatura sanıyor.
+    // Gerçek e-fatura yokken fk/fn, (kredi+karekod) veya günlük toplam ile aynıysa yok say.
+    {
+      const pay = (o.kr || 0) + (o.qr || 0);
+      const tot = num(out.toplam);
+      if (o.fk != null && (Math.abs(o.fk - pay) < 0.05 || (tot != null && Math.abs(o.fk - tot) < 0.05))) o.fk = null;
+      if (o.fn != null && ((o.n != null && Math.abs(o.fn - o.n) < 0.05) || (tot != null && Math.abs(o.fn - tot) < 0.05 && (o.n == null || o.n === 0)))) o.fn = null;
+    }
     const hasK = r.k10 != null || r.t10 != null || r.k20 != null || r.t20 != null, hasO = o.n != null || o.kr != null || o.qr != null || o.fn != null || o.fk != null;
     if (!hasK && !hasO) { note('⚠ ' + pos.c + ': fişte okunabilir bilgi bulunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.'); return; }
     const put = (id, n) => { const el = document.getElementById(id); if (el) el.value = n ? String(n) : ''; };
