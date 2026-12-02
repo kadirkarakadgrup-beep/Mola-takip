@@ -69,11 +69,13 @@ const tvStaffOk_ = async (pin, me) => {
 const own_ = pin => { auth_(pin); if (VER[String(pin)].role !== 'owner') throw new Error('Bu işlem sadece ana yönetici içindir'); };
 const hash_ = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hm|' + FIREBASE_CONFIG.projectId + '|' + s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); };
 const admDoc_ = async () => { const d = await col('cfg').doc('admins').get(), a = d.exists ? d.data() : {}; a.list = a.list || []; return a; };
+// Yönetici şubesi: 'opt' | 'mavi' | null (iki şube). Kaydı yoksa Kemal Süren ve Melih Tutumaz için Mavi Bahçe varsayılır.
+const admBr_ = m => { if (m.branch === 'opt' || m.branch === 'mavi') return m.branch; if (m.branch === 'both') return null; const k = String(m.name || '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim(); return (/kemal s[üu]r/.test(k) || /melih tut/.test(k)) ? 'mavi' : null; };
 const roleOf_ = async pin => {
   pin = String(pin || ''); if (!pin) return null;
   const a = await admDoc_(), h = await hash_(pin);
   if (a.owner ? h === a.owner : pin === String(CFG.PIN)) return { role: 'owner', name: 'Ana yönetici' };
-  const m = a.list.find(x => x.h === h); return m ? { role: 'admin', name: m.name, id: m.id, perms: Array.isArray(m.perms) ? m.perms : null } : null;
+  const m = a.list.find(x => x.h === h); return m ? { role: 'admin', name: m.name, id: m.id, branch: admBr_(m), perms: Array.isArray(m.perms) ? m.perms : null } : null;
 };
 const checkPin_ = pin => String(pin) === String(CFG.PIN);
 // Mavi Bahçe: cumartesi/pazar öğlen yemeği 30 dk (hafta içi 40 dk)
@@ -303,8 +305,8 @@ const API = {
   async checkPin(pin) { const r = await roleOf_(pin); if (r) { VER[String(pin)] = r; } return !!r; },
   async forgotAdminPing() { return await post_(topicOf_('yonetici'), '🔑 Şifre yardımı isteniyor', 'Biri Yönetici Girişi ekranında "Şifremi unuttum"a bastı. Yöneticiler menüsünden ilgili kişiyi çıkarıp yeni bir şifreyle tekrar ekleyebilirsin.'); },
   async adminInfo(pin) { auth_(pin); return VER[String(pin)]; },
-  async adminList(pin) { own_(pin); return (await admDoc_()).list.map(x => ({ id: x.id, name: x.name, perms: Array.isArray(x.perms) ? x.perms : null })); },
-  async adminNames() { return (await admDoc_()).list.map(x => ({ id: x.id, name: x.name })); },
+  async adminList(pin) { own_(pin); return (await admDoc_()).list.map(x => ({ id: x.id, name: x.name, branch: admBr_(x), perms: Array.isArray(x.perms) ? x.perms : null })); },
+  async adminNames() { return (await admDoc_()).list.map(x => ({ id: x.id, name: x.name, branch: admBr_(x) })); },
   async adminSetPerms(id, perms, pin) { own_(pin); const a = await admDoc_(); const m = a.list.find(x => x.id === id); if (!m) throw new Error('Yönetici bulunamadı'); m.perms = Array.isArray(perms) ? perms.filter(x => typeof x === 'string').slice(0, 40) : null; await col('cfg').doc('admins').set({ owner: a.owner || null, list: a.list }); return 'ok'; },
   async yorumTap(me, branch) { me = String(me || '').trim(); branch = String(branch || 'opt'); if (!me) throw new Error('Önce adını seç'); const { id, data } = await yorumDoc_(branch); data.counts[me] = (data.counts[me] || 0) + 1; await col('cfg').doc(id).set(data); return data.counts[me]; },
   async yorumUndo(me, branch) { me = String(me || '').trim(); branch = String(branch || 'opt'); const { id, data } = await yorumDoc_(branch); data.counts[me] = Math.max(0, (data.counts[me] || 0) - 1); await col('cfg').doc(id).set(data); return data.counts[me]; },
@@ -342,14 +344,15 @@ const API = {
   async yorumPending(branch) { branch = String(branch || 'opt'); const d = await col('cfg').doc('yorum_pending_' + branch).get(); const data = d.exists ? d.data() : {}; const items = data.items || []; const st = await allStaff_(branch); const nm = {}; st.forEach(s => nm[s.id] = s.name); return items.map(x => Object.assign({}, x, { name: nm[x.target || x.me] || x.target || x.me, by: x.target ? (nm[x.me] || '') : '' })).sort((a, b) => b.t - a.t); },
   async yorumApprove(branch, id, pin) { own_(pin); branch = String(branch || 'opt'); const docId = 'yorum_pending_' + branch; const d = await col('cfg').doc(docId).get(); const data = d.exists ? d.data() : {}; data.items = data.items || []; const idx = data.items.findIndex(x => x.id === id); if (idx < 0) throw new Error('Bulunamadı'); const it = data.items[idx]; data.items.splice(idx, 1); await col('cfg').doc(docId).set(data); const y = await yorumDoc_(branch); const who = it.target || it.me, tdy = today_(); y.data.counts[who] = (y.data.counts[who] || 0) + 1; y.data.days[tdy] = y.data.days[tdy] || {}; y.data.days[tdy][who] = (y.data.days[tdy][who] || 0) + 1; await col('cfg').doc(y.id).set(y.data); return 'ok'; },
   async yorumReject(branch, id, pin) { own_(pin); branch = String(branch || 'opt'); const docId = 'yorum_pending_' + branch; const d = await col('cfg').doc(docId).get(); const data = d.exists ? d.data() : {}; data.items = (data.items || []).filter(x => x.id !== id); await col('cfg').doc(docId).set(data); return 'ok'; },
-  async adminAdd(name, newPin, pin, perms) {
+  async adminAdd(name, newPin, pin, perms, branch) {
     own_(pin); name = String(name || '').trim().slice(0, 30); newPin = String(newPin || '').trim();
     if (!name) throw new Error('İsim gerekli'); if (!/^\d{4,8}$/.test(newPin)) throw new Error('Şifre 4-8 haneli rakam olmalı');
     const a = await admDoc_(), h = await hash_(newPin);
     if (h === a.owner || (!a.owner && newPin === String(CFG.PIN)) || a.list.some(x => x.h === h)) throw new Error('Bu şifre kullanımda, başka bir şifre seç');
-    a.list.push({ id: Math.random().toString(36).slice(2, 10), name: name, h: h, perms: Array.isArray(perms) ? perms.filter(x => typeof x === 'string').slice(0, 40) : null });
+    a.list.push({ id: Math.random().toString(36).slice(2, 10), name: name, h: h, branch: (branch === 'opt' || branch === 'mavi') ? branch : 'both', perms: Array.isArray(perms) ? perms.filter(x => typeof x === 'string').slice(0, 40) : null });
     await col('cfg').doc('admins').set({ owner: a.owner || null, list: a.list }); return 'ok';
   },
+  async adminSetBranch(id, branch, pin) { own_(pin); const a = await admDoc_(), x = a.list.find(y => y.id === id); if (!x) throw new Error('Yönetici bulunamadı'); x.branch = (branch === 'opt' || branch === 'mavi') ? branch : 'both'; await col('cfg').doc('admins').set({ owner: a.owner || null, list: a.list }); return 'ok'; },
   async adminDel(id, pin) { own_(pin); const a = await admDoc_(); a.list = a.list.filter(x => x.id !== id); await col('cfg').doc('admins').set({ owner: a.owner || null, list: a.list }); return 'ok'; },
   async ownerSetPin(newPin, pin) {
     own_(pin); newPin = String(newPin || '').trim(); if (!/^\d{4,8}$/.test(newPin)) throw new Error('Şifre 4-8 haneli rakam olmalı');
@@ -6679,12 +6682,14 @@ setTimeout(() => Object.assign(window, MINE), 600);
     const full = !Array.isArray(a.perms), sel = a.perms || [];
     const grid = window.PERMS.map(p => '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" data-pg="' + esc(a.id) + '" value="' + p[0] + '" ' + (sel.indexOf(p[0]) >= 0 ? 'checked' : '') + '>' + p[1] + ' ' + p[2] + '</label>').join('');
     return '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;align-items:center;gap:10px"><b class="pav" data-p="adm_' + esc(a.id) + '" onclick="phMenu(\'adm_' + esc(a.id) + '\')">' + esc(String(a.name).charAt(0).toLocaleUpperCase('tr')) + '</b><div><b>' + esc(a.name) + '</b><small>Yönetici</small></div></div><button class="a off" style="padding:9px 12px" data-i="' + esc(a.id) + '" onclick="admDelU(this.dataset.i)">Çıkar</button></div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;align-items:center;gap:10px"><b class="pav" data-p="adm_' + esc(a.id) + '" onclick="phMenu(\'adm_' + esc(a.id) + '\')">' + esc(String(a.name).charAt(0).toLocaleUpperCase('tr')) + '</b><div><b>' + esc(a.name) + '</b><small>Yönetici · ' + (a.branch == 'mavi' ? 'Mavi Bahçe' : a.branch == 'opt' ? 'Optimum' : 'İki şube') + '</small></div></div><button class="a off" style="padding:9px 12px" data-i="' + esc(a.id) + '" onclick="admDelU(this.dataset.i)">Çıkar</button></div>'
+      + '<label style="display:flex;align-items:center;gap:8px;font-size:13px">Şube <select onchange="admBranch(\'' + esc(a.id) + '\',this.value)" style="flex:1;padding:8px;border-radius:8px"><option value=""' + (!a.branch ? ' selected' : '') + '>İki şube</option><option value="opt"' + (a.branch == 'opt' ? ' selected' : '') + '>Sadece Optimum</option><option value="mavi"' + (a.branch == 'mavi' ? ' selected' : '') + '>Sadece Mavi Bahçe</option></select></label>'
       + '<label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="pfa-' + esc(a.id) + '" ' + (full ? 'checked' : '') + ' onchange="admPermToggle(\'' + esc(a.id) + '\',this.checked)"> Tüm yetkiler</label>'
       + '<div id="pg-' + esc(a.id) + '" style="display:' + (full ? 'none' : 'grid') + ';grid-template-columns:1fr 1fr;gap:4px 10px">' + grid + '</div>'
       + '<button class="a" style="width:100%" onclick="admSavePerms(\'' + esc(a.id) + '\')">Kaydet</button>'
       + '</div>';
   }
+  window.admBranch = (id, v) => { gs('adminSetBranch', id, v || null, PIN).then(() => msg('Şube kaydedildi ✅\nO yönetici bir sonraki girişinde ' + (v == 'mavi' ? 'sadece Mavi Bahçe' : v == 'opt' ? 'sadece Optimum' : 'iki şubeyi') + ' görür.')).catch(e => msg(emsg(e))); };
   window.admPermToggle = (id, full) => { const g = $('pg-' + id); if (g) g.style.display = full ? 'none' : 'grid'; };
   window.admSavePerms = id => {
     const full = $('pfa-' + id) && $('pfa-' + id).checked;
@@ -6701,7 +6706,7 @@ setTimeout(() => Object.assign(window, MINE), 600);
   }
   window.admSwitch = () => { $('ov').hidden = true; admForget(); setM('y', true); };
 window.admUsers = () => { pop('👥 Yöneticiler', '<p class="sub">Yükleniyor…</p>'); $('mo').textContent = 'Kapat'; $('mc').style.display = 'none'; draw(); };
-  window.admAddU = () => ask('Yönetici ekle', [{ label: 'Ad Soyad' }, { label: 'Şifre (4-8 rakam)', type: 'password' }], v => { gs('adminAdd', v[0], v[1], PIN).then(() => { admUsers(); }).catch(e => { msg(emsg(e)); }); }, 'Ekle');
+  window.admAddU = () => ask('Yönetici ekle', [{ label: 'Ad Soyad' }, { label: 'Şifre (4-8 rakam)', type: 'password' }, { label: 'Şube', type: 'select', opts: [['', 'İki şube (Optimum + Mavi Bahçe)'], ['opt', 'Sadece Optimum'], ['mavi', 'Sadece Mavi Bahçe']] }], v => { gs('adminAdd', v[0], v[1], PIN, null, v[2] || null).then(() => { admUsers(); }).catch(e => { msg(emsg(e)); }); }, 'Ekle');
   window.admDelU = id => ask('Bu yönetici çıkarılsın mı?', [], () => { gs('adminDel', id, PIN).then(() => admUsers()).catch(e => msg(emsg(e))); }, 'Çıkar');
   window.admPass = () => ask('🔑 Şifremi değiştir', [{ label: 'Mevcut şifre', type: 'password' }, { label: 'Yeni şifre (4-8 rakam)', type: 'password' }, { label: 'Yeni şifre (tekrar)', type: 'password' }], v => {
     if (v[1] !== v[2]) { msg('Yeni şifreler aynı değil'); return; }
@@ -9699,7 +9704,16 @@ ${PX} header.hd img.adl{height:116px!important;width:116px!important;padding:0!i
     const f = function (id) { if (!id) adminOut(); return o.apply(this, arguments); };
     f.__adm = true; window.pickMe = f;
   };
-  const wrapAll = () => { try { wrapSetM(); wrapPick(); } catch (e) {} };
+  // Şubeye bağlı yönetici: sadece kendi şubesini görür (üstteki şube seçici gizlenir), veri o şubeye yazılır
+  const lkSt = document.createElement('style'); lkSt.textContent = 'body.brlock #br{display:none!important}'; document.head.appendChild(lkSt);
+  const lockBr = () => {
+    try {
+      const a = window.__ADM, br = (typeof M !== 'undefined' && M === 'y' && a && a.branch) ? a.branch : '';
+      document.body.classList.toggle('brlock', !!br);
+      if (br && B !== br) { B = br; lset('br', B); RPL = 0; RP = []; BP = []; load(); }
+    } catch (e) {}
+  };
+  const wrapAll = () => { try { wrapSetM(); wrapPick(); lockBr(); } catch (e) {} };
   wrapAll(); setInterval(wrapAll, 500);
   document.addEventListener('click', e => { try { const t = e.target.closest('button'); if (t && /de[ğg]ilim|Kişiyi değiştir/i.test(t.textContent || '')) adminOut(); } catch (x) {} }, true);   // "Ben ... değilim" düğmeleri
   window.addEventListener('load', function () { setTimeout(chk, 1500); setTimeout(chk, 4500); });   // açılıştaki kayıtlı şifreyle otomatik girişte de 30 dk kuralı
