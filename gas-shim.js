@@ -4644,7 +4644,8 @@ window.zPosSave = async (silent) => {
   }
 };
 // ===== KDV bilgileri: POS sicil numarasına göre (her cihazın kendi X/Z raporu) =====
-const zkdPos = () => ZPOS_MAIN.filter(p => p.id !== 'SABİT');   // sicil numaralı POS cihazları
+const zkdPos = () => ZPOS_MAIN.slice();   // 4 POS + SABİT (Excel'deki KDV tablosu sol POS tablosuyla aynı satırlara hizalı)
+const zkdRow = p => p.id === 'SABİT' ? 40 : 35 + ZPOS_MAIN.indexOf(p);   // Excel satırı (sol POS tablosuyla aynı)
 const zkdKey = p => String(p.id).replace(/[^a-zA-Z0-9]/g, '_');
 const zkdNorm = kd => {   // { posId: {k10,t10,k20,t20} } (eski tek-cihaz kaydı ilk POS'a taşınır)
   kd = kd || {}; const o = {}, P = zkdPos();
@@ -4764,7 +4765,7 @@ async function kasaStyledXlsx(wsObj, sheetName, fileName) {
   });
   ws.properties.defaultRowHeight = 39.75;
   K.W.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-  ws.getColumn(15).width = 44;   // O: KDV HARİÇ
+  [45.9, 49.3, 44.1, 50.6, 32.1].forEach((w, i) => { ws.getColumn(11 + i).width = w; });   // K..O: KDV tablosu sütun genişlikleri ("2" sayfasındaki gibi)
   K.H.forEach((h, i) => { ws.getRow(i + 1).height = h; });
   for (let r = 0; r < K.R.length; r++) for (let c = 0; c < K.R[r].length; c++) {
     const st = K.S[K.R[r][c]], cell = ws.getCell(r + 1, c + 1);
@@ -4778,6 +4779,9 @@ async function kasaStyledXlsx(wsObj, sheetName, fileName) {
     if (Object.keys(a).length) cell.alignment = a;
     if (nf && nf !== 'General') cell.numFmt = nf;
   }
+  { const e = { style: 'thin', color: { argb: 'FF000000' } };   // J21:M28 (EKMEK GEVREK / KART HARCAMA): ince ızgara
+    for (let r = 21; r <= 28; r++) for (let c = 10; c <= 13; c++) ws.getCell(r, c).border = { left: e, right: e, top: e, bottom: e };
+    for (let c = 10; c <= 13; c++) { const cl = ws.getCell(20, c); cl.border = Object.assign({}, cl.border, { bottom: e }); } }
   Object.keys(wsObj).forEach(a => {
     if (a[0] === '!') return;
     const c = wsObj[a], cell = ws.getCell(a);
@@ -4786,7 +4790,8 @@ async function kasaStyledXlsx(wsObj, sheetName, fileName) {
       const x = c.x;
       cell.font = { name: 'Arial Tur', size: x.sz || 22, bold: !!x.b, color: { argb: x.c || 'FF000000' } };
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: x.fill || 'FFFFFFFF' }, bgColor: { argb: x.fill || 'FFFFFFFF' } };
-      const e = { style: 'thin', color: { argb: 'FF000000' } }; cell.border = { left: e, right: e, top: e, bottom: e };
+      const bs = x.bd || ['thin', 'thin', 'thin', 'thin'], bk = { argb: 'FF000000' };
+      cell.border = { left: { style: bs[0], color: bk }, right: { style: bs[1], color: bk }, top: { style: bs[2], color: bk }, bottom: { style: bs[3], color: bk } };
       cell.alignment = { horizontal: x.al || 'center', vertical: 'center' };
       if (x.nf) cell.numFmt = x.nf;
     }
@@ -4821,7 +4826,7 @@ function kasaParseSheet(ws) {
   Object.keys(KIMP_EX).forEach(lab => { const v = nv('B' + KIMP_EX[lab]); if (v) extra[lab] = v; });
   const yemek = {};
   ZPOS_YEMEK.forEach((name, i) => { const r = 55 + i, o = { a: nv('C' + r), b: nv('D' + r), c: nv('E' + r) }; if (o.a || o.b || o.c) yemek[name] = o; });
-  const kdv = {}; zkdPos().forEach((p, i) => { const r = 35 + i, o = { t20: nv('K' + r), k20: nv('L' + r), t10: nv('M' + r), k10: nv('N' + r) }; if (o.k10 || o.t10 || o.k20 || o.t20) kdv[p.id] = o; });
+  const kdv = {}; zkdPos().forEach(p => { const r = zkdRow(p), o = { t20: nv('K' + r), k20: nv('L' + r), t10: nv('M' + r), k10: nv('N' + r) }; if (o.k10 || o.t10 || o.k20 || o.t20) kdv[p.id] = o; });
   const hasK = Object.keys(kdv).length > 0;
   const has = garson.length || Object.keys(main).length || Object.keys(extra).length || Object.keys(yemek).length || hasK;
   return has ? (hasK ? { main, extra, yemek, kdv, garson } : { main, extra, yemek, garson }) : null;
@@ -4990,20 +4995,21 @@ window.zPosXls = async () => {
       F('G' + r, 'F' + r + '-' + GK[i] + '20', yRows[name] - ct[ZPOS_YEMEK_KEY[name]]);
     });
     S('B61', 'TOPLAM'); F('F61', 'SUM(F55:F60)', yGrand);
-    // ---- KDV BİLGİLERİ · kullanıcının kendi tablosu gibi: %20 TOPLAM | TOPKDV | %10 TOPLAM | TOPKDV | KDV HARİÇ
-    //      Sol taraftaki POS satırlarıyla aynı satırlara hizalı (35..), yanında POS sicil numarası (J); toplam satırı başlığın üstünde (33)
+    // ---- KDV BİLGİLERİ · "2" numaralı sayfadaki düzen: J33:O41, POS satırları sol tabloyla aynı satırlarda (35..40), kalın dış çerçeve
     const kdM = [{ s: { r: 40, c: 10 }, e: { r: 40, c: 14 } }];
-    { const kd = dd.kdv || {}, P = zkdPos(), r2 = v => Math.round(v * 100) / 100, NR = Math.max(P.length, 5), R0 = 35, RL = R0 + NR - 1;
-      const X = (a, v, x, f) => { ws[a] = { t: typeof v === 'number' ? 'n' : 's', v: v, x: x }; if (f) ws[a].f = f; };
+    { const kd = dd.kdv || {}, P = zkdPos(), r2 = v => Math.round(v * 100) / 100, R0 = 35, RL = 40;
       const MY = '"₺"#,##0.00';
+      const bd = (r, c) => [c === 'J' ? 'medium' : 'thin', c === 'O' ? 'medium' : 'thin', r === 33 ? 'medium' : 'thin', r === 41 ? 'medium' : 'thin'];
+      const X = (a, v, x, f) => { const r = +a.slice(1), c = a[0]; ws[a] = { t: typeof v === 'number' ? 'n' : 's', v: v, x: Object.assign({ bd: bd(r, c) }, x) }; if (f) ws[a].f = f; };
       const BK = { sz: 22, b: 1, fill: 'FF000000', c: 'FFFFFFFF' }, YH = { sz: 22, b: 1, fill: 'FFFFFF00' }, LB = { sz: 22, b: 1 };
       const NY = { sz: 22, nf: MY, al: 'right', fill: 'FFFFFF00' }, NW = { sz: 22, nf: MY, al: 'right' }, TOT = { sz: 22, b: 1, nf: MY, al: 'right' };
       X('J34', 'POS SİCİL NO', BK); X('K34', '%20.00 TOPLAM', BK); X('L34', 'TOPKDV', BK); X('M34', '%10.00 TOPLAM', BK); X('N34', 'TOPKDV', BK); X('O34', 'KDV HARİÇ', YH);
+      const byRow = {}; P.forEach(p => { byRow[zkdRow(p)] = p; });
       let s20 = 0, sk20 = 0, s10 = 0, sk10 = 0, any = false;
-      for (let i = 0; i < NR; i++) {
-        const r = R0 + i, p = P[i], v = p ? (kd[p.id] || {}) : {}, t20 = N(v.t20), t10 = N(v.t10), k20 = r2(t20 / 6), k10 = r2(t10 / 11);
+      for (let r = R0; r <= RL; r++) {
+        const p = byRow[r], v = p ? (kd[p.id] || {}) : {}, t20 = N(v.t20), t10 = N(v.t10), k20 = r2(t20 / 6), k10 = r2(t10 / 11);
         X('J' + r, p ? String(p.c) : '', LB);
-        X('K' + r, t20 ? r2(t20) : null, NY); X('M' + r, t10 ? r2(t10) : null, NY);                 // sarı: elle yazılan KDV DAHİL toplamlar
+        X('K' + r, t20 ? r2(t20) : null, NY); X('M' + r, t10 ? r2(t10) : null, NY);                 // sarı: KDV DAHİL toplamlar (elle yazılır)
         X('L' + r, k20, NW, 'ROUND(K' + r + '/6,2)'); X('N' + r, k10, NW, 'ROUND(M' + r + '/11,2)'); // TOPKDV: formül (%20 → ÷6, %10 → ÷11)
         X('O' + r, r2(t20 + t10 - k20 - k10), NW, 'K' + r + '+M' + r + '-L' + r + '-N' + r);
         if (t20 || t10) { s20 += t20; sk20 += k20; s10 += t10; sk10 += k10; any = true; }
