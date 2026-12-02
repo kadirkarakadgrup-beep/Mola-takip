@@ -4424,6 +4424,7 @@ function zPosRender() {
   const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “karekod kart” Z KREDİ’ye dahildir, QR FAST’a yazılmaz. Elle yazarsan sadece KDV DAHİL TOPLAM’ı yaz: %10 KDV (÷11) ve %20 KDV (÷6) otomatik hesaplanır.</div>'
     + '<input type="file" id="zkd_cam" accept="image/*" capture="environment" hidden onchange="zKdvPhoto(this)"><input type="file" id="zkd_gal" accept="image/*" hidden onchange="zKdvPhoto(this)">'
     + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
+    + '<button onclick="zKdvRecalc()" style="width:100%;margin:0 0 8px;padding:9px 6px;border:1px dashed #2563eb;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:800">🔄 Bu günün KDV’lerini toplamdan yeniden hesapla (%10 ÷11 · %20 ÷6)</button>'
     + sec('TÜM POS CİHAZLARI')
     + grid(box('%10 TOPLAM', 'zkd_s10') + box('%20 TOPLAM', 'zkd_s20') + box('TOPLAM KDV', 'zkd_tk', '#2563eb'))
     + '<div style="height:6px"></div>' + grid(box('GENEL TOPLAM', 'zkd_tt') + box('MATRAH', 'zkd_tm') + box('CİRO (garson)', 'zkd_ciro'))
@@ -4680,6 +4681,16 @@ document.addEventListener('input', e => {   // TOPLAM yazılınca KDV otomatik: 
   const n = zNum(t.value); k.value = n ? String(Math.round(n * 100 / (m[2] === '10' ? 11 : 6)) / 100) : '';
   try { zPosCalc(); zPosAuto(); } catch (x) {}
 }, true);
+window.zKdvRecalc = () => {   // seçili günde kayıtlı KDV tutarlarını, KDV dahil toplamlardan formülle yeniden hesaplar
+  let n = 0;
+  zkdPos().forEach(p => { const k = zkdKey(p); [['10', 11], ['20', 6]].forEach(([r, d]) => {
+    const t = document.getElementById('zkd_' + k + '_t' + r), kk = document.getElementById('zkd_' + k + '_k' + r); if (!t || !kk) return;
+    const x = zNum(t.value), nv = x ? String(Math.round(x * 100 / d) / 100) : '';
+    if (kk.value !== nv) { kk.value = nv; n++; }
+  }); });
+  zPosCalc(); zPosAuto();
+  const e = document.getElementById('zkd_note'); if (e) e.textContent = '🔄 ' + ZPOS.day + '. gün: ' + n + ' KDV tutarı toplamdan yeniden hesaplandı ve kaydedilecek.';
+};
 window.zZClear = i => {   // seçili POS'un Z rakamlarını siler (POS KREDİ YATAN alanlarına dokunmaz)
   const p = ZPOS_MAIN[i]; if (!p) return;
   ['zn_', 'zk_', 'zqr_', 'zkf_', 'znf_'].forEach(k => { const el = document.getElementById(k + p.id); if (el) el.value = ''; });
