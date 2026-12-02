@@ -9676,15 +9676,24 @@ ${PX} header.hd img.adl{height:116px!important;width:116px!important;padding:0!i
   // Şifre 30 dakikada bir sorulur: şifre girildikten sonra 30 dk boyunca tekrar sorulmaz, sonra yönetici seçimi + şifre istenir
   const TTL = 30 * 60000;
   const fresh = () => { try { return Date.now() - (+localStorage.getItem('hm_adm_ts') || 0) < TTL; } catch (e) { return false; } };
-  const _setM = window.setM;
-  window.setM = function (m, noSaved) {
-    if (m == 'y' && PIN && !fresh()) { try { admForget(); } catch (e) {} PIN = ''; window.__ADM = null; M = 'g'; try { load(); } catch (e) {} window.admPickShow(); return; }
-    if (m == 'y' && !PIN) {
-      let sv = ''; try { sv = localStorage.getItem('hm_apin2') || ''; } catch (e) {}
-      if (noSaved || !sv || !fresh()) { try { if (sv && !fresh()) admForget(); } catch (e) {} window.admPickShow(); return; }
-    }
-    return _setM.apply(this, arguments);
-  };
+  const adminOut = () => { try { admForget(); } catch (e) {} try { localStorage.removeItem('hm_adm_ts'); } catch (e) {} try { PIN = ''; window.__ADM = null; if (M == 'y') M = 'g'; } catch (e) {} };
   const chk = () => { try { if (M === 'y' && PIN && !fresh()) window.setM('y'); } catch (e) {} };
-  setInterval(chk, 60000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') chk(); });
+  // NOT: gas-shim.js sayfa kodlarından ÖNCE yüklenir; setM/lset index.html'de tanımlandığı için ezmeyi sayfa yüklenince yapıyoruz
+  window.addEventListener('load', function () {
+    const _setM = window.setM;
+    if (typeof _setM === 'function') window.setM = function (m, noSaved) {
+      if (m == 'y' && PIN && !fresh()) { adminOut(); try { load(); } catch (e) {} window.admPickShow(); return; }
+      if (m == 'y' && !PIN) {
+        let sv = ''; try { sv = localStorage.getItem('hm_apin2') || ''; } catch (e) {}
+        if (noSaved || !sv || !fresh()) { try { if (sv && !fresh()) admForget(); } catch (e) {} window.admPickShow(); return; }
+      }
+      return _setM.apply(this, arguments);
+    };
+    // "Kişiyi değiştir" / "Ben ... değilim": o profilden çıkar, yönetici oturumunu da kapatır
+    const _pm = window.pickMe; if (typeof _pm === 'function') window.pickMe = function (id) { if (!id) adminOut(); return _pm.apply(this, arguments); };
+    document.addEventListener('click', e => { try { const t = e.target.closest('button'); if (t && /de[ğg]ilim|Kişiyi değiştir/i.test(t.textContent || '')) adminOut(); } catch (x) {} }, true);   // "Ben ... değilim" düğmeleri (lset const olduğu için tıklamadan yakalanır)
+    setTimeout(chk, 1500); setTimeout(chk, 4500);   // açılıştaki kayıtlı şifreyle otomatik girişte de 30 dk kuralı
+  });
+  setInterval(chk, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') chk(); });
 })();
