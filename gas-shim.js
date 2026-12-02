@@ -4421,9 +4421,9 @@ function zPosRender() {
       + '<button onclick="zKdvPick(' + i + ',1)" style="' + kdBtn + ';background:#2563eb;color:#fff;border:0">📸 Fiş</button><button onclick="zKdvPick(' + i + ',0)" style="' + kdBtn + '">🖼</button><button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
       + grid(cell('%10 KDV', 'zkd_' + k + '_k10', v.k10, '#fef08a') + cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%20 KDV', 'zkd_' + k + '_k20', v.k20, '#fef08a')
         + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + box('POS TOPLAM', 'zkd_' + k + '_tt') + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '</div>'; }).join('');
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporundaki “KDV BİLGİLERİ” bölümünü, o cihazın kartındaki 📸 ile fotoğrafla ya da elle yaz. Excel’de POS sicil numarasına göre sıralanır.</div>'
+  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi, karekod ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Elle de yazabilirsin.</div>'
     + '<input type="file" id="zkd_cam" accept="image/*" capture="environment" hidden onchange="zKdvPhoto(this)"><input type="file" id="zkd_gal" accept="image/*" hidden onchange="zKdvPhoto(this)">'
-    + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px"></div>' + kdPos
+    + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
     + sec('TÜM POS CİHAZLARI')
     + grid(box('%10 TOPLAM', 'zkd_s10') + box('%20 TOPLAM', 'zkd_s20') + box('TOPLAM KDV', 'zkd_tk', '#2563eb'))
     + '<div style="height:6px"></div>' + grid(box('GENEL TOPLAM', 'zkd_tt') + box('MATRAH', 'zkd_tm') + box('CİRO (garson)', 'zkd_ciro'))
@@ -4675,27 +4675,40 @@ window.zKdvClear = i => {   // seçili POS'un KDV rakamlarını siler
   zPosCalc(); zPosAuto();
 };
 window.zKdvPick = (i, cam) => { ZPOS.kdvI = i; const e = document.getElementById(cam ? 'zkd_cam' : 'zkd_gal'); if (e) e.click(); };
-const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğrafı (eğri, yansımalı olabilir). SADECE JSON döndür:\n'
-  + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null}\n'
-  + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki tutar kdv10, hemen altındaki "TOPLAM" satırı toplam10 (KDV dahil satış). "KDV %20.00" için aynı şekilde kdv20 ve toplam20. '
+const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğrafı. Fotoğraf yan, ters veya eğri çekilmiş olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
+  + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null,"nakit":sayı|null,"kredi":sayı|null,"karekod":sayı|null,"efaturaNakit":sayı|null,"efaturaKredi":sayı|null}\n'
+  + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki tutar kdv10, altındaki "TOPLAM" satırı toplam10 (KDV dahil satış). "KDV %20.00" varsa aynı şekilde kdv20 ve toplam20; fişte yoksa null. '
   + '"GÜNLÜK FİŞ DÖKÜMÜ" altındaki TOPLAM = toplam, TOPKDV = topkdv. MALİ BELLEK satırlarını KULLANMA. '
-  + 'Sayılar Türk biçimindedir (1.158,67 = 1158.67); JSON\'da nokta ondalıklı düz sayı yaz, baştaki * işaretini yok say. Okuyamadığın veya fişte olmayan alan null olsun.';
+  + '"ÖDEME BİLGİLERİ" bölümünde: NAKİT satırının altındaki TOPLAM tutarı = nakit; KREDİ satırının altındaki TOPLAM tutarı = kredi (kredi kartı); KAREKOD KART satırının altındaki TOPLAM tutarı = karekod. Satır sonundaki küçük tam sayılar ADETTİR, tutar olarak alma; her zaman *’lı TUTARI al. '
+  + '"E-FATURA" bölümünde: "-NAKİT" tutarı = efaturaNakit, "-KREDİ" tutarı = efaturaKredi ("-DİĞER"i alma). '
+  + 'Sayılar Türk biçimindedir (1.158,67 = 1158.67); JSON\'da nokta ondalıklı düz sayı yaz, baştaki * işaretini yok say. Fişte yazmayan veya okuyamadığın alan null olsun; fişte 0,00 yazıyorsa 0 yaz.';
 window.zKdvPhoto = async inp => {
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
   const P = zkdPos(), pos = P[ZPOS.kdvI || 0]; if (!pos) return;
   const key = zkdKey(pos), note = t => { const e = document.getElementById('zkd_note'); if (e) e.textContent = t; };
   note('⏳ ' + pos.c + ' fişi okunuyor…');
   try {
-    const ask = await skAI(), out = await ask(ZKDV_PROMPT, await skJpeg(f, 1800));
+    const ask = await skAI(), out = await ask(ZKDV_PROMPT, await skJpeg(f, 2000));
     const num = x => { if (x == null || x === '') return null; const n = typeof x === 'number' ? x : zNum(String(x).replace(/\*/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
     const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
-    if (r.k10 == null && r.t10 == null && r.k20 == null && r.t20 == null) { note('⚠ ' + pos.c + ': fişte KDV bilgisi okunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.'); return; }
-    ['k10', 't10', 'k20', 't20'].forEach(k => { const el = document.getElementById('zkd_' + key + '_' + k); if (el) el.value = r[k] ? String(r[k]) : ''; });
+    const o = { n: num(out.nakit), kr: num(out.kredi), qr: num(out.karekod), fn: num(out.efaturaNakit), fk: num(out.efaturaKredi) };
+    const hasK = r.k10 != null || r.t10 != null || r.k20 != null || r.t20 != null, hasO = o.n != null || o.kr != null || o.qr != null || o.fn != null || o.fk != null;
+    if (!hasK && !hasO) { note('⚠ ' + pos.c + ': fişte okunabilir bilgi bulunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.'); return; }
+    const put = (id, n) => { const el = document.getElementById(id); if (el) el.value = n ? String(n) : ''; };
+    const got = [], fmt = zPosFmt;
+    if (hasK) { ['k10', 't10', 'k20', 't20'].forEach(k => put('zkd_' + key + '_' + k, r[k])); got.push('KDV'); }
+    // Ödeme bilgileri → Z Raporları sekmesindeki aynı cihaz: Z NAKİT, Z KREDİ (kredi + karekod), QR FAST, KREDİ FAT., NAKİT FAT.
+    if (o.n != null) { put('zn_' + pos.id, o.n); got.push('Z nakit ' + fmt(o.n)); }
+    if (o.kr != null || o.qr != null) { put('zk_' + pos.id, (o.kr || 0) + (o.qr || 0)); got.push('Z kredi ' + fmt((o.kr || 0) + (o.qr || 0))); }
+    if (o.qr != null) { put('zqr_' + pos.id, o.qr); got.push('QR ' + fmt(o.qr)); }
+    if (o.fk != null) { put('zkf_' + pos.id, o.fk); got.push('kredi fatura ' + fmt(o.fk)); }
+    if (o.fn != null) { put('znf_' + pos.id, o.fn); got.push('nakit fatura ' + fmt(o.fn)); }
     zPosCalc(); zPosAuto();
     const tt = num(out.toplam), tk = num(out.topkdv), w = [];
-    if (tt != null && Math.abs(tt - ((r.t10 || 0) + (r.t20 || 0))) > 1) w.push('fiş toplamı ' + zPosFmt(tt) + ' ile %10+%20 uyuşmuyor');
-    if (tk != null && Math.abs(tk - ((r.k10 || 0) + (r.k20 || 0))) > 1) w.push('fiş TOPKDV ' + zPosFmt(tk) + ' ile KDV toplamı uyuşmuyor');
-    note(w.length ? '⚠ ' + pos.c + ' okundu, kontrol et: ' + w.join(' · ') : '✓ ' + pos.c + ' okundu, rakamlar tutarlı. Yine de bir göz at.');
+    if (hasK && tt != null && Math.abs(tt - ((r.t10 || 0) + (r.t20 || 0))) > 1) w.push('fiş toplamı ' + fmt(tt) + ' ile %10+%20 uyuşmuyor');
+    if (hasK && tk != null && Math.abs(tk - ((r.k10 || 0) + (r.k20 || 0))) > 1) w.push('fiş TOPKDV ' + fmt(tk) + ' ile KDV toplamı uyuşmuyor');
+    if (tt != null && (o.n != null || o.kr != null || o.qr != null) && Math.abs(tt - ((o.n || 0) + (o.kr || 0) + (o.qr || 0))) > 1) w.push('nakit+kredi+karekod ' + fmt((o.n || 0) + (o.kr || 0) + (o.qr || 0)) + ' ile fiş toplamı ' + fmt(tt) + ' uyuşmuyor');
+    note((w.length ? '⚠ ' + pos.c + ' okundu, kontrol et: ' + w.join(' · ') : '✓ ' + pos.c + ' okundu, rakamlar tutarlı.') + '\n' + got.join(' · ') + ' işlendi (Z Raporları sekmesine de yazıldı).');
   } catch (e) { note('⚠ Okunamadı: ' + (e.message || e) + ' · elle yazabilirsin.'); }
 };
 // ===== Excel stil tablosu (şablon: KASIM 2026 KASA FÖY · sayfa '14') =====
