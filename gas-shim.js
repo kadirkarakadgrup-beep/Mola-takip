@@ -4419,9 +4419,9 @@ function zPosRender() {
     return '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px">'
       + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="flex:1;min-width:0;font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span>'
       + '<button onclick="zKdvPick(' + i + ',1)" style="' + kdBtn + ';background:#2563eb;color:#fff;border:0">📸 Fiş</button><button onclick="zKdvPick(' + i + ',0)" style="' + kdBtn + '">🖼</button><button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
-      + grid(cell('%10 KDV', 'zkd_' + k + '_k10', v.k10, '#fef08a') + cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%20 KDV', 'zkd_' + k + '_k20', v.k20, '#fef08a')
-        + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + box('POS TOPLAM', 'zkd_' + k + '_tt') + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '</div>'; }).join('');
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “karekod kart” Z KREDİ’ye dahildir, QR FAST’a yazılmaz. Elle de yazabilirsin.</div>'
+      + grid(cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%10 KDV (oto)', 'zkd_' + k + '_k10', v.k10) + box('POS TOPLAM', 'zkd_' + k + '_tt')
+        + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + cell('%20 KDV (oto)', 'zkd_' + k + '_k20', v.k20) + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '</div>'; }).join('');
+  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “karekod kart” Z KREDİ’ye dahildir, QR FAST’a yazılmaz. Elle yazarsan sadece KDV DAHİL TOPLAM’ı yaz: %10 KDV (÷11) ve %20 KDV (÷6) otomatik hesaplanır.</div>'
     + '<input type="file" id="zkd_cam" accept="image/*" capture="environment" hidden onchange="zKdvPhoto(this)"><input type="file" id="zkd_gal" accept="image/*" hidden onchange="zKdvPhoto(this)">'
     + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
     + sec('TÜM POS CİHAZLARI')
@@ -4674,6 +4674,12 @@ window.zKdvClear = i => {   // seçili POS'un KDV rakamlarını siler
   const n = document.getElementById('zkd_note'); if (n) n.textContent = '🗑 ' + pos.c + ' temizlendi.';
   zPosCalc(); zPosAuto();
 };
+document.addEventListener('input', e => {   // TOPLAM yazılınca KDV otomatik: %10 → ÷11, %20 → ÷6
+  const t = e.target, m = t && t.id && /^zkd_(.+)_t(10|20)$/.exec(t.id); if (!m) return;
+  const k = document.getElementById('zkd_' + m[1] + '_k' + m[2]); if (!k) return;
+  const n = zNum(t.value); k.value = n ? String(Math.round(n * 100 / (m[2] === '10' ? 11 : 6)) / 100) : '';
+  try { zPosCalc(); zPosAuto(); } catch (x) {}
+}, true);
 window.zZClear = i => {   // seçili POS'un Z rakamlarını siler (POS KREDİ YATAN alanlarına dokunmaz)
   const p = ZPOS_MAIN[i]; if (!p) return;
   ['zn_', 'zk_', 'zqr_', 'zkf_', 'znf_'].forEach(k => { const el = document.getElementById(k + p.id); if (el) el.value = ''; });
@@ -4984,13 +4990,12 @@ window.zPosXls = async () => {
       X('J34', 'POS SİCİL NO', BK); X('K34', '%20.00 TOPLAM', BK); X('L34', 'TOPKDV', BK); X('M34', '%10.00 TOPLAM', BK); X('N34', 'TOPKDV', BK); X('O34', 'KDV HARİÇ', YH);
       let s20 = 0, sk20 = 0, s10 = 0, sk10 = 0, any = false;
       for (let i = 0; i < NR; i++) {
-        const r = R0 + i, p = P[i], v = p ? (kd[p.id] || {}) : {}, t20 = N(v.t20), k20 = N(v.k20), t10 = N(v.t10), k10 = N(v.k10);
+        const r = R0 + i, p = P[i], v = p ? (kd[p.id] || {}) : {}, t20 = N(v.t20), t10 = N(v.t10), k20 = r2(t20 / 6), k10 = r2(t10 / 11);
         X('J' + r, p ? String(p.c) : '', LB);
-        if (t20 || k20 || t10 || k10) {
-          X('K' + r, r2(t20), NY); X('L' + r, r2(k20), NW); X('M' + r, r2(t10), NY); X('N' + r, r2(k10), NW);
-          X('O' + r, r2(t20 + t10 - k20 - k10), NW, 'K' + r + '+M' + r + '-L' + r + '-N' + r);
-          s20 += t20; sk20 += k20; s10 += t10; sk10 += k10; any = true;
-        } else { X('K' + r, '', NY); X('L' + r, '', NW); X('M' + r, '', NY); X('N' + r, '', NW); X('O' + r, '', NW); }
+        X('K' + r, t20 ? r2(t20) : null, NY); X('M' + r, t10 ? r2(t10) : null, NY);                 // sarı: elle yazılan KDV DAHİL toplamlar
+        X('L' + r, k20, NW, 'ROUND(K' + r + '/6,2)'); X('N' + r, k10, NW, 'ROUND(M' + r + '/11,2)'); // TOPKDV: formül (%20 → ÷6, %10 → ÷11)
+        X('O' + r, r2(t20 + t10 - k20 - k10), NW, 'K' + r + '+M' + r + '-L' + r + '-N' + r);
+        if (t20 || t10) { s20 += t20; sk20 += k20; s10 += t10; sk10 += k10; any = true; }
       }
       X('J33', 'TOPLAM', LB);
       if (any) {
