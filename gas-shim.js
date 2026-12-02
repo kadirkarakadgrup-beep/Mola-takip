@@ -4421,7 +4421,7 @@ function zPosRender() {
       + '<button onclick="zKdvPick(' + i + ',1)" style="' + kdBtn + ';background:#2563eb;color:#fff;border:0">📸 Fiş</button><button onclick="zKdvPick(' + i + ',0)" style="' + kdBtn + '">🖼</button><button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
       + grid(cell('%10 KDV', 'zkd_' + k + '_k10', v.k10, '#fef08a') + cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%20 KDV', 'zkd_' + k + '_k20', v.k20, '#fef08a')
         + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + box('POS TOPLAM', 'zkd_' + k + '_tt') + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '</div>'; }).join('');
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi, karekod ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Elle de yazabilirsin.</div>'
+  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “karekod kart” Z KREDİ’ye dahildir, QR FAST’a yazılmaz. Elle de yazabilirsin.</div>'
     + '<input type="file" id="zkd_cam" accept="image/*" capture="environment" hidden onchange="zKdvPhoto(this)"><input type="file" id="zkd_gal" accept="image/*" hidden onchange="zKdvPhoto(this)">'
     + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
     + sec('TÜM POS CİHAZLARI')
@@ -4697,10 +4697,9 @@ window.zKdvPhoto = async inp => {
     const put = (id, n) => { const el = document.getElementById(id); if (el) el.value = n ? String(n) : ''; };
     const got = [], fmt = zPosFmt;
     if (hasK) { ['k10', 't10', 'k20', 't20'].forEach(k => put('zkd_' + key + '_' + k, r[k])); got.push('KDV'); }
-    // Ödeme bilgileri → Z Raporları sekmesindeki aynı cihaz: Z NAKİT, Z KREDİ (kredi + karekod), QR FAST, KREDİ FAT., NAKİT FAT.
+    // Ödeme bilgileri → Z Raporları sekmesindeki aynı cihaz: Z NAKİT, Z KREDİ (kredi + karekod), KREDİ FAT., NAKİT FAT. (QR FAST'a DOKUNMAZ)
     if (o.n != null) { put('zn_' + pos.id, o.n); got.push('Z nakit ' + fmt(o.n)); }
-    if (o.kr != null || o.qr != null) { put('zk_' + pos.id, (o.kr || 0) + (o.qr || 0)); got.push('Z kredi ' + fmt((o.kr || 0) + (o.qr || 0))); }
-    if (o.qr != null) { put('zqr_' + pos.id, o.qr); got.push('QR ' + fmt(o.qr)); }
+    if (o.kr != null || o.qr != null) { put('zk_' + pos.id, (o.kr || 0) + (o.qr || 0)); got.push('Z kredi ' + fmt((o.kr || 0) + (o.qr || 0)) + (o.qr ? ' (karekod ' + fmt(o.qr) + ' dahil)' : '')); }
     if (o.fk != null) { put('zkf_' + pos.id, o.fk); got.push('kredi fatura ' + fmt(o.fk)); }
     if (o.fn != null) { put('znf_' + pos.id, o.fn); got.push('nakit fatura ' + fmt(o.fn)); }
     zPosCalc(); zPosAuto();
