@@ -5551,7 +5551,8 @@ function shiftTwo(s){
   function paint() {
     const h2 = document.querySelector('.hi2'); if (!h2 || M == 'y') return;
     const s = meStaff(); if (!s) return;
-    const sc0 = String(s.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I'); if (sc0 && sc0.indexOf('SERV') != 0) { const o0 = document.getElementById('himy'); if (o0) o0.remove(); return; }
+    const sc0 = String(s.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I'), hs0 = ((typeof D !== 'undefined' && D && D.staff) || []).some(x => x.sec); if ((sc0 && sc0.indexOf('SERV') != 0) || (hs0 && !sc0)) {   // ciro/ortalama sadece servis personelinde
+       const o0 = document.getElementById('himy'); if (o0) o0.remove(); return; }
     let e = document.getElementById('himy'); if (!e) { e = document.createElement('div'); e.id = 'himy'; e.className = 'sv2l'; h2.appendChild(e); }
     const r = (GO && GO.d && GO.b == B) ? goMy(s.name) : null;
     const hh = r ? '<div>📊 Ciro <span class="sv2">' + Math.round(r.s).toLocaleString('tr-TR') + ' TL</span></div><div>Ortalama <span class="sv2">' + tl2(r.ort) + ' TL</span></div>' : ''; if (e.dataset.h !== hh) { e.dataset.h = hh; e.innerHTML = hh; }
@@ -6678,7 +6679,7 @@ setTimeout(() => Object.assign(window, MINE), 600);
     const full = !Array.isArray(a.perms), sel = a.perms || [];
     const grid = window.PERMS.map(p => '<label style="display:flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" data-pg="' + esc(a.id) + '" value="' + p[0] + '" ' + (sel.indexOf(p[0]) >= 0 ? 'checked' : '') + '>' + p[1] + ' ' + p[2] + '</label>').join('');
     return '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center"><div><b>' + esc(a.name) + '</b><small>Yönetici</small></div><button class="a off" style="padding:9px 12px" data-i="' + esc(a.id) + '" onclick="admDelU(this.dataset.i)">Çıkar</button></div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;align-items:center;gap:10px"><b class="pav" data-p="adm_' + esc(a.id) + '" onclick="phMenu(\'adm_' + esc(a.id) + '\')">' + esc(String(a.name).charAt(0).toLocaleUpperCase('tr')) + '</b><div><b>' + esc(a.name) + '</b><small>Yönetici</small></div></div><button class="a off" style="padding:9px 12px" data-i="' + esc(a.id) + '" onclick="admDelU(this.dataset.i)">Çıkar</button></div>'
       + '<label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="pfa-' + esc(a.id) + '" ' + (full ? 'checked' : '') + ' onchange="admPermToggle(\'' + esc(a.id) + '\',this.checked)"> Tüm yetkiler</label>'
       + '<div id="pg-' + esc(a.id) + '" style="display:' + (full ? 'none' : 'grid') + ';grid-template-columns:1fr 1fr;gap:4px 10px">' + grid + '</div>'
       + '<button class="a" style="width:100%" onclick="admSavePerms(\'' + esc(a.id) + '\')">Kaydet</button>'
@@ -6693,7 +6694,7 @@ setTimeout(() => Object.assign(window, MINE), 600);
   function draw() {
     gs('adminList', PIN).then(L => {
       $('mf').innerHTML = '<p class="sub" style="margin:0 0 10px">Yönetim paneline şifreyle girebilen kişiler. "Tüm yetkiler" işaretli değilse, sadece işaretlediğin ekranları görür.</p>'
-        + '<div class="mdc"><div><b>Ana yönetici</b><small>Sen · yönetici ekleyip çıkarabilirsin, her şeyi görür</small></div></div>'
+        + '<div class="mdc"><div style="display:flex;align-items:center;gap:10px"><b class="pav" data-p="adm_owner" onclick="phMenu(\'adm_owner\')">A</b><div><b>Ana yönetici</b><small>Sen · yönetici ekleyip çıkarabilirsin, her şeyi görür</small></div></div></div>'
         + (L.length ? L.map(permRow).join('') : '<p class="sub" style="margin-top:10px">Henüz başka yönetici yok.</p>')
         + '<button class="a" style="width:100%;margin-top:12px" onclick="admAddU()">➕ Yönetici ekle</button><button class="a x" style="width:100%;margin-top:8px" onclick="admOwnPin()">🔑 Ana şifreyi değiştir</button>';
     }).catch(e => { $('mf').innerHTML = '<div class="err">' + esc(emsg(e)) + '</div>'; });
@@ -6723,6 +6724,7 @@ window.admUsers = () => { pop('👥 Yöneticiler', '<p class="sub">Yükleniyor�
     } catch (e) {}
     document.querySelectorAll('[data-p]').forEach(el => {
       const u = PH[el.dataset.p], im = el.querySelector('img');
+      el.classList.toggle('hasph', !!u);
       if (u) { if (!im) { el.dataset.n = el.textContent; el.innerHTML = '<img alt="" src="' + u + '">'; } else if (im.getAttribute('src') !== u) im.src = u; }
       else if (im) { el.textContent = el.dataset.n || ''; }
     });
@@ -6742,7 +6744,8 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
     try { const d = await shrink(f); await gs('setPhoto', target, d, M == 'y' ? PIN : ''); PH[target] = d; save(); apply(); }
     catch (e) { msg('Fotoğraf eklenemedi:\n' + emsg(e)); }
   });
-  window.phMenu = id => {
+  window.phMenu = (id, force) => {
+    if (PH[id] && !force && M != 'y') return;   // fotoğrafı olan kişide ekrandan menü açılmaz; değiştirmek için Profil'e girer
     target = id; const has = !!PH[id];
     pop('📷 Profil fotoğrafı', '<button class="a" style="width:100%" onclick="$(\'ov\').hidden=true;phPick()">📷 ' + (has ? 'Fotoğrafı değiştir' : 'Fotoğraf ekle') + '</button>' + (has ? '<button class="a off" style="width:100%;margin-top:8px" onclick="phDel()">🗑 Fotoğrafı kaldır</button>' : '') + '<p class="sub" style="margin-top:10px">Kameradan çek ya da galeriden seç. Fotoğraf küçültülerek kaydedilir.</p>');
     $('mo').textContent = 'Kapat'; $('mc').style.display = 'none';
@@ -6750,7 +6753,7 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
   window.phPick = () => { fi.value = ''; fi.click(); };
   window.phDel = async () => { $('ov').hidden = true; try { await gs('delPhoto', target, M == 'y' ? PIN : ''); delete PH[target]; save(); apply(); } catch (e) { msg(emsg(e)); } };
   const st = document.createElement('style');
-  st.textContent = '[data-p]{cursor:pointer}[data-p] img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}.hi b[data-p]{position:relative;width:56px;height:56px;flex:none}.hi b[data-p]::after{content:"📷";position:absolute;right:-5px;bottom:-5px;font-size:11px;background:#fff;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.4)}.av[data-p]{width:46px;height:46px;overflow:hidden;padding:0}.pkc b[data-p]{overflow:hidden;padding:0}';
+  st.textContent = '[data-p]{cursor:pointer}[data-p] img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}.hi b[data-p]{position:relative;width:56px;height:56px;flex:none}.hi b[data-p]::after{content:"📷";position:absolute;right:-5px;bottom:-5px;font-size:11px;background:#fff;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.4)}.av[data-p]{width:46px;height:46px;overflow:hidden;padding:0}.pkc b[data-p]{overflow:hidden;padding:0}.hasph::after{display:none!important}.hasph~.cam{display:none}';
   document.head.appendChild(st);
 })();
 
@@ -8492,7 +8495,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
     window.bnProf = () => {
       if (M == 'y') { pop('👤 Yönetici', '<button class="a x" style="width:100%;margin-top:8px;text-align:left" onclick="$(\'ov\').hidden=true;setM(\'g\')">👤 Personel ekranına geç</button>'); $('mo').textContent = 'Kapat'; $('mc').style.display = 'none'; return; }
       const id = meId(), h = (ic, t, f) => '<button class="a x" style="width:100%;margin-top:8px;text-align:left" onclick="' + f + '">' + ic + ' ' + t + '</button>';
-      pop('👤 Profilim', h('📷', 'Profil fotoğrafı', "phMenu('" + id + "')") + h('🔔', 'Bildirim kodum', 'myCode()') + h('📻', window.__rwl ? 'Telsiz dinleme: AÇIK' : 'Telsiz dinle', "$('ov').hidden=true;radioMode()") + h('↩', 'Kişiyi değiştir', "$('ov').hidden=true;pickMe('')"));
+      pop('👤 Profilim', h('📷', 'Profil fotoğrafı', "phMenu('" + id + "',true)") + h('🔔', 'Bildirim kodum', 'myCode()') + h('📻', window.__rwl ? 'Telsiz dinleme: AÇIK' : 'Telsiz dinle', "$('ov').hidden=true;radioMode()") + h('↩', 'Kişiyi değiştir', "$('ov').hidden=true;pickMe('')"));
       $('mo').textContent = 'Kapat'; $('mc').style.display = 'none';
     };
     const bn = document.createElement('nav'); bn.id = 'bnav';
@@ -9608,4 +9611,74 @@ ${PX} header.hd img.adl{height:116px!important;width:116px!important;padding:0!i
   const old = document.getElementById('v81hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v81hdr'; st.textContent = css; document.head.appendChild(st);
   try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v81'; } catch (e) {}
+})();
+
+
+// ===== v82: Yönetici ekranında personel isimlerinin yanında profil resmi (personeldeki gibi; dokununca fotoğraf eklenir/değişir) =====
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '.card .nm{display:flex;align-items:center;gap:8px}.pav{width:36px;height:36px;flex:none;border-radius:50%;background:linear-gradient(135deg,#b91c1c,#7f1d1d);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:800;overflow:hidden;border:2px solid rgba(255,255,255,.55);cursor:pointer}.pav img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}';
+  document.head.appendChild(st);
+  function enh() {
+    try {
+      if (typeof M === 'undefined' || M !== 'y') return;
+      document.querySelectorAll('.card[data-id] .nm').forEach(nm => {
+        if (nm.querySelector('.pav')) return;
+        const id = nm.closest('.card').dataset.id; if (!id) return;
+        const nameTxt = Array.from(nm.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim();
+        const ini = nameTxt.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w.charAt(0).toLocaleUpperCase('tr')).join('');
+        const b = document.createElement('b'); b.className = 'pav'; b.dataset.p = id; b.textContent = ini || '?';
+        b.onclick = e => { e.stopPropagation(); if (window.phMenu) window.phMenu(id); };
+        nm.insertBefore(b, nm.firstChild);
+      });
+    } catch (e) {}
+  }
+  let raf = 0; new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; enh(); }); }).observe(document.body, { childList: true, subtree: true });
+  enh();
+})();
+
+
+// ===== v83: Yönetici girişi personel gibi — önce yönetici seçilir (profil resmiyle), sonra şifre =====
+(function () {
+  const ini = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toLocaleUpperCase('tr')).join('');
+  const esc2 = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const st = document.createElement('style');
+  st.textContent = '#admpk{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;background:linear-gradient(160deg,#e11d48 0%,#a3152f 42%,#4a0a1a 100%);color:#fff;padding:max(18px,env(safe-area-inset-top)) 18px max(14px,env(safe-area-inset-bottom))}#admpk h1{font-size:26px;margin:14px 0 12px;font-weight:800;text-align:center}#admpk .lgl{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;margin:14px 0;-webkit-overflow-scrolling:touch}#admpk .pkc{flex:none;background:rgba(255,255,255,.17);border:1px solid rgba(255,255,255,.2);box-shadow:none}#admpk .pkc b{background:rgba(255,255,255,.26)}#admpk .bk{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:12px;font-weight:700;font-size:14px}#admpk .cam{margin-left:auto;font-style:normal;background:rgba(0,0,0,.25);border-radius:50%;width:34px;height:34px;display:grid;place-items:center;flex:none}';
+  document.head.appendChild(st);
+  let NM = {};
+  window.admPickHide = () => { const o = document.getElementById('admpk'); if (o) o.remove(); };
+  window.admPickShow = async () => {
+    window.admPickHide();
+    const o = document.createElement('div'); o.id = 'admpk';
+    o.innerHTML = '<h1>Yönetici Seçin</h1><div class="lgl"><p style="text-align:center;opacity:.85">Yükleniyor…</p></div><button class="bk" onclick="admPickHide()">‹ Geri</button>';
+    document.body.appendChild(o);
+    let L = [];
+    try { L = await new Promise(ok => google.script.run.withFailureHandler(() => ok([])).withSuccessHandler(ok).adminNames()); } catch (e) {}
+    const all = [{ id: 'owner', name: 'Ana yönetici' }].concat(L || []); NM = {}; all.forEach(x => { NM[x.id] = x.name; });
+    const lg = o.querySelector('.lgl'); if (!lg) return;
+    lg.innerHTML = all.map(x => '<button class="pkc" onclick="admPickGo(\'' + esc2(x.id) + '\')"><b data-p="adm_' + esc2(x.id) + '">' + esc2(ini(x.name)) + '</b><span>' + esc2(x.name) + '</span><i class="cam" onclick="event.stopPropagation();phMenu(\'adm_' + esc2(x.id) + '\')">📷</i></button>').join('');
+  };
+  window.admPickGo = id => {
+    const nm = NM[id] || 'Yönetici'; window.admPickHide();
+    ask('Yönetici şifresi · ' + nm, [{ label: 'Şifre', type: 'password' }], v => admLogin2(v[0], id), 'Giriş');
+  };
+  function admLogin2(p, want) {
+    google.script.run.withFailureHandler(e => msg(emsg(e))).withSuccessHandler(ok => {
+      if (!ok) { msg('Şifre yanlış'); return; }
+      google.script.run.withFailureHandler(() => msg('Şifre yanlış')).withSuccessHandler(i => {
+        const mine = want === 'owner' ? (i && i.role === 'owner') : (i && i.id === want);
+        if (!mine) { msg('Şifre yanlış'); return; }
+        try { localStorage.setItem('hm_apin2', p); localStorage.setItem('hm_adm_on', '1'); } catch (e) {}
+        window.__ADM = i; PIN = p; M = 'y'; try { if (window.hideLogin) hideLogin(); } catch (e) {} load();
+      }).adminInfo(p);
+    }).checkPin(p);
+  }
+  const _setM = window.setM;
+  window.setM = function (m, noSaved) {
+    if (m == 'y' && !PIN) {
+      let sv = ''; try { sv = localStorage.getItem('hm_apin2') || ''; } catch (e) {}
+      if (!(sv && !noSaved)) { window.admPickShow(); return; }   // kayıtlı şifre yoksa: önce yönetici seç
+    }
+    return _setM.apply(this, arguments);
+  };
 })();
