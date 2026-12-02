@@ -4247,11 +4247,17 @@ window.zPosUI = async () => {
   ZPOS.ym = zYmNow(); ZPOS.day = zDayNow(); ZPOS.days = {}; ZPOS.dirty = false;
   pop('📋 Günsonu Kasa Raporu · ' + BR[B], '<p class="sub">Yükleniyor…</p>', true);
   document.getElementById('ov').classList.add('zfull');
-  try { const kd = await gs('getKasaDay', B); if (kd && kd.ym) { ZPOS.ym = kd.ym; ZPOS.day = +kd.day; } } catch (e) {}
-  try { ZPOS.days = (await gs('getZPos', B, ZPOS.ym, PIN)) || {}; }
-  catch (e) { msg(emsg(e)); return; }
+  try {
+    // Önce kasa gününü al (ay/gün), sonra veri + açık/kapalı durumunu paralel çek
+    try { const kd = await gs('getKasaDay', B); if (kd && kd.ym) { ZPOS.ym = kd.ym; ZPOS.day = +kd.day; } } catch (e) {}
+    const [daysRes, koRes] = await Promise.all([
+      gs('getZPos', B, ZPOS.ym, PIN).catch(e => { throw e; }),
+      gs('getKasaOpen', B).catch(() => null)
+    ]);
+    ZPOS.days = daysRes || {};
+    ZPOS.kopen = !!(koRes && koRes.open);
+  } catch (e) { msg(emsg(e)); return; }
   zPosRtSync();
-  try { const ko = await gs('getKasaOpen', B); ZPOS.kopen = !!(ko && ko.open); } catch (e) {}
   zPosRender();
 };
 window.zPosRtSync = () => {   // ekrandaki günün satır zaman damgaları (çakışma kontrolü)
@@ -4421,7 +4427,7 @@ function zPosRender() {
       + '<button onclick="zKdvPick(' + i + ',1)" style="' + kdBtn + ';background:#2563eb;color:#fff;border:0">📸 Fiş</button><button onclick="zKdvPick(' + i + ',0)" style="' + kdBtn + '">🖼</button><button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
       + grid(cell('%10 KDV', 'zkd_' + k + '_k10', v.k10, '#fef08a') + cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%20 KDV', 'zkd_' + k + '_k20', v.k20, '#fef08a')
         + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + box('POS TOPLAM', 'zkd_' + k + '_tt') + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '</div>'; }).join('');
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “karekod kart” Z KREDİ’ye dahildir, QR FAST’a yazılmaz. Elle de yazabilirsin.</div>'
+  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her POS cihazının X/Z raporunu, o cihazın kartındaki 📸 ile fotoğrafla: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “KAREKOD KART” hiçbir alana yazılmaz (ne Z KREDİ ne QR FAST). Elle de yazabilirsin.</div>'
     + '<input type="file" id="zkd_cam" accept="image/*" capture="environment" hidden onchange="zKdvPhoto(this)"><input type="file" id="zkd_gal" accept="image/*" hidden onchange="zKdvPhoto(this)">'
     + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
     + sec('TÜM POS CİHAZLARI')
@@ -4679,7 +4685,7 @@ const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğraf
   + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null,"nakit":sayı|null,"kredi":sayı|null,"karekod":sayı|null,"efaturaNakit":sayı|null,"efaturaKredi":sayı|null}\n'
   + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki tutar kdv10, altındaki "TOPLAM" satırı toplam10 (KDV dahil satış). "KDV %20.00" varsa aynı şekilde kdv20 ve toplam20; fişte yoksa null. '
   + '"GÜNLÜK FİŞ DÖKÜMÜ" altındaki TOPLAM = toplam, TOPKDV = topkdv. MALİ BELLEK satırlarını KULLANMA. '
-  + '"ÖDEME BİLGİLERİ" bölümünde: NAKİT satırının altındaki TOPLAM tutarı = nakit; KREDİ satırının altındaki TOPLAM tutarı = kredi (kredi kartı); KAREKOD KART satırının altındaki TOPLAM tutarı = karekod. Satır sonundaki küçük tam sayılar ADETTİR, tutar olarak alma; her zaman *’lı TUTARI al. '
+  + '"ÖDEME BİLGİLERİ" bölümünde: NAKİT satırının altındaki TOPLAM tutarı = nakit; KREDİ satırının altındaki TOPLAM tutarı = kredi (kredi kartı). KAREKOD KART satırını TAMAMEN YOK SAY — karekod alanını her zaman null yaz, tutarını hiçbir yere koyma. Satır sonundaki küçük tam sayılar ADETTİR, tutar olarak alma; her zaman *’lı TUTARI al. '
   + '"E-FATURA" bölümünde: "-NAKİT" tutarı = efaturaNakit, "-KREDİ" tutarı = efaturaKredi ("-DİĞER"i alma). '
   + 'Sayılar Türk biçimindedir (1.158,67 = 1158.67); JSON\'da nokta ondalıklı düz sayı yaz, baştaki * işaretini yok say. Fişte yazmayan veya okuyamadığın alan null olsun; fişte 0,00 yazıyorsa 0 yaz.';
 window.zKdvPhoto = async inp => {
@@ -4697,16 +4703,17 @@ window.zKdvPhoto = async inp => {
     const put = (id, n) => { const el = document.getElementById(id); if (el) el.value = n ? String(n) : ''; };
     const got = [], fmt = zPosFmt;
     if (hasK) { ['k10', 't10', 'k20', 't20'].forEach(k => put('zkd_' + key + '_' + k, r[k])); got.push('KDV'); }
-    // Ödeme bilgileri → Z Raporları sekmesindeki aynı cihaz: Z NAKİT, Z KREDİ (kredi + karekod), KREDİ FAT., NAKİT FAT. (QR FAST'a DOKUNMAZ)
+    // Ödeme bilgileri → Z Raporları sekmesindeki aynı cihaz: Z NAKİT, Z KREDİ (sadece kredi kartı), KREDİ FAT., NAKİT FAT.
+    // KAREKOD KART hiçbir yere yazılmaz (ne Z KREDİ ne QR FAST).
     if (o.n != null) { put('zn_' + pos.id, o.n); got.push('Z nakit ' + fmt(o.n)); }
-    if (o.kr != null || o.qr != null) { put('zk_' + pos.id, (o.kr || 0) + (o.qr || 0)); got.push('Z kredi ' + fmt((o.kr || 0) + (o.qr || 0)) + (o.qr ? ' (karekod ' + fmt(o.qr) + ' dahil)' : '')); }
+    if (o.kr != null) { put('zk_' + pos.id, o.kr); got.push('Z kredi ' + fmt(o.kr)); }
     if (o.fk != null) { put('zkf_' + pos.id, o.fk); got.push('kredi fatura ' + fmt(o.fk)); }
     if (o.fn != null) { put('znf_' + pos.id, o.fn); got.push('nakit fatura ' + fmt(o.fn)); }
     zPosCalc(); zPosAuto();
     const tt = num(out.toplam), tk = num(out.topkdv), w = [];
     if (hasK && tt != null && Math.abs(tt - ((r.t10 || 0) + (r.t20 || 0))) > 1) w.push('fiş toplamı ' + fmt(tt) + ' ile %10+%20 uyuşmuyor');
     if (hasK && tk != null && Math.abs(tk - ((r.k10 || 0) + (r.k20 || 0))) > 1) w.push('fiş TOPKDV ' + fmt(tk) + ' ile KDV toplamı uyuşmuyor');
-    if (tt != null && (o.n != null || o.kr != null || o.qr != null) && Math.abs(tt - ((o.n || 0) + (o.kr || 0) + (o.qr || 0))) > 1) w.push('nakit+kredi+karekod ' + fmt((o.n || 0) + (o.kr || 0) + (o.qr || 0)) + ' ile fiş toplamı ' + fmt(tt) + ' uyuşmuyor');
+    if (tt != null && (o.n != null || o.kr != null) && Math.abs(tt - ((o.n || 0) + (o.kr || 0))) > 1) w.push('nakit+kredi ' + fmt((o.n || 0) + (o.kr || 0)) + ' ile fiş toplamı ' + fmt(tt) + ' uyuşmuyor (karekod yok sayıldı)');
     note((w.length ? '⚠ ' + pos.c + ' okundu, kontrol et: ' + w.join(' · ') : '✓ ' + pos.c + ' okundu, rakamlar tutarlı.') + '\n' + got.join(' · ') + ' işlendi (Z Raporları sekmesine de yazıldı).');
   } catch (e) { note('⚠ Okunamadı: ' + (e.message || e) + ' · elle yazabilirsin.'); }
 };
