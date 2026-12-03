@@ -774,6 +774,8 @@ const API = {
     const guest = clip(r.guest, 60); if (!guest) throw new Error('Misafir adı gerekli');
     const ts = Date.UTC(+dm[1], +dm[2] - 1, +dm[3], +tm[1] - 3, +tm[2]);
     if (!isFinite(ts)) throw new Error('Tarih geçersiz');
+    const dup = (await col('rez').where('ts', '==', ts).get()).docs.map(d => d.data()).find(x => x.branch === branch && x.guest === guest && String(x.phone || '') === clip(r.phone, 20) && Date.now() - (x.t || 0) < 180000);
+    if (dup) return { ok: true, id: dup.id, sched: dup.sched === true, ts: ts, dup: true };   // aynı rezerve 3 dk içinde tekrar gelirse yeni kayıt açma
     const id = Math.random().toString(36).slice(2, 10);
     await col('rez').doc(id).set(clean_({ id: id, branch: branch, type: r.type === 'dogum' ? 'dogum' : r.type === 'kahvalti' ? 'kahvalti' : 'yemekli', date: clip(r.date, 10), time: clip(r.time, 5), ts: ts, guest: guest, phone: clip(r.phone, 20), taker: clip(r.taker, 60), note: clip(r.note, 300), by: me ? String(me).slice(0, 40) : '', t: Date.now(), sched: false }));
     return { ok: true, id: id, sched: await rezSched_(id), ts: ts };
@@ -1908,7 +1910,7 @@ function pTiles(){
   if(hos){t.push(['yorumTap','⭐','Yorum Yükle','yorumPick()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
   t.push(['video','🎬','Videolar',"goPg('video')"]);
   t.push(['hijyen','🧼','Hijyen Belgesi',"window.open('https://www.hemba.gov.tr/egitim-detay/isimiz-temiz-projesi-yiyecek-icecek-sektorundeki-mikro-isletmeler-icin-hijyen-egitimi-43','_blank')"]);
-  t.push(['rlife','📱','R Life İndir',"window.open('https://apps.apple.com/app/id1672302010','_blank')"]);
+  if (B !== 'mavi') t.push(['rlife','📱','R Life İndir',"window.open('https://apps.apple.com/app/id1672302010','_blank')"]);
   NAVS.forEach(n=>{if(['servis','bar','rez','tip'].indexOf(n[0])>-1&&navOK(n))t.push([n[0],n[1],navLb(n),navGo(n)]);});
   return t;
 }
@@ -8155,12 +8157,15 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
     if (tt.length == 4 || tt.length == 3) { const t4 = tt.length == 3 ? '0' + tt : tt; if (+t4.slice(0, 2) <= 23 && +t4.slice(2) <= 59) hm = t4.slice(0, 2) + ':' + t4.slice(2); }
     const r = { type: R.type, date: iso, time: hm, guest: v('rz_g'), phone: v('rz_p'), taker: v('rz_k'), note: v('rz_n') };
     if (!r.date || !r.time || !r.guest) { if (m) m.textContent = '⚠ ' + (!r.date ? 'Tarihi rakamla yaz (örn. 14.11.2026).' : !r.time ? 'Saati rakamla yaz (örn. 20:30).' : 'Misafir adı gerekli.'); return; }
+    if (R.saving) return; R.saving = true;
+    const sb = document.querySelector('button[onclick="rezSave()"]'); if (sb) { sb.disabled = true; sb.style.opacity = '.6'; }
     if (m) m.textContent = 'Kaydediliyor…';
     try {
       const o = await gs('addRez', B, r, meId(), M == 'y' ? PIN : ''), left = o.ts - Date.now();
       const note = o.sched ? '⏰ 1 saat önce bildirim ayarlandı.' : left < 3600000 ? 'Misafir 1 saatten kısa sürede gelecek, bildirim ayarlanamadı.' : 'Bildirim, zamanı yaklaşınca otomatik ayarlanacak.';
       R.form = false; await load(); msg('✓ Rezerve kaydedildi\n\n' + note);
-    } catch (e) { if (m) m.textContent = '⚠ ' + (e && e.message || 'Kaydedilemedi'); }
+    } catch (e) { if (m) m.textContent = '⚠ ' + (e && e.message || 'Kaydedilemedi'); if (sb) { sb.disabled = false; sb.style.opacity = ''; } }
+    finally { R.saving = false; }
   };
   window.rezDel = async id => {
     const r = R.list.find(x => x.id == id); if (!r || !confirm(r.guest + ' (' + r.time + ') rezervesi silinsin mi?')) return;
@@ -9323,12 +9328,15 @@ ${P} #nv.pnv button:active,${P} #list .admbar .a:active,${P} #bnav button:active
         if (!b.classList.contains('hasbn') || b.classList.contains('pgon') || !E.length) { E.forEach(e => { if (e.style.zoom) e.style.zoom = ''; }); return; }
         const nav = document.getElementById('bnav'), navH = nav ? nav.getBoundingClientRect().height : 70;
         const avail = window.innerHeight - navH - 10;
-        const z0 = parseFloat(E[0].style.zoom) || 1;
-        const last = E.reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0) + window.scrollY;
-        const natural = last / z0;
-        let z = natural > avail ? Math.max(0.6, avail / natural) : 1;
+        const old = E.map(e => e.style.zoom || ''), z0 = parseFloat(old[0]) || 1;
+        E.forEach(e => { e.style.zoom = ''; });   // ölçüm hep zoom'suz yapılır (aynı iş parçacığında, ekran titremez): büyüyüp küçülme döngüsü biter
+        const sy = window.scrollY, top = E.reduce((m, e) => Math.min(m, e.getBoundingClientRect().top), 1e9) + sy;
+        const bot = E.reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0) + sy;
+        const h = Math.max(1, bot - top), room = Math.max(1, avail - top);
+        let z = h > room ? Math.max(0.6, room / h) : 1;
         z = Math.round(z * 100) / 100;
-        if (Math.abs(z - z0) > 0.015) E.forEach(e => { e.style.zoom = z === 1 ? '' : z; });
+        const same = Math.abs(z - z0) <= 0.015;
+        E.forEach((e, i) => { e.style.zoom = same ? old[i] : (z === 1 ? '' : z); });
       } catch (e) {}
     };
     setInterval(fit, 600); window.addEventListener('resize', fit); window.addEventListener('orientationchange', fit);
@@ -10009,7 +10017,7 @@ ${S} header.hd #admHi .admhi{font-size:19px!important;padding:4px 20px 6px!impor
 ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important;border-width:1.5px!important}
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
-  const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.body.appendChild(st);
-  const keep = () => { try { if (st.parentNode !== document.body || st.nextElementSibling) document.body.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v85') v.textContent = 'v85'; } catch (e) {} };
+  const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v87') v.textContent = 'v87'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
