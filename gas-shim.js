@@ -1904,7 +1904,7 @@ function exOK(){   // Menü Sınavı: sadece yöneticinin seçtiği kişiler (iz
 function pTiles(){
   const me=((D&&D.staff)||[]).find(x=>x.id==getMe()),srv=!!me&&!!me.sec&&srvOf_(me),hos=!!me&&/^HOSTES/.test(String(me.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'));
   const t=[['mola','🕐','Mola',"goPg('mola')"],['ml','☕','Moladakiler','molaList()'],['vard','🗓️','Haftalık Şhift',"goPg('vard')"]];
-  if(srv){t.push(['pprim',PRIM_I,'Primler',"perfDirect('prim')"]);t.push(['prep','📈','Ciro / Ortalama',"perfDirect('rep')"]);if(window.__kasaOpen)t.push(['kasa','📋','Kasaföy','myKasaUI()']);if(exOK())t.push(['exam','📝','Menü Sınavı','examUI()']);t.push(['oyun','🎮','Oyunlar','oyunlarUI()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
+  if(srv){t.push(['pprim',PRIM_I,'Primler',"perfDirect('prim')"]);t.push(['prep','📈','Ciro / Ortalama',"perfDirect('rep')"]);t.push(['gm','⭐','GM Raporu',"goPg('gm')"]);if(window.__kasaOpen)t.push(['kasa','📋','Kasaföy','myKasaUI()']);if(exOK())t.push(['exam','📝','Menü Sınavı','examUI()']);t.push(['oyun','🎮','Oyunlar','oyunlarUI()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
   if(hos){t.push(['yorumTap','⭐','Yorum Yükle','yorumPick()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
   t.push(['video','🎬','Videolar',"goPg('video')"]);
   t.push(['hijyen','🧼','Hijyen Belgesi',"window.open('https://www.hemba.gov.tr/egitim-detay/isimiz-temiz-projesi-yiyecek-icecek-sektorundeki-mikro-isletmeler-icin-hijyen-egitimi-43','_blank')"]);
@@ -9995,4 +9995,21 @@ html:root body:not(.adm) [data-upl]{display:none!important}
   try { new MutationObserver(sched).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); } catch (e) {}
   fix(); setInterval(fix, 1200);
   try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v83'; } catch (e) {}
+})();
+
+// ===== v84: Yönetici başlığında Happy Moon's logosu kalktı, bölüm küçüldü (butonlar sığsın) =====
+(function () {
+  const S = 'html:root body.adm' + '[class]'.repeat(20);   // diğer bloklardaki !important kuralların hepsinden güçlü
+  const css = `
+${S} header.hd img.adl,${S} header.hd .lg{display:none!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}
+${S} header.hd{padding:10px 12px 12px!important;margin-bottom:8px!important;min-height:0!important;height:auto!important;border-radius:26px!important}
+${S} header.hd #admHi{gap:6px!important}
+${S} header.hd #admHi .admav{width:76px!important;height:76px!important;font-size:28px!important;border-width:2.5px!important}
+${S} header.hd #admHi .admhi{font-size:19px!important;padding:4px 20px 6px!important;border-width:2px!important}
+${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important;border-width:1.5px!important}
+`;
+  const old = document.getElementById('v84hdr'); if (old) old.remove();
+  const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.body.appendChild(st);
+  const keep = () => { try { if (st.parentNode !== document.body || st.nextElementSibling) document.body.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v85') v.textContent = 'v85'; } catch (e) {} };
+  keep(); setInterval(keep, 1500);
 })();
