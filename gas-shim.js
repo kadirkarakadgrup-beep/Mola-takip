@@ -3825,18 +3825,20 @@ const ZPOS_MAIN = [
   { id: '2D10043049', a: '2D10043049', c: '2D10043049' },
   { id: '2D10008634', a: 'QE10-8634', c: '2D10008634' },
   { id: '2D10008641', a: 'QE09-8641', c: '2D10008641' },
+  { id: '2D10074414', a: '', c: '2D10074414' },   // yeni cihaz (Excel'deki boş 39. satır) · Ziraat terminal 02945336
   { id: 'SABİT', a: '', c: 'SABİT-29724243' }
 ];
 const ZPOS_EXTRA = [
   '1427-52870738', '1128-57307617', '0988-10043049',
   '2D10008634', '2D10008641',
-  'PS9481-57307617', 'PS0275-10043049', 'PS4861-2D10008634', 'PS4860-2D10008641'
+  'PS9481-57307617', 'PS0275-10043049', 'PS4861-2D10008634', 'PS4860-2D10008641', 'PS-02945336'
 ];
 const ZPOS_FARK_MAP = {
   '57307617': ['1128-57307617', 'PS9481-57307617'],
   '2D10043049': ['0988-10043049', 'PS0275-10043049'],
   '2D10008634': ['2D10008634', 'PS4861-2D10008634'],
   '2D10008641': ['2D10008641', 'PS4860-2D10008641'],
+  '2D10074414': ['PS-02945336'],
   'SABİT': []
 };
 const ZPOS_YEMEK = ['TİCKET', 'SODEXHO', 'MULTİNET', 'METROPOL', 'SETCARD', 'TOKEN FLEX'];
@@ -4386,12 +4388,13 @@ function zPosRender() {
     ga: { bg: '#bbf7d0', c: '#15803d' },       // Garanti - yeşil
     zi: { bg: '#fde047', c: '#854d0e' }        // Ziraat - sarı
   };
-  const exCell = (l, b) => cell(l, 'zex_' + l.replace(/[^a-zA-Z0-9]/g, '_'), extra[l], b.bg, b.c);
+  const camCell = (t, id, v, bg, c) => '<div style="min-width:0"><div style="display:flex;align-items:center;gap:3px;margin:0 0 2px"><div style="flex:1;min-width:0;font-size:9px;font-weight:800;color:' + (c || '#64748b') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div><button type="button" onclick="zNetPick(\'' + id + '\')" style="margin:0;padding:0 5px;border:1px solid #94a3b8;border-radius:6px;background:#fff;font-size:12px;line-height:18px">📸</button></div>' + zPosInp(id, v, bg || '#fff') + '</div>';
+  const exCell = (l, b) => camCell(l, 'zex_' + l.replace(/[^a-zA-Z0-9]/g, '_'), extra[l], b.bg, b.c);
   // Her POS kendi Z raporunun altında: POS KREDİ (İş mavi) + Garanti (yeşil) + Ziraat (sarı)
   const mainCards = ZPOS_MAIN.map((p, zi) => {
     const v = main[p.id] || {};
     const kc = [];
-    if (p.a) kc.push(cell(p.a, 'zpk_' + p.id, v.pk, BANK.is.bg, BANK.is.c));
+    if (p.a) kc.push(camCell(p.a, 'zpk_' + p.id, v.pk, BANK.is.bg, BANK.is.c));
     (ZPOS_FARK_MAP[p.id] || []).forEach(l => kc.push(exCell(l, /^PS/i.test(l) ? BANK.zi : BANK.ga)));
     return '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px">'
       + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:800;color:#111"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span><button onclick="zZClear(' + zi + ')" style="margin:0;padding:3px 8px;border:1px solid #fca5a5;border-radius:8px;background:#fff;font-size:11px;font-weight:800;color:#b91c1c">🗑 Temizle</button><span style="font-size:10px;color:#64748b">FARK</span><span id="zfark_' + p.id + '" style="min-width:56px;text-align:right">0,00</span></div>'
@@ -4701,6 +4704,32 @@ window.zZClear = i => {   // seçili POS'un Z rakamlarını siler (POS KREDİ YA
   const st = document.getElementById('zs_st'); if (st) { st.textContent = '🗑 ' + p.c + ' Z bilgileri temizlendi · kaydedilecek…'; st.style.color = '#b91c1c'; }
 };
 window.zKdvPick = (i, cam) => { ZPOS.kdvI = i; try { skAI().catch(() => {}); } catch (e) {} const e = document.getElementById(cam ? 'zkd_cam' : 'zkd_gal'); if (e) e.click(); };
+// ===== Banka POS günsonu fişi (Garanti BBVA vb.): 📸 ile TOPLAM NET SATIŞ okunup o POS hücresine yazılır =====
+const ZNET_PROMPT = 'Bu, bir banka POS cihazının günsonu (gün sonu / batch kapama) raporu fişinin fotoğrafı. Fotoğraf yan, ters veya eğri çekilmiş olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
+  + '{"netSatis":sayı|null,"terminal":"metin"|null}\n'
+  + 'Kurallar: \"GENEL TOPLAM\" bölümündeki \"TOPLAM NET SATIŞ\" satırının TL tutarı netSatis olur (kart/banka bölümlerinin alt toplamlarını, PEŞİN, NET PEŞİN veya TAKSİTLİ satırlarını değil). '
+  + 'Tutarın solunda adet yazar (örn. \"24+ 29.394,50 TL\" = 24 adet, tutar 29394.50): adedi ve + işaretini tutara katma. GENEL TOPLAM bölümü görünmüyorsa TOPLAM NET SATIŞ yazan en alttaki satırı al. '
+  + 'terminal: fişin altındaki \"TERMINAL NO\" değeri. Sayılar Türk biçimindedir (29.394,50 = 29394.50); JSON\'da nokta ondalıklı düz sayı yaz. Okuyamazsan null yaz.';
+window.zNetPick = id => {
+  ZPOS.netId = id; try { skAI().catch(() => {}); } catch (e) {}
+  let e = document.getElementById('znet_cam');
+  if (!e) { e = document.createElement('input'); e.type = 'file'; e.accept = 'image/*'; e.id = 'znet_cam'; e.setAttribute('capture', 'environment'); e.hidden = true; e.onchange = function () { zNetPhoto(this); }; document.body.appendChild(e); }
+  e.click();
+};
+window.zNetPhoto = async inp => {
+  const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
+  const id = ZPOS.netId, el = id && document.getElementById(id); if (!el) return;
+  msg('⏳ POS fişi okunuyor…');
+  try {
+    const jp = skJpeg(f, 1500), ask = await skAI(), out = await ask(ZNET_PROMPT, await jp);
+    const raw = out && out.netSatis, v = raw == null || raw === '' ? null : (typeof raw === 'number' ? raw : zNum(String(raw).replace(/\*/g, '')));
+    if (v == null || !isFinite(v) || v <= 0) { msg('⚠ Fişte TOPLAM NET SATIŞ okunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.'); return; }
+    const n = Math.round(v * 100) / 100;
+    el.value = String(n);
+    zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);
+    msg('✓ Net satış ' + zPosFmt(n) + (out.terminal ? ' · terminal ' + out.terminal : '') + ' yazıldı');
+  } catch (e) { msg('⚠ Fiş okunamadı: ' + ((e && e.message) || 'bağlantı hatası')); }
+};
 const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğrafı. Fotoğraf yan, ters veya eğri çekilmiş olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
   + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null,"nakit":sayı|null,"kredi":sayı|null,"karekod":sayı|null,"efaturaNakit":sayı|null,"efaturaKredi":sayı|null}\n'
   + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki tutar kdv10, altındaki "TOPLAM" satırı toplam10 (KDV dahil satış). "KDV %20.00" varsa aynı şekilde kdv20 ve toplam20; fişte yoksa null. '
@@ -4806,7 +4835,7 @@ async function kasaStyledXlsx(wsObj, sheetName, fileName) {
   setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000);
 }
 // ===== Excel'den aktar: aylık kasa föyü (1, 2, 3 … 31 sayfaları) → uygulamaya günlük kasa kayıtları =====
-const KIMP_EX = { '1427-52870738': 41, '1128-57307617': 42, '0988-10043049': 43, '2D10008634': 44, '2D10008641': 45, 'PS9481-57307617': 47, 'PS0275-10043049': 48, 'PS4861-2D10008634': 49, 'PS4860-2D10008641': 50 };
+const KIMP_EX = { '1427-52870738': 41, '1128-57307617': 42, '0988-10043049': 43, '2D10008634': 44, '2D10008641': 45, 'PS9481-57307617': 47, 'PS0275-10043049': 48, 'PS4861-2D10008634': 49, 'PS4860-2D10008641': 50, 'PS-02945336': 51 };
 function kasaParseSheet(ws) {
   zApplyBranch();
   const gv = a => { const c = ws[a]; return c && c.v !== undefined ? c.v : undefined; };
@@ -4909,8 +4938,8 @@ window.zPosXls = async () => {
   const N = v => Number(v) || 0;
   const LET = 'BCDEFGHIJ';
   // Şablondaki ek satır etiketleri ve satır numaraları
-  const MV = ZPOS_MAIN.length > 5;   // Mavi Bahçe: 5 POS + SABİT (eski yerleşim) · Optimum: 4 POS + boş satır + SABİT
-  const EXROW = Object.assign(MV ? { '1427-52870738': [41, '1427-52870738'] } : {}, { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
+  const MV = (typeof B !== 'undefined' ? B : ZPOS_BR) === 'mavi';   // Mavi Bahçe: 5 POS + SABİT (eski yerleşim) · Optimum: 4 POS + boş satır + SABİT
+  const EXROW = Object.assign(MV ? { '1427-52870738': [41, '1427-52870738'] } : { 'PS-02945336': [51, 'PS-02945336'] }, { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
     'PS9481-57307617': [47, 'PS9481-57307617'], 'PS0275-10043049': [48, 'PS0275-10043049'], 'PS4861-2D10008634': [49, 'PS4861-2D10008634'], 'PS4860-2D10008641': [50, 'PS4860-2D10008641'] });
   const FARK_ROW = MV ? { 35: [41], 36: [42, 47], 37: [43, 48], 38: [44, 49], 39: [45, 50] } : { 35: [42, 47], 36: [43, 48], 37: [44, 49], 38: [45, 50], 39: [46, 51] };
   const build = d => {
@@ -10018,6 +10047,6 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v87') v.textContent = 'v87'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v89') v.textContent = 'v89'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
