@@ -545,15 +545,30 @@ const API = {
     name = nice_(name);
     if (name.length < 3) throw new Error('Ad soyad yazın');
     if ((await allStaff_()).some(s => s.branch === branch && norm_(s.name) === norm_(name))) throw new Error('Bu isim bu şubede zaten kayıtlı');
+    const dref = col('cfg').doc('regreq_' + branch), dd = await dref.get(), items = dd.exists ? (dd.data().items || []) : [];
+    if (items.some(x => norm_(x.name) === norm_(name))) throw new Error('Bu isimle onay bekleyen bir kayıt zaten var');
+    items.push({ id: Math.random().toString(36).slice(2, 10), name: name, email: String(email || '').trim(), phone: phone_(phone), dept: String(dept || '').toLocaleUpperCase('tr').trim(), t: Date.now() });
+    await dref.set({ items: items.slice(-50) });   // yönetici onaylayınca personel olarak açılır (regReqApprove)
+    return name;
+  },
+  async regReqList(branch, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const d = await col('cfg').doc('regreq_' + branch).get(); return (d.exists ? (d.data().items || []) : []).map(x => ({ id: x.id, name: x.name, phone: x.phone || '', email: x.email || '', dept: x.dept || '', t: x.t || 0 })); },
+  async regReqReject(branch, id, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const ref = col('cfg').doc('regreq_' + branch), d = await ref.get(), items = (d.exists ? (d.data().items || []) : []).filter(x => x.id !== String(id)); await ref.set({ items: items }); return items.length; },
+  async regReqApprove(branch, rid, pin) {
+    auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt';
+    const ref = col('cfg').doc('regreq_' + branch), d = await ref.get(), items = d.exists ? (d.data().items || []) : [], q = items.find(x => x.id === String(rid));
+    if (!q) throw new Error('İstek bulunamadı (başka yönetici işlemiş olabilir)');
+    const name = q.name;
+    if ((await allStaff_()).some(s => s.branch === branch && norm_(s.name) === norm_(name))) { await ref.set({ items: items.filter(x => x.id !== q.id) }); throw new Error('Bu isim bu şubede zaten kayıtlı'); }
     const id = Math.random().toString(36).slice(2, 10);
-    const rec = { id, branch, name, email: String(email || '').trim(), phone: phone_(phone), day: today_(), done: [], active: null, off: false };
-    const sec = String(dept || '').toLocaleUpperCase('tr').trim();
-    if (['SERVİS', 'BAR', 'RUNNER', 'HOSTES', 'TEMİZLİK', 'EĞİTİM'].indexOf(sec) > -1) {      // departman: vardiyada o bölümün en altına, Tip Box'ta da o gruba geçer
+    const rec = { id, branch, name, email: q.email || '', phone: q.phone || '', day: today_(), done: [], active: null, off: false };
+    const sec = q.dept || '';
+    if (['SERVİS', 'BAR', 'RUNNER', 'HOSTES', 'TEMİZLİK', 'EĞİTİM'].indexOf(sec) > -1) {
       const all = (await allStaff_()).filter(x => x.branch === branch), same = all.filter(x => x.sec === sec && x.ord);
       rec.sec = sec; rec.secLock = true;
       rec.ord = same.length ? Math.max.apply(null, same.map(x => Number(x.ord) || 0)) + 0.001 : Math.max.apply(null, [0].concat(all.map(x => Number(x.ord) || 0))) + 1;
     }
     await col('staff').doc(id).set(clean_(rec));
+    await ref.set({ items: items.filter(x => x.id !== q.id) });
     return name;
   },
   async staffPinState(id) {                           // kişinin şifresi belirlenmiş mi
@@ -1843,7 +1858,7 @@ window.__mltNow=()=>{if($('ov').hidden||$('mt').textContent.indexOf('Moladakiler
 };
 const ini=n=>nice(n).split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('');
 window.pkFilter=v=>{const q=nrm(v);document.querySelectorAll('.pkc').forEach(b=>{b.style.display=(!q||b.dataset.n.indexOf(q)>=0)?'':'none';});};
-window.regMe=()=>{ask('Kayıt Ol · '+BR[B],[{label:'Ad Soyad'},{label:'Telefon (isteğe bağlı)',type:'tel'},{label:'E-posta (isteğe bağlı)'},{label:'Departman',type:'select',opts:[['SERVİS','Servis'],['BAR','Bar'],['RUNNER','Runner'],['HOSTES','Hostes'],['TEMİZLİK','Temizlik']]}],v=>{if(!v[0].trim())return;google.script.run.withFailureHandler(e=>msg(emsg(e))).withSuccessHandler(n=>{msg('Kaydın oluşturuldu ✅');setTimeout(()=>{load();},400);}).selfRegister(B,v[0],v[1],v[2],v[3]);},'Kaydol');};
+window.regMe=()=>{ask('Kayıt Ol · '+BR[B],[{label:'Ad Soyad'},{label:'Telefon (isteğe bağlı)',type:'tel'},{label:'E-posta (isteğe bağlı)'},{label:'Departman',type:'select',opts:[['SERVİS','Servis'],['BAR','Bar'],['RUNNER','Runner'],['HOSTES','Hostes'],['TEMİZLİK','Temizlik']]}],v=>{if(!v[0].trim())return;google.script.run.withFailureHandler(e=>msg(emsg(e))).withSuccessHandler(n=>{msg('Kayıt isteğin yöneticiye gönderildi ⏳\nYönetici onaylayınca listede görünürsün.');setTimeout(()=>{load();},400);}).selfRegister(B,v[0],v[1],v[2],v[3]);},'Kaydol');};
 window.draw=function(){
   if(M!='g'){window.hideLogin&&hideLogin();od();return;}
   const me=getMe();
@@ -10047,6 +10062,44 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v89') v.textContent = 'v89'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v90') v.textContent = 'v90'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
+})();
+
+// ===== v90: Kayıt onayı — personel "Kayıt ol" deyince yöneticinin ana ekranında onay kutusu çıkar (Onayla / Reddet) =====
+(function () {
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NZ = n => { try { return typeof nice === 'function' ? nice(n) : String(n || ''); } catch (e) { return String(n || ''); } };
+  let LIST = [], busy = false, last = 0, NOTE = '';
+  const on = () => document.body.classList.contains('adm') && typeof M !== 'undefined' && M === 'y';
+  const paint = () => {
+    let bar = document.getElementById('regReqBar'); const hd = document.querySelector('header.hd');
+    if (!on() || !hd || !LIST.length) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('button'); bar.id = 'regReqBar'; bar.type = 'button'; bar.onclick = () => window.regReqOpen(); hd.insertAdjacentElement('afterend', bar); }
+    const t = '📩 ' + LIST.length + ' yeni kayıt onayını bekliyor · dokun'; if (bar.textContent !== t) bar.textContent = t;
+  };
+  const fetchList = async () => {
+    if (!on() || busy) return; busy = true;
+    try { LIST = (await gs('regReqList', B, PIN)) || []; last = Date.now(); } catch (e) {}
+    busy = false; paint();
+  };
+  window.regReqOpen = () => {
+    const tm = t => { try { return new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+    const b = 'flex:1;margin:0;padding:11px 8px;border-radius:12px;font-weight:800;font-size:14px;border:0;color:#fff;';
+    const h = (NOTE ? '<div style="background:#dcfce7;color:#166534;border-radius:10px;padding:8px;margin-bottom:8px;font-weight:700">' + E(NOTE) + '</div>' : '')
+      + (LIST.length ? LIST.map(x => '<div style="border:1px solid #e5e7eb;border-radius:12px;padding:10px;margin-bottom:8px;text-align:left;background:#fff;color:#111"><div style="font-weight:800;font-size:15px">' + E(NZ(x.name)) + '</div><div style="font-size:12px;color:#6b7280;margin:2px 0 8px">' + E(x.dept || 'Departman yok') + (x.phone ? ' · ' + E(x.phone) : '') + (x.email ? ' · ' + E(x.email) : '') + ' · ' + E(tm(x.t)) + '</div><div style="display:flex;gap:8px"><button type="button" style="' + b + 'background:#16a34a" onclick="regReqAct(\'' + E(x.id) + '\',1)">✅ Onayla</button><button type="button" style="' + b + 'background:#dc2626" onclick="regReqAct(\'' + E(x.id) + '\',0)">✖ Reddet</button></div></div>').join('') : '<p style="color:#6b7280">Bekleyen kayıt yok.</p>');
+    NOTE = ''; pop('📩 Kayıt onayı · ' + ((typeof BR !== 'undefined' && BR[B]) || ''), h);
+    const mo = document.getElementById('mo'), mc = document.getElementById('mc'); if (mo) mo.textContent = 'Kapat'; if (mc) mc.style.display = 'none';
+  };
+  window.regReqAct = async (id, ok) => {
+    try {
+      if (ok) { const n = await gs('regReqApprove', B, id, PIN); NOTE = '✅ ' + NZ(n) + ' onaylandı, personel listesine eklendi'; try { load(); } catch (e) {} }
+      else { await gs('regReqReject', B, id, PIN); NOTE = 'Kayıt isteği reddedildi'; }
+    } catch (e) { NOTE = '⚠ ' + ((e && e.message) || 'İşlem yapılamadı'); }
+    await fetchList(); window.regReqOpen();
+  };
+  const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
+  const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
+  setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v90'; } catch (e) {}
 })();
