@@ -7104,6 +7104,21 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
 .tb-big.wa{background:linear-gradient(135deg,#22c55e,#15803d);box-shadow:0 8px 20px rgba(22,163,74,.35)}
 .tb-big.xl{background:linear-gradient(135deg,#3b82f6,#1d4ed8);box-shadow:0 8px 20px rgba(37,99,235,.35)}
 .tb-back{text-align:center;margin-top:12px}
+.tb.tbl .tb-sum{display:none}
+.tb-sheets{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px;margin-top:12px}
+.tb-sh{background:#fff;color:#111;border-radius:10px;padding:6px;overflow-x:auto}
+.tb-sh table{width:100%;border-collapse:collapse;font-size:13px;color:#111}
+.tb-sh th,.tb-sh td{border:1px solid #111;padding:5px 4px;text-align:center;white-space:nowrap}
+.tb-sh th{font-weight:700;background:#fff;font-size:11.5px}
+.tb-sh td.nm{font-weight:600}
+.tb-sh td.rd{color:#d32f2f;font-weight:700}
+.tb-sh td.bl{background:#9fc5e8;color:#d32f2f;font-weight:800;text-decoration:underline}
+.tb-sh td.or{background:#ffc000;font-weight:800;text-decoration:underline}
+.tb-sh td.yl{background:#ffc000;font-weight:800}
+.tb-sh td.b{font-weight:800}
+.tb-sh input{width:58px;border:0;background:transparent;text-align:center;font:inherit;color:inherit;padding:3px 2px;border-radius:4px}
+.tb-sh input:focus{outline:2px solid #3b82f6;background:#eef6ff}
+.tb-shn{margin:8px 2px 0;font-size:11.5px;color:var(--mut);text-align:center}
 `;
     document.head.appendChild(st);
   }
@@ -7174,6 +7189,17 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
   const dayTxt = d => String(d % 1 ? d : Math.round(d));
   const stepBtn = 'width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;font-size:22px;font-weight:700';
   const ini = n => esc(String(n || '?').trim().charAt(0).toLocaleUpperCase('tr'));
+  const tr0 = x => (Math.round((Number(x) || 0) * 100) / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+  const cellIn = (id, k, v) => '<input inputmode="decimal" value="' + (k == 'd' ? dayTxt(v) : String(Math.round((Number(v) || 0) * 100) / 100).replace('.', ',')) + '" onfocus="this.select()" onchange="tipSet(\'' + esc(id) + '\',\'' + k + '\',this.value)">';
+  const tblInner = (C, daily) => {      // Excel'deki gibi: sol = hak edişi / total / gün · sağ = ödenecek tutar / gün
+    const tdR = C.R.reduce((a, r) => a + r.d, 0), tdY = C.Y.reduce((a, y) => a + y.d, 0), shares = C.Y.reduce((a, y) => a + y.share, 0);
+    const L = C.R.map(r => '<tr><td class="nm">' + esc(r.p.name) + '</td><td>' + cellIn(r.p.id, 'h', r.h) + '</td><td class="rd">' + tr0(r.pay) + '</td><td>' + cellIn(r.p.id, 'd', r.d) + '</td></tr>').join('');
+    const Rr = C.Y.map(y => '<tr><td class="nm">' + esc(y.p.name) + '</td><td>' + money(y.share) + '</td><td>' + cellIn(y.p.id, 'd', y.d) + '</td></tr>').join('');
+    return '<div class="tb-sheets"><div class="tb-sh"><table><tr><th>ADI SOYADI</th><th>HAK EDİŞİ</th><th>TOTAL</th><th>ÇALIŞTIĞI GÜN SAYISI</th></tr>' + L
+      + '<tr><td></td><td class="b">TOPLAM :</td><td class="bl">' + tr0(C.pool) + '</td><td class="b">' + dayTxt(tdR) + '</td></tr></table></div>'
+      + '<div class="tb-sh"><table><tr><th>ADI SOYADI</th><th>ÖDENECEK TUTAR</th><th>ÇALIŞTIĞI GÜN SAYISI</th></tr>' + Rr
+      + '<tr><td></td><td class="or">' + tr0(shares) + '</td><td class="b">' + dayTxt(tdY) + '</td></tr><tr><td></td><td class="b">GÜNLÜK PAY :</td><td class="yl">' + money(daily) + '</td></tr></table></div></div>';
+  };
   const render = () => {
     if (T.closed) { renderClosed(); return; }
     if (T.edit) { renderEdit(); return; }
@@ -7184,10 +7210,10 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
     const card = (p, ac, tc, sub, amtId, amt, d, g) => `<div class="tb-p${T.paid[p.id] ? ' paid' : ''}" style="--ac:${ac};--tc:${tc}"><div class="tb-top"><div class="tb-av">${ini(p.name)}</div><div style="min-width:0"><div class="tb-nm">${esc(p.name)}</div><div class="tb-dep">${esc(p.dep || '')}</div></div></div>${sub}<div id="${amtId}" class="tb-amt">${fmt$(amt)}</div>${stepper(p.id, d)}${payBtn(p.id, g)}</div>`;
     const recCard = r => card(r.p, COLS[r.p.col].f, COLS[r.p.col].t, `<div id="th_${esc(r.p.id)}" class="tb-sub ed" onclick="tipHak('${esc(r.p.id)}')">Hak ${fmt$(r.h)}</div>`, 'tp_' + esc(r.p.id), r.pay, r.d, 'rec');
     const payCard = y => card(y.p, COLS.mavi.f, COLS.mavi.t, `<div id="tg2_${esc(y.p.id)}" class="tb-sub">Günlük ${fmt$(daily)}</div>`, 'ty_' + esc(y.p.id), y.share, y.d, 'pay');
-    const tabBtn = (k, t, n, c1, c2) => `<button onclick="tipTab('${k}')" class="${tab == k ? 'on' : ''}" style="--c1:${c1};--c2:${c2}">${t}<em>${n}</em></button>`;
+    const tabBtn = (k, t, n, c1, c2) => `<button onclick="tipTab('${k}')" class="${tab == k ? 'on' : ''}" style="--c1:${c1};--c2:${c2}">${t}${n === '' ? '' : '<em>' + n + '</em>'}</button>`;
     const grid = (arr, fn, empty) => arr.length ? `<div class="tb-grid">${arr.map(fn).join('')}</div>` : `<p class="tb-empty">${empty}</p>`;
     const hid = Object.keys(T.hide || {}).length;
-    const h = `<div class="tb">${periodBar()}
+    const h = `<div class="tb${tab == 'tbl' ? ' tbl' : ''}">${periodBar()}
       <div class="tb-hero">
         <div class="tb-lab">Dağıtılacak toplam · ödeme alanların hak edişi</div>
         <div id="tpool" class="tb-pool">${fmt$(C.pool)}</div>
@@ -7196,10 +7222,10 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
           <div class="tb-stat"><div class="tb-sl">Ödeme yapanların toplamı</div><div id="tpayt" class="tb-sv">${fmt$(C.Y.reduce((a, y) => a + y.share, 0))}</div></div>
         </div>
       </div>
-      <div class="tb-seg">${tabBtn('rec', 'Ödeme Alanlar', C.R.length, '#65a30d', '#3f7d20')}${tabBtn('pay', 'Ödeme Yapanlar', C.Y.length, '#3b82f6', '#1d4ed8')}</div>
+      <div class="tb-seg">${tabBtn('rec', 'Ödeme Alanlar', C.R.length, '#65a30d', '#3f7d20')}${tabBtn('pay', 'Ödeme Yapanlar', C.Y.length, '#3b82f6', '#1d4ed8')}${tabBtn('tbl', '📋 Tablo', '', '#f59e0b', '#b45309')}</div>
       <div class="tb-sum"><div class="tb-prog"><i id="tbar" style="width:${pct.toFixed(1)}%"></i></div>
         <div class="tb-sumt">${tab == 'rec' ? `<div>✓ Ödenen <b id="tpaid">${fmt$(pdRec)}</b></div><span>Kalan <b id="trest">${fmt$(C.pool - pdRec)}</b></span>` : `<div><b id="typ">${nPaid}/${nPay} ödedi</b></div><span></span>`}</div></div>
-      ${tab == 'rec' ? grid(C.R, recCard, 'Ödeme alan kişi yok. “Kişileri düzenle”den ekleyebilirsin.') : grid(C.Y, payCard, 'Vardiyada servis personeli bulunamadı.')}
+      ${tab == 'tbl' ? '<div id="tbl-wrap">' + tblInner(C, daily) + '</div><div class="tb-shn">Hak edişi ve gün hücrelerine dokunup değiştirebilirsin</div>' : tab == 'rec' ? grid(C.R, recCard, 'Ödeme alan kişi yok. “Kişileri düzenle”den ekleyebilirsin.') : grid(C.Y, payCard, 'Vardiyada servis personeli bulunamadı.')}
       <div class="tb-foot" id="tinfo">${C.n} kişi ödüyor · <span id="tsave">değişiklikler otomatik kaydedilir</span></div>
       <div class="tb-act">
         <button onclick="tipEdit()"><i>⚙️</i>Kişileri düzenle</button>
@@ -7221,6 +7247,7 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
     set('typ', C.Y.filter(y => T.paid[y.p.id]).length + '/' + C.Y.filter(y => y.d > 0).length + ' ödedi');
     { const bar = document.getElementById('tbar'); if (bar) { const tb = T.tab || 'rec', pd = paidSum(C.R, r => r.pay), np = C.Y.filter(y => y.d > 0).length, nd = C.Y.filter(y => T.paid[y.p.id]).length, pc = tb == 'rec' ? (C.pool > 0 ? pd / C.pool * 100 : 0) : (np ? nd / np * 100 : 0); bar.style.width = Math.min(100, pc).toFixed(1) + '%'; } }
     const i = document.getElementById('tinfo'); if (i && i.firstChild) i.firstChild.textContent = C.n + ' kişi ödüyor · ';
+    if ((T.tab || 'rec') == 'tbl' && !T.edit) { const w = document.getElementById('tbl-wrap'); if (w) w.innerHTML = tblInner(C, daily); }
   };
   window.tipTab = k => { T.tab = k; render(); };
   window.tipStep = (id, dl) => {
@@ -7512,33 +7539,39 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
   };
   // ===== 📲 WhatsApp'ta görsel paylaş =====
   window.tipShare = async () => {
-    const C = calc(), W = 1400, rh = 46, pad = 34, cw = (W - 3 * pad) / 2;
+    const C = calc(), br = B == 'mavi' ? 'Mavi Bahçe' : 'Optimum';
     const R = C.R.filter(r => r.pay > 0 || r.h > 0), Y = C.Y.filter(y => y.d > 0);
-    const hs = rows => 50 + 26 + (grouped(rows).length + rows.length) * rh + rh + 8 + 30;
-    const H = pad + 90 + Math.max(hs(R), hs(Y)) + pad;
+    const n = Math.max(R.length, Y.length, 1), rh = 48, pad = 30, hh = 70, gap = 36, dw = 170;
+    const cwL = [250, 150, 150, 170], cwR = [250, 190, 170], wL = 720, wR = 610;
+    const W = pad + wL + gap + wR + dw + pad, H = pad + 76 + hh + (n + 1) * rh + pad;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
-    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0f172a'); bg.addColorStop(1, '#1e1b4b'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    const txt = (t, x, y, f, c, a, mw) => { g.font = f; g.fillStyle = c; g.textAlign = a || 'left'; if (mw) g.fillText(t, x, y, mw); else g.fillText(t, x, y); };
-    const br = B == 'mavi' ? 'Mavi Bahçe' : 'Optimum';
-    let y0 = pad + 40; txt('💰 Tip Box', pad, y0, 'bold 40px sans-serif', '#fff'); y0 += 40; txt(br + ' · ' + weekLbl(), pad, y0, '24px sans-serif', '#cbd5e1');
-    const sec = (x0, title, col, colR, rows, label, tot, vf) => {      // iki bölüm yan yana: sol = ödeme alanlar, sağ = ödeme yapanlar
-      let y = y0, gx = x0 + cw - 250, rx = x0 + cw - 14;
-      y += 50; g.fillStyle = col; g.fillRect(x0, y - 30, cw, 44); txt(title, x0 + 14, y, 'bold 24px sans-serif', '#fff'); txt('Gün', gx, y, 'bold 20px sans-serif', '#fff', 'center'); txt(label, rx, y, 'bold 20px sans-serif', '#fff', 'right'); y += 26;
-      grouped(rows).forEach(([dep, rs]) => {
-        y += rh; g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x0, y - 32, cw, rh);
-        txt('▸ ' + dep.toLocaleUpperCase('tr') + ' · ' + rs.length + ' kişi', x0 + 14, y, 'bold 21px sans-serif', colR, 'left', cw - 220);
-        txt(money(rs.reduce((a, r) => a + vf(r), 0)) + ' TL', rx, y, 'bold 20px sans-serif', colR, 'right');
-        rs.forEach((r, i) => {
-          y += rh; if (i % 2) { g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(x0, y - 32, cw, rh); }
-          txt(r.p.name + (T.paid && T.paid[r.p.id] ? '  ✓' : ''), x0 + 14, y, '24px sans-serif', T.paid && T.paid[r.p.id] ? '#86efac' : '#f1f5f9', 'left', cw - 330);
-          txt(String(r.d % 1 ? r.d : Math.round(r.d)), gx, y, '24px sans-serif', '#cbd5e1', 'center');
-          txt(money(vf(r)) + ' TL', rx, y, 'bold 24px sans-serif', colR, 'right');
-        });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#34a853'; g.fillRect(pad, pad - 12, 240, 8);
+    g.font = 'bold 32px sans-serif'; g.fillStyle = '#111'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('💰 Tip Box · ' + br + ' · ' + weekLbl(), pad, pad + 32, W - 2 * pad);
+    const cell = (x, y, w, h, t, o) => {
+      o = o || {}; if (o.fill) { g.fillStyle = o.fill; g.fillRect(x, y, w, h); }
+      g.strokeStyle = '#111'; g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
+      if (t == null || t === '') return;
+      const sz = o.size || 22; g.font = (o.bold ? 'bold ' : '') + sz + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      String(t).split('\n').forEach((ln, i, arr) => {
+        const cy = y + h / 2 + (i - (arr.length - 1) / 2) * (sz + 4); g.fillStyle = o.color || '#111'; g.fillText(ln, x + w / 2, cy, w - 10);
+        if (o.ul) { const tw = Math.min(g.measureText(ln).width, w - 10); g.fillRect(x + w / 2 - tw / 2, cy + sz * 0.62, tw, 2); }
       });
-      y += rh + 8; g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x0, y - 34, cw, 48); txt('TOPLAM', x0 + 14, y, 'bold 26px sans-serif', '#fff'); txt(money(tot) + ' TL', rx, y, 'bold 26px sans-serif', colR, 'right');
     };
-    sec(pad, '💸 ÖDEME ALANLAR', '#047857', '#6ee7b7', R, 'Alacağı', C.pool, r => r.pay);
-    sec(2 * pad + cw, '🧾 ÖDEME YAPANLAR', '#b45309', '#fcd34d', Y, 'Ödeyeceği', C.pool, y2 => y2.share);
+    const colsX = (x0, cws) => { let x = x0; return cws.map(w => { const r = [x, w]; x += w; return r; }); };
+    const cl = colsX(pad, cwL), cr = colsX(pad + wL + gap, cwR), y0 = pad + 76;
+    ['ADI SOYADI', 'HAK EDİŞİ', 'TOTAL', 'ÇALIŞTIĞI GÜN\nSAYISI'].forEach((t, i) => cell(cl[i][0], y0, cl[i][1], hh, t, { bold: true, size: 19 }));
+    ['ADI SOYADI', 'ÖDENECEK\nTUTAR', 'ÇALIŞTIĞI GÜN\nSAYISI'].forEach((t, i) => cell(cr[i][0], y0, cr[i][1], hh, t, { bold: true, size: 19 }));
+    for (let i = 0; i < n; i++) {
+      const y = y0 + hh + i * rh, r = R[i], q = Y[i];
+      cell(cl[0][0], y, cl[0][1], rh, r ? r.p.name : ''); cell(cl[1][0], y, cl[1][1], rh, r ? tr0(r.h) : '');
+      cell(cl[2][0], y, cl[2][1], rh, r ? tr0(r.pay) : '', { color: '#d32f2f', bold: true }); cell(cl[3][0], y, cl[3][1], rh, r ? dayTxt(r.d) : '');
+      cell(cr[0][0], y, cr[0][1], rh, q ? q.p.name : ''); cell(cr[1][0], y, cr[1][1], rh, q ? money(q.share) : ''); cell(cr[2][0], y, cr[2][1], rh, q ? dayTxt(q.d) : '');
+    }
+    const yt = y0 + hh + n * rh, tdR = R.reduce((a, r) => a + r.d, 0), tdY = Y.reduce((a, y) => a + y.d, 0), daily = tdY ? C.pool / tdY : 0;
+    cell(cl[0][0], yt, cl[0][1], rh, ''); cell(cl[1][0], yt, cl[1][1], rh, 'TOPLAM :', { bold: true });
+    cell(cl[2][0], yt, cl[2][1], rh, tr0(C.pool), { fill: '#9fc5e8', color: '#d32f2f', bold: true, ul: true }); cell(cl[3][0], yt, cl[3][1], rh, dayTxt(tdR), { bold: true });
+    cell(cr[0][0], yt, cr[0][1], rh, ''); cell(cr[1][0], yt, cr[1][1], rh, tr0(C.pool), { fill: '#ffc000', bold: true, ul: true }); cell(cr[2][0], yt, cr[2][1], rh, dayTxt(tdY), { bold: true });
+    cell(pad + wL + gap + wR, yt, dw, rh, money(daily), { fill: '#ffc000', bold: true, ul: true });
     const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
     const file = new File([blob], 'tip-box.png', { type: 'image/png' }), cap = '💰 Tip Box · ' + br + ' · ' + weekLbl();
     try {
@@ -10062,7 +10095,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v91') v.textContent = 'v91'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v92') v.textContent = 'v92'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -10101,5 +10134,5 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v91'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v92'; } catch (e) {}
 })();
