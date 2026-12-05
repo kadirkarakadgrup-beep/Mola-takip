@@ -7104,10 +7104,24 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
 .tb-big.wa{background:linear-gradient(135deg,#22c55e,#15803d);box-shadow:0 8px 20px rgba(22,163,74,.35)}
 .tb-big.xl{background:linear-gradient(135deg,#3b82f6,#1d4ed8);box-shadow:0 8px 20px rgba(37,99,235,.35)}
 .tb-back{text-align:center;margin-top:12px}
-.tb.tbl .tb-sum{display:none}
+.tb.tbl{background:#fff;color:#111;--mut:#6b7280;--line:#d1d5db;padding:10px}
+.tb.tbl .tb-hero,.tb.tbl .tb-seg,.tb.tbl .tb-sum{display:none}
+.tb.tbl .tb-nav{background:#f3f4f6;color:#111}
+.tb.tbl .tb-wk{color:#111}
+.tb.tbl .tb-act button{background:#f3f4f6;color:#111;border-color:#d1d5db}
+.tb.tbl .tb-act button.on{background:#e0f2fe;border-color:#38bdf8}
+.tb.tbl .tb-act button small{color:#6b7280}
+.tb.tbl .tb-foot,.tb.tbl .tb-shn{color:#6b7280}
+.tb.tbl .tb-badge{background:#dcfce7;color:#166534}
+.tb.tbl .tb-badge.off{background:#fef3c7;color:#92400e}
+.tb.tbl .tb-devret{background:#fff7ed;border-color:#fdba74;color:#9a3412}
+.tb-ck{width:28px;height:28px;border:1.5px solid #111;border-radius:6px;background:#fff;color:#fff;font-weight:800;font-size:16px;line-height:1;padding:0}
+.tb-ck.on{background:#22c55e;border-color:#15803d}
+.tb-sh tr.pd td{background:#dcfce7}
+.tb-sh tr.pd td.rd{color:#d32f2f}
 .tb-sheets{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px;margin-top:12px}
-.tb-sh{background:#fff;color:#111;border-radius:10px;padding:6px;overflow-x:auto}
-.tb-sh table{width:100%;border-collapse:collapse;font-size:13px;color:#111}
+.tb-sh{background:#fff;color:#111;border-radius:0;padding:0;overflow-x:auto}
+.tb-sh table{width:100%;border-collapse:collapse;font-size:14px;color:#111}
 .tb-sh th,.tb-sh td{border:1px solid #111;padding:5px 4px;text-align:center;white-space:nowrap}
 .tb-sh th{font-weight:700;background:#fff;font-size:11.5px}
 .tb-sh td.nm{font-weight:600}
@@ -7191,19 +7205,22 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
   const ini = n => esc(String(n || '?').trim().charAt(0).toLocaleUpperCase('tr'));
   const tr0 = x => (Math.round((Number(x) || 0) * 100) / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
   const cellIn = (id, k, v) => '<input inputmode="decimal" value="' + (k == 'd' ? dayTxt(v) : String(Math.round((Number(v) || 0) * 100) / 100).replace('.', ',')) + '" onfocus="this.select()" onchange="tipSet(\'' + esc(id) + '\',\'' + k + '\',this.value)">';
+  const ckBtn = id => { const on = T.paid && T.paid[id]; return '<button type="button" class="tb-ck' + (on ? ' on' : '') + '" onclick="tipPaid(\'' + esc(id) + '\')">' + (on ? '✓' : '') + '</button>'; };
   const tblInner = (C, daily) => {      // Excel'deki gibi: sol = hak edişi / total / gün · sağ = ödenecek tutar / gün
     const tdR = C.R.reduce((a, r) => a + r.d, 0), tdY = C.Y.reduce((a, y) => a + y.d, 0), shares = C.Y.reduce((a, y) => a + y.share, 0);
-    const L = C.R.map(r => '<tr><td class="nm">' + esc(r.p.name) + '</td><td>' + cellIn(r.p.id, 'h', r.h) + '</td><td class="rd">' + tr0(r.pay) + '</td><td>' + cellIn(r.p.id, 'd', r.d) + '</td></tr>').join('');
-    const Rr = C.Y.map(y => '<tr><td class="nm">' + esc(y.p.name) + '</td><td>' + money(y.share) + '</td><td>' + cellIn(y.p.id, 'd', y.d) + '</td></tr>').join('');
-    return '<div class="tb-sheets"><div class="tb-sh"><table><tr><th>ADI SOYADI</th><th>HAK EDİŞİ</th><th>TOTAL</th><th>ÇALIŞTIĞI GÜN SAYISI</th></tr>' + L
-      + '<tr><td></td><td class="b">TOPLAM :</td><td class="bl">' + tr0(C.pool) + '</td><td class="b">' + dayTxt(tdR) + '</td></tr></table></div>'
-      + '<div class="tb-sh"><table><tr><th>ADI SOYADI</th><th>ÖDENECEK TUTAR</th><th>ÇALIŞTIĞI GÜN SAYISI</th></tr>' + Rr
-      + '<tr><td></td><td class="or">' + tr0(shares) + '</td><td class="b">' + dayTxt(tdY) + '</td></tr><tr><td></td><td class="b">GÜNLÜK PAY :</td><td class="yl">' + money(daily) + '</td></tr></table></div></div>';
+    const pdc = id => (T.paid && T.paid[id]) ? ' class="pd"' : '';
+    const L = C.R.map(r => '<tr' + pdc(r.p.id) + '><td class="nm">' + esc(r.p.name) + '</td><td>' + cellIn(r.p.id, 'h', r.h) + '</td><td class="rd">' + tr0(r.pay) + '</td><td>' + cellIn(r.p.id, 'd', r.d) + '</td><td>' + ckBtn(r.p.id) + '</td></tr>').join('');
+    const Rr = C.Y.map(y => '<tr' + pdc(y.p.id) + '><td class="nm">' + esc(y.p.name) + '</td><td>' + money(y.share) + '</td><td>' + cellIn(y.p.id, 'd', y.d) + '</td><td>' + ckBtn(y.p.id) + '</td></tr>').join('');
+    const e = (c, t) => '<tr><td colspan="' + c + '" style="text-align:center;color:#6b7280;padding:14px">' + t + '</td></tr>';
+    return '<div class="tb-sheets"><div class="tb-sh"><table><tr><th>ADI SOYADI</th><th>HAK EDİŞİ</th><th>TOTAL</th><th>ÇALIŞTIĞI GÜN SAYISI</th><th>ÖDENDİ</th></tr>' + (L || e(5, 'Ödeme alan kişi yok · “Kişileri düzenle”den ekle'))
+      + '<tr><td></td><td class="b">TOPLAM :</td><td class="bl">' + tr0(C.pool) + '</td><td class="b">' + dayTxt(tdR) + '</td><td></td></tr></table></div>'
+      + '<div class="tb-sh"><table><tr><th>ADI SOYADI</th><th>ÖDENECEK TUTAR</th><th>ÇALIŞTIĞI GÜN SAYISI</th><th>ÖDEDİ</th></tr>' + (Rr || e(4, 'Vardiyada servis personeli bulunamadı'))
+      + '<tr><td></td><td class="or">' + tr0(shares) + '</td><td class="b">' + dayTxt(tdY) + '</td><td></td></tr><tr><td></td><td class="b">GÜNLÜK PAY :</td><td class="yl">' + money(daily) + '</td><td></td></tr></table></div></div>';
   };
   const render = () => {
     if (T.closed) { renderClosed(); return; }
     if (T.edit) { renderEdit(); return; }
-    const C = calc(), tab = T.tab || 'rec', tdays = C.Y.reduce((a, y) => a + y.d, 0), daily = tdays ? C.pool / tdays : 0;
+    const C = calc(), tab = T.tab || 'tbl', tdays = C.Y.reduce((a, y) => a + y.d, 0), daily = tdays ? C.pool / tdays : 0;
     const pdRec = paidSum(C.R, r => r.pay), nPay = C.Y.filter(y => y.d > 0).length, nPaid = C.Y.filter(y => T.paid[y.p.id]).length;
     const pct = tab == 'rec' ? (C.pool > 0 ? Math.min(100, pdRec / C.pool * 100) : 0) : (nPay ? Math.min(100, nPaid / nPay * 100) : 0);
     const stepper = (id, d) => `<div class="tb-step"><button onclick="tipStep('${esc(id)}',-1)">−</button><div><span id="td_${esc(id)}">${dayTxt(d)}</span><small>gün</small></div><button onclick="tipStep('${esc(id)}',1)">+</button></div>`;
@@ -7247,7 +7264,7 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
     set('typ', C.Y.filter(y => T.paid[y.p.id]).length + '/' + C.Y.filter(y => y.d > 0).length + ' ödedi');
     { const bar = document.getElementById('tbar'); if (bar) { const tb = T.tab || 'rec', pd = paidSum(C.R, r => r.pay), np = C.Y.filter(y => y.d > 0).length, nd = C.Y.filter(y => T.paid[y.p.id]).length, pc = tb == 'rec' ? (C.pool > 0 ? pd / C.pool * 100 : 0) : (np ? nd / np * 100 : 0); bar.style.width = Math.min(100, pc).toFixed(1) + '%'; } }
     const i = document.getElementById('tinfo'); if (i && i.firstChild) i.firstChild.textContent = C.n + ' kişi ödüyor · ';
-    if ((T.tab || 'rec') == 'tbl' && !T.edit) { const w = document.getElementById('tbl-wrap'); if (w) w.innerHTML = tblInner(C, daily); }
+    if ((T.tab || 'tbl') == 'tbl' && !T.edit) { const w = document.getElementById('tbl-wrap'); if (w) w.innerHTML = tblInner(C, daily); }
   };
   window.tipTab = k => { T.tab = k; render(); };
   window.tipStep = (id, dl) => {
@@ -10095,7 +10112,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v92') v.textContent = 'v92'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v93') v.textContent = 'v93'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -10134,5 +10151,5 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v92'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v93'; } catch (e) {}
 })();
