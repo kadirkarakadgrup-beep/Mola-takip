@@ -3846,14 +3846,14 @@ const ZPOS_MAIN = [
 const ZPOS_EXTRA = [
   '1427-52870738', '1128-57307617', '0988-10043049',
   '2D10008634', '2D10008641',
-  'PS9481-57307617', 'PS0275-10043049', 'PS4861-2D10008634', 'PS4860-2D10008641', 'PS-02945336'
+  'PS9481-57307617', 'PS0275-10043049', 'PS4861-2D10008634', 'PS4860-2D10008641', 'PS-02945336', '04848224'
 ];
 const ZPOS_FARK_MAP = {
   '57307617': ['1128-57307617', 'PS9481-57307617'],
   '2D10043049': ['0988-10043049', 'PS0275-10043049'],
   '2D10008634': ['2D10008634', 'PS4861-2D10008634'],
   '2D10008641': ['2D10008641', 'PS4860-2D10008641'],
-  '2D10074414': ['PS-02945336'],
+  '2D10074414': ['04848224', 'PS-02945336'],   // Garanti terminal 04848224 · Ziraat terminal 02945336
   'SABİT': []
 };
 const ZPOS_YEMEK = ['TİCKET', 'SODEXHO', 'MULTİNET', 'METROPOL', 'SETCARD', 'TOKEN FLEX'];
@@ -4850,7 +4850,7 @@ async function kasaStyledXlsx(wsObj, sheetName, fileName) {
   setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000);
 }
 // ===== Excel'den aktar: aylık kasa föyü (1, 2, 3 … 31 sayfaları) → uygulamaya günlük kasa kayıtları =====
-const KIMP_EX = { '1427-52870738': 41, '1128-57307617': 42, '0988-10043049': 43, '2D10008634': 44, '2D10008641': 45, 'PS9481-57307617': 47, 'PS0275-10043049': 48, 'PS4861-2D10008634': 49, 'PS4860-2D10008641': 50, 'PS-02945336': 51 };
+const KIMP_EX = { '1427-52870738': 41, '1128-57307617': 42, '0988-10043049': 43, '2D10008634': 44, '2D10008641': 45, 'PS9481-57307617': 47, 'PS0275-10043049': 48, 'PS4861-2D10008634': 49, 'PS4860-2D10008641': 50, 'PS-02945336': 51, '04848224': 46 };
 function kasaParseSheet(ws) {
   zApplyBranch();
   const gv = a => { const c = ws[a]; return c && c.v !== undefined ? c.v : undefined; };
@@ -4954,7 +4954,7 @@ window.zPosXls = async () => {
   const LET = 'BCDEFGHIJ';
   // Şablondaki ek satır etiketleri ve satır numaraları
   const MV = (typeof B !== 'undefined' ? B : ZPOS_BR) === 'mavi';   // Mavi Bahçe: 5 POS + SABİT (eski yerleşim) · Optimum: 4 POS + boş satır + SABİT
-  const EXROW = Object.assign(MV ? { '1427-52870738': [41, '1427-52870738'] } : { 'PS-02945336': [51, 'PS-02945336'] }, { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
+  const EXROW = Object.assign(MV ? { '1427-52870738': [41, '1427-52870738'] } : { 'PS-02945336': [51, 'PS-02945336'], '04848224': [46, '04848224'] }, { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
     'PS9481-57307617': [47, 'PS9481-57307617'], 'PS0275-10043049': [48, 'PS0275-10043049'], 'PS4861-2D10008634': [49, 'PS4861-2D10008634'], 'PS4860-2D10008641': [50, 'PS4860-2D10008641'] });
   const FARK_ROW = MV ? { 35: [41], 36: [42, 47], 37: [43, 48], 38: [44, 49], 39: [45, 50] } : { 35: [42, 47], 36: [43, 48], 37: [44, 49], 38: [45, 50], 39: [46, 51] };
   const build = d => {
@@ -10062,7 +10062,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v90') v.textContent = 'v90'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v91') v.textContent = 'v91'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -10101,5 +10101,5 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v90'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v91'; } catch (e) {}
 })();
