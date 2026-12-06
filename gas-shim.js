@@ -1506,7 +1506,7 @@ const API = {
   async setTarget(sube, kind, val, pin) {
     auth_(pin);
     const v = Number(val);
-    if ((sube !== 'opt' && sube !== 'mavi') || ['bira', 'cay', 'baslangic', 'tatli'].indexOf(kind) < 0 || !(v >= 0) || (kind === 'bira' && !(v > 0))) throw new Error('Hedef geçersiz');
+    if ((sube !== 'opt' && sube !== 'mavi') || ['bira', 'cay', 'baslangic', 'tatli', 'meyve', 'cikolata', 'sahlep'].indexOf(kind) < 0 || !(v >= 0) || (kind === 'bira' && !(v > 0))) throw new Error('Hedef geçersiz');
     await col('cfg').doc('targets').set({ [sube + '_' + kind]: v }, { merge: true });
     return v;
   },
@@ -1923,6 +1923,7 @@ function pTiles(){
   const t=[['mola','🕐','Mola',"goPg('mola')"],['ml','☕','Moladakiler','molaList()'],['vard','🗓️','Haftalık Şhift',"goPg('vard')"]];
   if(srv){t.push(['pprim',PRIM_I,'Primler',"perfDirect('prim')"]);t.push(['prep','📈','Ciro / Ortalama',"perfDirect('rep')"]);t.push(['gm','⭐','GM Raporu',"goPg('gm')"]);if(window.__kasaOpen)t.push(['kasa','📋','Kasaföy','myKasaUI()']);if(exOK())t.push(['exam','📝','Menü Sınavı','examUI()']);t.push(['oyun','🎮','Oyunlar','oyunlarUI()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
   if(hos){t.push(['yorumTap','⭐','Yorum Yükle','yorumPick()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
+  t.push(['gqr','📲','Google QR','qrUI()']);   // tüm personel ekranlarında: Google yorum QR kodu
   t.push(['video','🎬','Videolar',"goPg('video')"]);
   t.push(['hijyen','🧼','Hijyen Belgesi',"window.open('https://www.hemba.gov.tr/egitim-detay/isimiz-temiz-projesi-yiyecek-icecek-sektorundeki-mikro-isletmeler-icin-hijyen-egitimi-43','_blank')"]);
   if (B !== 'mavi') t.push(['rlife','📱','R Life İndir',"window.open('https://apps.apple.com/app/id1672302010','_blank')"]);
@@ -2139,7 +2140,7 @@ function vardHtml(){
 const styVD=document.createElement('style');
 styVD.textContent='.vdw{border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;background:#fff}table.vd{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;color:#111827;font-size:10px}table.vd th,table.vd td{border-bottom:1px solid #eceff3;border-right:1px solid #f1f3f6;padding:5px 1px;text-align:center;vertical-align:middle;overflow:hidden}table.vd th{background:#7f1d1d;color:#fff;font-weight:700;font-size:9px;line-height:1.25;padding:6px 1px}table.vd th .dn{color:#fecaca;font-weight:600;font-size:8.5px}table.vd th.nmc{width:19%;text-align:left;padding-left:6px}table.vd th.mc{width:12%}table.vd th.td{background:#b91c1c}table.vd td.nmc{text-align:left;font-weight:800;font-size:9.5px;line-height:1.2;padding:5px 3px 5px 6px;background:#fff;color:#111827;word-break:break-word}table.vd td.secr{background:#fee2e2;color:#7f1d1d;font-weight:800;letter-spacing:.1em;text-align:left;padding:8px 8px;font-size:11px}table.vd td.c b{display:block;font-weight:800;font-size:10px;line-height:1.15}table.vd td.c i{display:block;font-style:normal;font-size:9.5px;line-height:1.15;opacity:.8}table.vd td.c em{display:block;font-style:normal;font-size:8.5px;font-weight:800;color:#b45309;line-height:1.2;margin-top:1px}table.vd td.c .vi{font-weight:800;font-size:9px;color:#991b1b}table.vd td.off{background:#fecaca}table.vd td.y{background:#fde047}table.vd td.g{background:#d1d5db}table.vd td.b{background:#93c5fd}table.vd td.n{background:#86efac}table.vd td.tdy{box-shadow:inset 0 0 0 2px #7f1d1d}table.vd td.mt{background:#fffbeb}table.vd td.mt b{display:block;font-size:11px;font-weight:800;color:#b45309}table.vd td.mt b.z{color:#9ca3af}table.vd td.mt small{display:block;font-size:8.5px;color:#6b7280}table.vd tr.mine td.nmc{outline:3px solid #facc15;outline-offset:-3px}.vda{margin-top:3px}.vda button{border:0;background:#f1f5f9;border-radius:6px;font-size:10px;padding:2px 5px;margin-right:3px}.vdl{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11px;color:#cbd5e1;margin:10px 2px 0;align-items:center}.vdl u{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:4px;text-decoration:none}.vdl u.off{background:#fecaca}.vdl u.y{background:#fde047}.vdl u.g{background:#d1d5db}.vdl u.b{background:#93c5fd}.vdl u.n{background:#86efac}table.vd td.c em.neg{color:#b91c1c}table.vd td.mt b.neg{color:#b91c1c}.pri{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}.pri3{width:1.2em;height:1.2em;object-fit:cover;border-radius:.3em;vertical-align:-.22em}.vdn{opacity:.8}';
 document.head.appendChild(styVD);
-let CSUB='ort',REPSUB='ciro';const PS=()=>['urun','cay','bira'].indexOf(REPSUB)>=0?REPSUB:'urun';
+let CSUB='ort',REPSUB='ciro';const PS=()=>['urun','cay','bira','icek'].indexOf(REPSUB)>=0?REPSUB:'urun';
 window.setSub=x=>{CSUB=x;renderPg(true);};
 window.repSrc=x=>{window.__REPSRC=x;renderPg(true);};
 async function renderPg(cache,vv0,ret){
@@ -2151,7 +2152,7 @@ async function renderPg(cache,vv0,ret){
     let jr=false;
     if(v=='rep'){try{await goLoad(false);jr=!!(GO.d&&Object.keys(GO.d).length);}catch(e){jr=false;}}
     if(v=='perf'){
-      const PF={prim:[PRIM_H,'Garson Prim Tablosu','Primli ürünler · çay ve bira kotası'],rep:['📈','Garson Ortalama · Ciro','Tarih aralığına göre ortalama, ciro, hesap'],gm:['⭐','Garson GM Raporu','GM raporu']};
+      const PF={prim:[PRIM_H,'Garson Prim Tablosu','Primli ürünler · çay, bira ve içecek kotası'],rep:['📈','Garson Ortalama · Ciro','Tarih aralığına göre ortalama, ciro, hesap'],gm:['⭐','Garson GM Raporu','GM raporu']};
       if(!PERFSUB||!PF[PERFSUB]){
         title='📊 Garson Performans Raporu';
         body='<button class="pfback" onclick="goPg(\'mola\')">🏠 Ana Sayfa</button><div class="pfo">'+['prim','rep','gm'].map(k=>'<button class="pfb pf-'+k+'" onclick="perfGo(\''+k+'\')"><i>'+PF[k][0]+'</i><span><b>'+PF[k][1]+'</b><small>'+PF[k][2]+'</small></span><em>›</em></button>').join('')+'</div>';
@@ -2186,13 +2187,18 @@ async function renderPg(cache,vv0,ret){
       const T=await tgtK('cay');window.__cayT=T;const wc=Lr.filter(r=>(r.cols||[]).indexOf('Çay')>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('cay')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+(sel?cayKota(sel,T,adm,wc):'<p class="sub" style="padding:10px">Çay satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
+    }else if(v=='prim'&&PS()=='icek'){
+      const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;await window.iceLoad();
+      const z=ICE.find(u=>u.k==window.__icK)||ICE[0];window.__icK=z.k;const T=window.__icT[z.k]||0,wc=Lr.filter(r=>(r.cols||[]).indexOf(z.col)>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
+      title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('"+z.k+"')",'🎯 Kota: '+(T||'yaz')):'');
+      body=repTabs()+iceSeg()+(sel?grpKota(sel,T,adm,wc,z):'<p class="sub" style="padding:10px">'+z.nm+' satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'&&PS()=='bira'){
       const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;
       const T=window.__biraT=await tgtK('bira'),wb=Lr.filter(r=>(r.cols||[]).indexOf('Bira')>0),sel=wb.find(r=>r.id==window.__repSel)||window.repCur(wb,x=>x.title);
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('bira')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+(sel?biraKota(sel,T,adm,wb):'<p class="sub" style="padding:10px">Bira satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'){
-      const L=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=L;window.__cayT=await tgtK('cay');window.__biraT=await tgtK('bira');
+      const L=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=L;window.__cayT=await tgtK('cay');window.__biraT=await tgtK('bira');await window.iceLoad();
       const sel=L.find(r=>r.id==window.__repSel)||window.repCur(L,x=>x.title);
       title='💎 Primli Ürünler';acts=pAct(sel);
       body=repTabs()+(sel?(adm?window.repBoard(sel):window.repMine(sel)):'')+(L.length?'<div class="sec2">📁 KAYITLI RAPORLAR <span>'+L.length+'</span></div><div class="lb">'+L.map(r=>`<div class="lr"${sel&&r.id==sel.id?' style="border-color:#6366f1"':''}><b class="av">📊</b><div class="lm"><div class="ln">${esc(r.title)}</div><div class="ls">${new Date(r.t).toLocaleDateString('tr-TR')} · ${(r.cols||[]).length} sütun</div></div><div class="rb2"><button class="x2 w" data-i="${esc(r.id)}" onclick="repOpen(this.dataset.i)">👁</button>${adm?`<button class="x2 w" data-i="${esc(r.id)}" onclick="repXls(this.dataset.i)">⬇</button>`:''}${adm?`<button class="x2 w" data-i="${esc(r.id)}" onclick="repDel(this.dataset.i)">✕</button>`:''}</div></div>`).join('')+'</div>':'<p class="sub" style="padding:10px">Henüz kaydedilmiş rapor yok.'+(adm?' 🤖 ile bir tane oluştur.':'')+'</p>');
@@ -3355,7 +3361,7 @@ document.head.appendChild(sty3);
 // ===== Liderlik tabloları (Ciro / Bira) + hedef kotası =====
 const fmt=n=>Number(n).toLocaleString('tr-TR');
 const tgt=async()=>{try{const x=await gs('getTargets');return +x[B+'_bira']||620;}catch(e){return 620;}};
-window.setTgt=async(kind)=>{kind=typeof kind=='string'?kind:'bira';const cur=await tgtK(kind),nm={bira:'Bira',cay:'Çay',baslangic:'Başlangıç',tatli:'Tatlı'}[kind];ask('🎯 '+nm+' hedef kotası · '+BR[B]+(kind=='bira'?'\nKotanın üstündeki her bira için 12 TL prim':(kind=='cay'?'\nKotanın üstündeki her çay için 3 TL prim\n0 yazarsan kota kapanır':'\n0 yazarsan hedef kapanır')),[{label:'Hedef (miktar)',type:'number',val:String(cur)}],async v=>{try{await gs('setTarget',B,kind,num(v[0]),PIN);window.__T=0;PSIG='';pgSync();}catch(e){msg(emsg(e));}},'Kaydet');};
+window.setTgt=async(kind)=>{kind=typeof kind=='string'?kind:'bira';const cur=await tgtK(kind),nm={bira:'Bira',cay:'Çay',baslangic:'Başlangıç',tatli:'Tatlı',meyve:'Taze meyve suyu',cikolata:'Sıcak çikolata',sahlep:'Sahlep'}[kind];ask('🎯 '+nm+' hedef kotası · '+BR[B]+(kind=='bira'?'\nKotanın üstündeki her bira için 12 TL prim':(ICE.some(u=>u.k==kind)?'\nKotanın üstündeki her adet için 12 TL prim\n0 yazarsan kota kapanır':kind=='cay'?'\nKotanın üstündeki her çay için 3 TL prim\n0 yazarsan kota kapanır':'\n0 yazarsan hedef kapanır')),[{label:'Hedef (miktar)',type:'number',val:String(cur)}],async v=>{try{await gs('setTarget',B,kind,num(v[0]),PIN);window.__T=0;PSIG='';pgSync();}catch(e){msg(emsg(e));}},'Kaydet');};
 window.movPer=k=>{const g=selG(k);if(!g)return;ask('“'+g.k+'” dönemindeki '+g.rows.length+' kayıt hangi döneme taşınsın?\nBaşka bir dönemin adını yazarsan ikisi birleşir.',[{label:'Yeni dönem',val:g.k}],async v=>{try{const n=await gs('movePeriod',k,B,g.k,v[0].trim(),PIN);PSEL[k]=nR(v[0]);msg(n+' kayıt taşındı ✅');rptLoad();}catch(e){msg(emsg(e));}},'Taşı');};
 function podium(it,bolt){
   const o=it.length>=3?[1,0,2]:it.length==2?[1,0]:[0],h=[112,86,68],mk=['🥇','🥈','🥉'];
@@ -3376,6 +3382,27 @@ function lbCiro(L,adm,sub){
   return h;
 }
 (function(){const st=document.createElement('style');st.textContent='.ctw{overflow-x:auto;border-radius:12px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.18)}table.ct{width:100%;border-collapse:collapse;font-size:13px;color:#e2e8f0}table.ct th,table.ct td{padding:9px 6px;text-align:right;border-bottom:1px solid rgba(148,163,184,.12);white-space:nowrap}table.ct th{font-size:11px;color:#94a3b8;font-weight:700}table.ct th.l,table.ct td.l{text-align:left}table.ct td.l{font-weight:700;white-space:normal}table.ct th:first-child,table.ct td:first-child{text-align:center;color:#94a3b8;width:24px}table.ct .on{color:#fbbf24;font-weight:800}.seg button{font-size:12px;padding-left:4px;padding-right:4px}table.ct th[onclick]{cursor:pointer}table.ct tr.me td{background:rgba(251,191,36,.08)}table.ct tr.tot td{font-weight:800;border-bottom:0;background:rgba(148,163,184,.08)}table.ct td.ac{white-space:nowrap}table.ct td.ac .x2{margin-left:2px}';document.head.appendChild(st);})();
+// ===== Kotalı içecekler: Taze Meyve Suyu · Sıcak Çikolata · Sahlep (her biri ayrı kota, kotayı geçince sattığı TÜM adet × 12 TL) =====
+window.ICE=[{k:'meyve',col:'Taze Meyve Suyu',ico:'🍊',nm:'Taze meyve suyu'},{k:'cikolata',col:'Sıcak Çikolata',ico:'🍫',nm:'Sıcak çikolata'},{k:'sahlep',col:'Sahlep',ico:'🥛',nm:'Sahlep'}];
+window.ICE_TL=12;window.__icT=window.__icT||{};window.__icK=window.__icK||'meyve';
+window.icePrim=(k,q)=>{const T=+((window.__icT||{})[k])||0;return T>0&&q>T?q*window.ICE_TL:0;};
+window.iceLoad=async()=>{try{const x=await gs('getTargets');ICE.forEach(z=>{window.__icT[z.k]=+x[B+'_'+z.k]||0;});}catch(e){}};
+window.iceSel=k=>{window.__icK=k;PSIG='';pgSync();};
+const iceSeg=()=>'<div class="pers">'+ICE.map(u=>'<button class="'+(u.k==window.__icK?'on':'')+'" onclick="iceSel(\''+u.k+'\')">'+u.ico+' '+u.nm+'</button>').join('')+'</div>';
+function grpKota(r,T,adm,all,z){
+  let cols,rows;try{cols=r.cols||[];rows=JSON.parse(r.rj||'[]').filter(x=>String(x[0]).toUpperCase()!='TOPLAM');}catch(e){return '';}
+  const ci=cols.indexOf(z.col);if(ci<1)return '';
+  const me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||''),CT=window.ICE_TL,tlf=x=>(Math.round(x*100)/100).toLocaleString('tr-TR');
+  const L=rows.map(x=>({name:String(x[0]),q:Number(x[ci])||0})).filter(x=>x.q>0).sort((a,b)=>b.q-a.q),tq=L.reduce((a,x)=>a+x.q,0);
+  const pr=q=>T>0&&q>T?q*CT:0,tp=L.reduce((a,x)=>a+pr(x.q),0);
+  const rem=q=>T>0?(q>=T?'<span style="color:#6ee7b7;font-weight:800">✓ kota doldu'+(q>T?' (+'+fmt(q-T)+')':'')+'</span>':'<b>'+fmt(T-q)+'</b>'):'—';
+  let h='<div class="simgh" style="padding:2px 2px 8px"><b>'+z.ico+' '+z.nm+' kotası</b><span>'+esc(r.title)+' · '+new Date(r.t).toLocaleDateString('tr-TR')+'</span></div>';
+  if(adm&&all&&all.length>1)h+='<div class="pers">'+all.map(x=>`<button class="${x.id==r.id?'on':''}" data-i="${esc(x.id)}" onclick="repOpen(this.dataset.i)">${esc(x.title)}</button>`).join('')+'</div>';
+  h+='<div class="kp"><div><b>'+(T>0?fmt(T):'—')+'</b><span>Kota (kişi başı)</span></div><div><b>'+fmt(tq)+'</b><span>Toplam satış</span></div><div><b>'+tlf(tp)+'</b><span>Toplam prim (TL)</span></div></div>';
+  h+=T>0?'<div class="hot">💰 Kotayı geçen, sattığı <b>tüm</b> '+z.nm.toLocaleLowerCase('tr')+' için adet başı <b>'+CT+' TL</b> prim alır</div>':'<div class="hot">🎯 Kota henüz yazılmamış.'+(adm?' Üstteki <b>Kota</b> butonuna dokunup yaz.':'')+'</div>';
+  h+='<div class="ctw"><table class="ct"><tr><th>#</th><th class="l">Garson</th><th>Satış</th><th>Kota</th><th>Kalan</th><th>Prim</th></tr>'+(L.length?L.map((x,i)=>'<tr'+(nrm(x.name)==me?' class="me"':'')+'><td>'+(i+1)+'</td><td class="l">'+esc(nice(x.name))+'</td><td class="on">'+fmt(x.q)+'</td><td>'+(T>0?fmt(T):'—')+'</td><td>'+rem(x.q)+'</td><td>'+(pr(x.q)>0?'<b style="color:#6ee7b7">'+tlf(pr(x.q))+' TL</b>':'—')+'</td></tr>').join(''):'<tr><td colspan="6" style="text-align:center;padding:12px;opacity:.7">Bu raporda satış yok</td></tr>')+'</table></div>';
+  return h;
+}
 function biraKota(r,T,adm,all){
   let cols,rows;try{cols=r.cols||[];rows=JSON.parse(r.rj||'[]').filter(x=>String(x[0]).toUpperCase()!='TOPLAM');}catch(e){return '';}
   const ci=cols.indexOf('Bira');if(ci<1)return '';
@@ -5387,8 +5414,8 @@ const repNorm0=function(r){
     return Object.assign({},r,{cols:outC,rj:JSON.stringify(outR)});
   }catch(e){return r;}
 };
-const gHid=c=>['bira','çay'].indexOf(String(c||'').toLocaleLowerCase('tr'))>=0||/^Kahve · /.test(String(c||''))||/^Ürün · /.test(String(c||''));   // Bira ve Çay (kotalı) ayrı sekmede
-const REP_OK=['çay','bira','alkollü kokteyl','kadeh şarap','şişe şarap','başlangıç','menemen & omlet','tatlı','sıcak kahve'];   // raporda kalan gruplar (+ Wheel, Bahşiş, Toplam, Kahve · döküm)
+const gHid=c=>['bira','çay','taze meyve suyu','sıcak çikolata','sahlep'].indexOf(String(c||'').toLocaleLowerCase('tr'))>=0||/^Kahve · /.test(String(c||''))||/^Ürün · /.test(String(c||''));   // Bira ve Çay (kotalı) ayrı sekmede
+const REP_OK=['çay','bira','alkollü kokteyl','kadeh şarap','şişe şarap','başlangıç','menemen & omlet','tatlı','sıcak kahve','taze meyve suyu','sıcak çikolata','sahlep'];   // raporda kalan gruplar (+ Wheel, Bahşiş, Toplam, Kahve · döküm)
 const HOT_AL=['türk kahvesi','filtre kahve','kahve'];   // eski raporlardaki ayrı kahve sütunları → 'Sıcak Kahve'
 const repKD=c=>/^Kahve · /.test(String(c||''));
 const repPD=c=>/^Ürün · /.test(String(c||''));
@@ -5422,9 +5449,10 @@ window.primHak=function(){
   const L=rows.map(x=>{let q=0,tl=0;const d=[];gs2.forEach(i=>{const v=Number(x[i])||0;if(v>0){q+=v;tl+=v*primOf(cols[i]);d.push({g:cols[i],v:v});}});d.sort((a,b)=>b.v-a.v);
     const cq=ci>0?Number(x[ci])||0:0,cp=cayPrim(cq),bq=bi>0?Number(x[bi])||0:0,bp=biraPrim(bq);
     if(cp>0)d.push({g:'Çay (kotayı geçti)',v:cq});if(bp>0)d.push({g:'Bira (kotayı geçti)',v:bq});
-    return {name:String(x[0]),q:q+(cp>0?cq:0)+(bp>0?bq:0),tl:tl+cp+bp,d:d};}).filter(x=>x.tl>0).sort((a,b)=>b.tl-a.tl);
+    let iq=0,ip=0;ICE.forEach(z=>{const zi=cols.indexOf(z.col),zq=zi>0?Number(x[zi])||0:0,zp=icePrim(z.k,zq);if(zp>0){d.push({g:z.col+' (kotayı geçti)',v:zq});iq+=zq;ip+=zp;}});
+    return {name:String(x[0]),q:q+(cp>0?cq:0)+(bp>0?bq:0)+iq,tl:tl+cp+bp+ip,d:d};}).filter(x=>x.tl>0).sort((a,b)=>b.tl-a.tl);
   const TQ=L.reduce((a,x)=>a+x.q,0),TT=L.reduce((a,x)=>a+x.tl,0),hi=cols.indexOf('Sıcak Kahve'),HK=hi>0?rows.reduce((a,x)=>a+(Number(x[hi])||0),0):0;
-  let h='<p class=\"sub\" style=\"margin:0 0 10px;line-height:1.5\">'+esc(r.title)+'<br>Adet başı: Başlangıç, Menemen &amp; Omlet, Tatlı, Sıcak Kahve, Alkollü Kokteyl, Kadeh Şarap <b>12 TL</b> · Şişe Şarap <b>50 TL</b><br>Kotayı geçenler, sattığı tüm: Çay '+(T>0?'(kota '+fmt(T)+')':'(kota yazılmamış)')+' <b>'+CAY_TL+' TL</b> · Bira '+(TB>0?'(kota '+fmt(TB)+')':'(kota yazılmamış)')+' <b>'+BIRA_TL+' TL</b></p>';
+  let h='<p class=\"sub\" style=\"margin:0 0 10px;line-height:1.5\">'+esc(r.title)+'<br>Adet başı: Başlangıç, Menemen &amp; Omlet, Tatlı, Sıcak Kahve, Alkollü Kokteyl, Kadeh Şarap <b>12 TL</b> · Şişe Şarap <b>50 TL</b><br>Kotayı geçenler, sattığı tüm: Çay '+(T>0?'(kota '+fmt(T)+')':'(kota yazılmamış)')+' <b>'+CAY_TL+' TL</b> · Bira '+(TB>0?'(kota '+fmt(TB)+')':'(kota yazılmamış)')+' <b>'+BIRA_TL+' TL</b> · Taze Meyve Suyu / Sıcak Çikolata / Sahlep (kotayı geçenler) <b>'+ICE_TL+' TL</b></p>';
   h+='<div class=\"kp\"><div><b>'+L.length+'</b><span>Personel</span></div><div><b>'+fmt(TQ)+'</b><span>Primli adet</span></div><div><b>'+tlf(TT)+'</b><span>Toplam TL</span></div></div>';
   if(HK>0)h+='<div class=\"hot\" style=\"margin-bottom:10px\">☕ Toplam sıcak kahve: <b>'+fmt(HK)+'</b> adet</div>';
   h+='<div style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;font-size:13px\"><tr style=\"text-align:left;opacity:.7\"><th style=\"padding:6px 4px\">#</th><th>Personel</th><th style=\"text-align:right\">Adet</th><th style=\"text-align:right\">Hak ediş</th></tr>'+L.map((x,i)=>'<tr style=\"border-top:1px solid rgba(255,255,255,.1)\"><td style=\"padding:7px 4px\">'+(i+1)+'</td><td><b>'+esc(nice(x.name))+'</b><div style=\"font-size:11px;opacity:.65\">'+x.d.slice(0,6).map(y=>esc(y.g)+' '+fmt(y.v)).join(' · ')+'</div></td><td style=\"text-align:right\">'+fmt(x.q)+'</td><td style=\"text-align:right;color:#6ee7b7\"><b>'+tlf(x.tl)+' TL</b></td></tr>').join('')+'<tr style=\"border-top:2px solid rgba(255,255,255,.25)\"><td></td><td><b>TOPLAM</b></td><td style=\"text-align:right\"><b>'+fmt(TQ)+'</b></td><td style=\"text-align:right;color:#6ee7b7\"><b>'+tlf(TT)+' TL</b></td></tr></table></div>';
@@ -5483,22 +5511,23 @@ function repList(r){
     pc.forEach(i=>{const v=Number(x[i])||0;if(v>0){const t=v*primOf(cols[i]);items.push({g:cols[i],v:v,t:t});tl+=t;q+=v;}});
     items.sort((a,b)=>b.t-a.t);
     const cq=ci>0?Number(x[ci])||0:0,bq=bi>0?Number(x[bi])||0:0,cp=cayPrim(cq),bp=biraPrim(bq);
-    return {name:String(x[0]),items:items,cq:cq,bq:bq,cp:cp,bp:bp,q:q+cq+bq,tl:tl+cp+bp};
-  }).filter(p=>p.items.length||p.cq>0||p.bq>0).sort((a,b)=>b.tl-a.tl);
+    const ic=ICE.map(z=>{const zi=cols.indexOf(z.col),zq=zi>0?Number(x[zi])||0:0;return {z:z,q:zq,p:icePrim(z.k,zq)};}),iq=ic.reduce((a,c)=>a+c.q,0),ip=ic.reduce((a,c)=>a+c.p,0);
+    return {name:String(x[0]),items:items,cq:cq,bq:bq,cp:cp,bp:bp,ic:ic,iq:iq,q:q+cq+bq+iq,tl:tl+cp+bp+ip};
+  }).filter(p=>p.items.length||p.cq>0||p.bq>0||p.iq>0).sort((a,b)=>b.tl-a.tl);
   const dt=new Date(r.t).toLocaleDateString('tr-TR'),TQ=P.reduce((a,p)=>a+p.q,0),TT=P.reduce((a,p)=>a+p.tl,0);
   let h='<div class="simgh" style="padding:2px 2px 10px"><b>💎 '+esc(r.title)+'</b><span>'+dt+'</span></div>';
   h+='<div style="display:flex;gap:6px;margin:0 0 10px">'+(hasTip?'<button class="a an" style="flex:1;padding:11px 4px;background:linear-gradient(135deg,#059669,#047857)" onclick="repTip()">💵 Bahşiş</button>':'')+'<button class="a ed" style="flex:1;padding:11px 4px" data-i="'+esc(r.id)+'" onclick="repTable(this.dataset.i)">📋 Tablo / Excel</button><button class="a ed" style="flex:1;padding:11px 4px" onclick="repView(\'rank\')">🏆 Sıralama</button></div>';
   h+='<div class="kp"><div><b>'+P.length+'</b><span>Personel</span></div><div><b>'+fmt(TQ)+'</b><span>Toplam satış (adet)</span></div><div><b>'+tlf(TT)+'</b><span>Toplam prim (TL)</span></div></div>';
-  h+='<p class="sub" style="margin:2px 2px 10px;line-height:1.5;font-size:12px">12 TL: Başlangıç, Menemen &amp; Omlet, Tatlı, Sıcak Kahve, Alkollü Kokteyl, Kadeh Şarap · Şişe Şarap 50 TL · Kotayı geçen, sattığı tüm çay ve biradan: Çay '+CAY_TL+' TL, Bira '+BIRA_TL+' TL</p>';
+  h+='<p class="sub" style="margin:2px 2px 10px;line-height:1.5;font-size:12px">12 TL: Başlangıç, Menemen &amp; Omlet, Tatlı, Sıcak Kahve, Alkollü Kokteyl, Kadeh Şarap · Şişe Şarap 50 TL · Kotayı geçen, sattığı tüm çay ve biradan: Çay '+CAY_TL+' TL, Bira '+BIRA_TL+' TL · Taze Meyve Suyu, Sıcak Çikolata, Sahlep '+ICE_TL+' TL</p>';
   const kb=(ico,nm,q,K,pt,rate)=>'<div style="flex:1;min-width:0;background:rgba(255,255,255,.05);border-radius:10px;padding:7px 9px"><div style="font-size:12px;font-weight:800">'+ico+' '+nm+'</div><div style="font-size:13px;margin-top:2px"><b>'+fmt(q)+'</b> adet <span style="opacity:.65">· kota '+(K>0?fmt(K):'yok')+'</span></div><div style="font-size:12px;margin-top:2px;'+(pt>0?'color:#6ee7b7;font-weight:800':'opacity:.65')+'">'+(K<=0?'kota yazılmamış':pt>0?'✓ kotayı geçti · '+fmt(q)+' × '+rate+' TL = '+tlf(pt)+' TL':q>0?(q==K?'tam kotada · 1 adet daha lazım':'kota altı · kalan '+fmt(K-q)):'—')+'</div></div>';
   h+=P.map(p=>'<div style="background:#111827;color:#f1f5f9;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:10px 12px;margin:0 0 8px">'
     +'<div style="display:flex;align-items:center;gap:10px"><b class="av" data-nm="'+esc(p.name)+'">'+esc(ini(p.name))+'</b><div style="flex:1;min-width:0;font-weight:800;font-size:15px">'+esc(nice(p.name))+'</div><div style="text-align:right"><div style="color:#6ee7b7;font-weight:800;font-size:18px">'+tlf(p.tl)+' TL</div><div style="font-size:11px;opacity:.7">toplam '+fmt(p.q)+' satış</div></div></div>'
     +(p.items.length?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">'+p.items.map(x=>'<span data-n="'+esc(p.name)+'" data-g="'+esc(x.g)+'" onclick="repChipDet(this.dataset.n,this.dataset.g)" style="cursor:pointer;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:3px 9px;font-size:12px">'+gIco(x.g)+' '+esc(x.g)+' <b>'+fmt(x.v)+'</b> <span style="opacity:.6">· '+tlf(x.t)+' TL</span> <span style="opacity:.7">›</span></span>').join('')+'</div>':'')
-    +'<div style="display:flex;gap:8px;margin-top:8px">'+kb('🫖','Çay',p.cq,T,p.cp,CAY_TL)+kb('🍺','Bira',p.bq,TB,p.bp,BIRA_TL)+'</div></div>').join('');
+    +'<div style="display:flex;gap:8px;margin-top:8px">'+kb('🫖','Çay',p.cq,T,p.cp,CAY_TL)+kb('🍺','Bira',p.bq,TB,p.bp,BIRA_TL)+'</div>'+(p.ic.some(c=>c.q>0)?'<div style="display:flex;gap:6px;margin-top:8px">'+p.ic.filter(c=>c.q>0).map(c=>kb(c.z.ico,c.z.nm,c.q,(window.__icT||{})[c.z.k]||0,c.p,ICE_TL)).join('')+'</div>':'')+'</div>').join('');
   if(!P.length)h+='<p class="sub" style="padding:10px">Bu raporda primli ürün satışı yok.</p>';
   h+='<div class="sec2" style="margin-top:12px">TOPLAM</div><div style="background:#111827;color:#f1f5f9;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.7">'
     +pc.map(i=>{const v=rows.reduce((a,x)=>a+(Number(x[i])||0),0);return v>0?gIco(cols[i])+' '+esc(cols[i])+' <b>'+fmt(v)+'</b>':'';}).filter(Boolean).join(' · ')
-    +(P.length?'<br>🫖 Çay (kotayı geçenlerin) <b>'+fmt(P.reduce((a,p)=>a+(p.cp>0?p.cq:0),0))+'</b> · 🍺 Bira (kotayı geçenlerin) <b>'+fmt(P.reduce((a,p)=>a+(p.bp>0?p.bq:0),0))+'</b>':'')
+    +(P.length?'<br>🫖 Çay (kotayı geçenlerin) <b>'+fmt(P.reduce((a,p)=>a+(p.cp>0?p.cq:0),0))+'</b> · 🍺 Bira (kotayı geçenlerin) <b>'+fmt(P.reduce((a,p)=>a+(p.bp>0?p.bq:0),0))+'</b>'+ICE.map(z=>'<br>'+z.ico+' '+z.nm+' (kotayı geçenlerin) <b>'+fmt(P.reduce((a,p)=>{const c=p.ic.find(u=>u.z.k==z.k);return a+(c&&c.p>0?c.q:0);},0))+'</b>').join(''):'')
     +'<div style="margin-top:6px;color:#6ee7b7;font-weight:800;font-size:16px">Toplam prim: '+tlf(TT)+' TL</div></div>';
   return h;
 }
@@ -5538,8 +5567,9 @@ window.repMine=function(r){
   if(best)h+='<div class="hot">⭐ En güçlü olduğun grup: '+gIco(best.g)+' <b>'+esc(best.g)+'</b> ('+best.rank+'. sıradasın)</div>';
   const ciM=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')=='çay'),biM=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')=='bira');
   const cqM=ciM>0?Number(mine[ciM])||0:0,bqM=biM>0?Number(mine[biM])||0:0,kpr=cayPrim(cqM)+biraPrim(bqM);
+  let icP=0,icQ=0;ICE.forEach(z=>{const zi=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')==z.col.toLocaleLowerCase('tr')),q=zi>0?Number(mine[zi])||0:0;icQ+=q;icP+=icePrim(z.k,q);});
   cards.sort((a,b)=>b.pr-a.pr);
-  h+='<div style="background:#111827;color:#f1f5f9;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px;margin:0 0 10px"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0;font-weight:800;font-size:15px">💎 Sattığın primli ürünler</div><div style="text-align:right"><div style="color:#6ee7b7;font-weight:800;font-size:22px">'+tlf(ptot+kpr)+' TL</div><div style="font-size:11px;opacity:.7">toplam '+fmt(tot+cqM+bqM)+' satış</div></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">'+cards.map(c=>'<span data-g="'+esc(c.g)+'" onclick="repGrpDet(this.dataset.g)" style="cursor:pointer;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 11px;font-size:13px">'+gIco(c.g)+' '+esc(c.g)+' <b>'+fmt(c.v)+'</b> <span style="opacity:.6">· '+tlf(c.pr)+' TL</span> <span style="opacity:.7">›</span></span>').join('')+'</div></div>';
+  h+='<div style="background:#111827;color:#f1f5f9;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px;margin:0 0 10px"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0;font-weight:800;font-size:15px">💎 Sattığın primli ürünler</div><div style="text-align:right"><div style="color:#6ee7b7;font-weight:800;font-size:22px">'+tlf(ptot+kpr+icP)+' TL</div><div style="font-size:11px;opacity:.7">toplam '+fmt(tot+cqM+bqM+icQ)+' satış</div></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">'+cards.map(c=>'<span data-g="'+esc(c.g)+'" onclick="repGrpDet(this.dataset.g)" style="cursor:pointer;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 11px;font-size:13px">'+gIco(c.g)+' '+esc(c.g)+' <b>'+fmt(c.v)+'</b> <span style="opacity:.6">· '+tlf(c.pr)+' TL</span> <span style="opacity:.7">›</span></span>').join('')+'</div></div>';
   const kd=[];cols.forEach((c,i)=>{if(repKD(c)){const v=Number(mine[i])||0;if(v>0)kd.push({n:String(c).slice(8),v:v});}});
   if(kd.length){kd.sort((a,b)=>b.v-a.v);const kt=kd.reduce((a,x)=>a+x.v,0);h+='<div class="sec2" style="margin-top:14px">☕ SICAK KAHVE DÖKÜMÜN <span>'+fmt(kt)+'</span></div><div class="ctw"><table class="ct"><tr><th>#</th><th class="l">Kahve</th><th>Adet</th></tr>'+kd.map((x,i)=>'<tr><td>'+(i+1)+'</td><td class="l">'+esc(x.n)+'</td><td class="on">'+fmt(x.v)+'</td></tr>').join('')+'<tr class="tot"><td></td><td class="l">TOPLAM</td><td>'+fmt(kt)+'</td></tr></table></div>';}
   const pd={};cols.forEach((c,i)=>{if(repPD(c)){const v=Number(mine[i])||0,m=String(c).slice(7).split(' · ');if(v>0&&m.length>=2)(pd[m[0]]=pd[m[0]]||[]).push({n:m.slice(1).join(' · '),v:v});}});
@@ -5607,7 +5637,7 @@ styRC.textContent='.rcl{display:block;font-size:12px;opacity:.7;margin:8px 0 4px
 document.head.appendChild(styRC);
 
 // ===== Ciro / ortalama birincisi kartları (Rapor > Ciro & Ortalama) =====
-const repTabs0=()=>`<div class="seg"><button class="${PS()=='urun'?'on':''}" onclick="repSub('urun')">⭐ Primli ürünler</button><button class="${PS()=='cay'?'on':''}" onclick="repSub('cay')">🫖 Çay</button><button class="${PS()=='bira'?'on':''}" onclick="repSub('bira')">🍺 Bira</button></div>`;
+const repTabs0=()=>`<div class="seg"><button class="${PS()=='urun'?'on':''}" onclick="repSub('urun')">⭐ Primli ürünler</button><button class="${PS()=='cay'?'on':''}" onclick="repSub('cay')">🫖 Çay</button><button class="${PS()=='bira'?'on':''}" onclick="repSub('bira')">🍺 Bira</button><button class="${PS()=='icek'?'on':''}" onclick="repSub('icek')">🥤 İçecek</button></div>`;
 const repTabs=()=>repTabs0()+window.monthBar(window.__reps,x=>x.title);
 window.repSub=x=>{REPSUB=x;PSIG='';pgSync();};
 window.ciroRefresh=per=>{PSEL.ciro=per?nR(per):null;PC.ciro=[];REPSUB='ciro';if(PGV!='rep')goPg('rep');else{PSIG='';pgSync();}};
@@ -5791,7 +5821,7 @@ function shiftTwo(s){
 (function () {
 window.addEventListener('load', function () {
 
-const GR = ['Çay', 'Bira', 'Alkollü Kokteyl', 'Kadeh Şarap', 'Şişe Şarap', 'Başlangıç', 'Menemen & Omlet', 'Tatlı', 'Sıcak Kahve'];   // tabloya girenler (primli ürünler + çay/bira kotalı + şarap/kokteyl); bunların dışındaki ürünler tabloya alınmaz
+const GR = ['Çay', 'Bira', 'Alkollü Kokteyl', 'Kadeh Şarap', 'Şişe Şarap', 'Başlangıç', 'Menemen & Omlet', 'Tatlı', 'Sıcak Kahve', 'Taze Meyve Suyu', 'Sıcak Çikolata', 'Sahlep'];   // tabloya girenler (primli ürünler + çay/bira kotalı + şarap/kokteyl); bunların dışındaki ürünler tabloya alınmaz
 let CG = [];   // yöneticinin eklediği gruplar: {name, codes:"2005,2006", words:"tost,sandvic"}
 const GRX = () => GR.slice();   // sadece yukarıdaki liste; yöneticinin eklediği ek gruplar tabloya alınmaz
 const fmt = n => Number(n).toLocaleString('tr-TR');
@@ -5816,7 +5846,9 @@ const RX = [
   ['Türk Kahvesi', /TURK\s*KAH/],
   ['Filtre Kahve', /FILI?TRE\s*KAH/],
   ['Çay', /\bCAY\b/],
-  ['Sıcak İçecek', /CHAI|SICAK CIKOLATA|SAHLEP|SALEP/],
+  ['Sıcak Çikolata', /SICAK CIKOLATA|HOT CHOC/],
+  ['Sahlep', /SAHLEP|SALEP/],
+  ['Sıcak İçecek', /CHAI/],
   ['Kahve', /KAHVE|COFFEE|ESPRESSO|LATTE|CAPPUCCINO|AMERICANO|MOCHA|NESCAFE|MACCHIATO|CORTADO/],
   ['Menemen & Omlet', /MENEMEN|OMLET/],
   ['Bubble Tea', /BUBBLE/],
@@ -5836,7 +5868,9 @@ const hot = n => {   // 2201xxx = sıcak içecekler, alt grubu ürün adından
   if (/TURK\s*KAH/.test(x)) return 'Türk Kahvesi';
   if (/FILI?TRE/.test(x)) return 'Filtre Kahve';
   if (/\bCAY\b/.test(x)) return 'Çay';
-  if (/CHAI|SICAK CIKOLATA|SAHLEP|SALEP/.test(x)) return 'Sıcak İçecek';
+  if (/SICAK CIKOLATA|HOT CHOC/.test(x)) return 'Sıcak Çikolata';
+  if (/SAHLEP|SALEP/.test(x)) return 'Sahlep';
+  if (/CHAI/.test(x)) return 'Sıcak İçecek';
   if (/AMERICANO|LATTE|MOCHA|CAPP?U|ESP|NES ?CAFE|CAFE|MACCHIATO|CORTADO|KAHVE/.test(x)) return 'Kahve';
   return 'Sıcak İçecek';
 };
@@ -10112,7 +10146,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v93') v.textContent = 'v93'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v95') v.textContent = 'v95'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -10151,5 +10185,5 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v93'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v95'; } catch (e) {}
 })();
