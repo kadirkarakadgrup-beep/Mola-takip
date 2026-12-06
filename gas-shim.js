@@ -194,6 +194,16 @@ async function allStaff_(branch) {
   return CACHE.map(o => { const s = copy_(o); if (s.day !== t) { s.day = t; s.done = []; s.active = null; } s.done = s.done || []; return s; });
 }
 const clean_ = s => JSON.parse(JSON.stringify(s));
+// Masraf ürünleri: Simit/Ekmek sabit ürün (fiyatı sadece yönetici belirler), diğerleri "Ekle" ile eklenir; fiyatı yönetici günceller
+const masItems_ = async branch => {
+  branch = branch === 'mavi' ? 'mavi' : 'opt';
+  const d = await col('cfg').doc('masraf_' + branch).get(), x = d.exists ? d.data() : {}, bp = x.bp || {};
+  const base = [['Simit', 'simit'], ['Ekmek', 'ekmek']].map(a => ({ name: a[0], price: Number(bp[a[1]]) || 0, base: true }));
+  const have = base.map(b => norm_(b.name)), out = base.slice();
+  (x.list || []).forEach(o => { if (o && o.name && have.indexOf(norm_(o.name)) < 0) { have.push(norm_(o.name)); out.push({ name: o.name, price: Number(o.price) || 0 }); } });
+  (x.items || []).forEach(n => { if (n && have.indexOf(norm_(n)) < 0) { have.push(norm_(n)); out.push({ name: n, price: 0 }); } });   // eski kayıtlar: fiyatı yönetici belirler
+  return out;
+};
 async function upd_(id, fn) {
   return db.runTransaction(async tx => {
     const ref = col('staff').doc(id), snap = await tx.get(ref);
@@ -571,25 +581,60 @@ const API = {
     await ref.set({ items: items.filter(x => x.id !== q.id) });
     return name;
   },
-  async masrafItems(branch) { branch = branch === 'mavi' ? 'mavi' : 'opt'; const d = await col('cfg').doc('masraf_' + branch).get(), ex = d.exists ? (d.data().items || []) : []; const base = ['Simit', 'Ekmek']; return base.concat(ex.filter(x => base.map(norm_).indexOf(norm_(x)) < 0)); },
-  async masrafAddItem(branch, name) {
+  async masrafItems(branch) { return masItems_(branch); },
+  async masrafAddItem(branch, name, price) {
     const clip = (o, n) => String(o == null ? '' : o).trim().slice(0, n);
-    branch = branch === 'mavi' ? 'mavi' : 'opt'; name = clip(name, 40); if (!name) throw new Error('Ürün adı boş');
-    const ref = col('cfg').doc('masraf_' + branch), d = await ref.get(), ex = d.exists ? (d.data().items || []) : [];
-    if (['Simit', 'Ekmek'].concat(ex).map(norm_).indexOf(norm_(name)) >= 0) throw new Error('Bu ürün zaten listede');
-    ex.push(name); await ref.set({ items: ex.slice(-40) }); return name;
+    branch = branch === 'mavi' ? 'mavi' : 'opt'; name = clip(name, 40); const pr = Math.round((Number(price) || 0) * 100) / 100;
+    if (!name) throw new Error('Ürün adı boş'); if (!(pr > 0) || pr > 100000) throw new Error('Birim fiyatı yaz');
+    const cur = await masItems_(branch); if (cur.some(o => norm_(o.name) === norm_(name))) throw new Error('Bu ürün zaten listede');
+    const ref = col('cfg').doc('masraf_' + branch), d = await ref.get(), x = d.exists ? d.data() : {}, list = x.list || [];
+    list.push({ name: name, price: pr }); x.list = list.slice(-60); await ref.set(clean_(x)); return name;
   },
-  async masrafDelItem(branch, name, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const ref = col('cfg').doc('masraf_' + branch), d = await ref.get(), ex = (d.exists ? (d.data().items || []) : []).filter(x => norm_(x) !== norm_(name)); await ref.set({ items: ex }); return ex.length; },
+  async masrafSetPrice(branch, name, price, pin) {
+    auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const pr = Math.round((Number(price) || 0) * 100) / 100, k = norm_(name);
+    if (!(pr > 0) || pr > 100000) throw new Error('Birim fiyatı yaz');
+    const ref = col('cfg').doc('masraf_' + branch), d = await ref.get(), x = d.exists ? d.data() : {};
+    if (k === 'simit' || k === 'ekmek') { const bp = x.bp || {}; bp[k] = pr; x.bp = bp; }
+    else { const ex = (await masItems_(branch)).find(o => norm_(o.name) === k); if (!ex) throw new Error('Ürün bulunamadı'); x.list = (x.list || []).filter(o => norm_(o.name) !== k).concat([{ name: ex.name, price: pr }]); }
+    await ref.set(clean_(x)); return pr;
+  },
+  async masrafDelItem(branch, name, pin) {
+    auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const k = norm_(name); if (k === 'simit' || k === 'ekmek') throw new Error('Simit ve Ekmek silinemez');
+    const ref = col('cfg').doc('masraf_' + branch), d = await ref.get(), x = d.exists ? d.data() : {};
+    x.items = (x.items || []).filter(n => norm_(n) !== k); x.list = (x.list || []).filter(o => norm_(o.name) !== k); await ref.set(clean_(x)); return true;
+  },
   async addMasraf(branch, staffId, item, amount, qty, note, pin, adminName, unit) {
     const clip = (o, n) => String(o == null ? '' : o).trim().slice(0, n);
-    branch = branch === 'mavi' ? 'mavi' : 'opt'; item = clip(item, 40); const amt = Math.round((Number(amount) || 0) * 100) / 100;
-    if (!item) throw new Error('Ürün seç'); if (!(amt > 0) || amt > 1000000) throw new Error('Tutarı yaz');
+    branch = branch === 'mavi' ? 'mavi' : 'opt';
+    const it = (await masItems_(branch)).find(o => norm_(o.name) === norm_(item)); if (!it) throw new Error('Ürün listede yok');
+    if (!(it.price > 0)) throw new Error('Bu ürünün fiyatını henüz yönetici belirlemedi');
+    const q = Math.min(100000, Math.max(0.01, Number(qty) || 1)), amt = Math.round(it.price * q * 100) / 100;   // fiyat sunucudan: kimse kendi fiyatını yazamaz
     let by = '', byName = '', sec = '';
     if (staffId) { const sd = await col('staff').doc(String(staffId)).get(); if (!sd.exists) throw new Error('Personel bulunamadı'); const st = sd.data(); by = st.id || String(staffId); byName = st.name || ''; sec = st.sec || ''; }
     else { auth_(pin); byName = clip(adminName, 40) || 'Yönetici'; by = 'adm'; sec = 'YÖNETİCİ'; }
     const id = Math.random().toString(36).slice(2, 10);
-    await col('masraf').doc(id).set(clean_({ id: id, branch: branch, item: item, amount: amt, qty: Math.max(0, Number(qty) || 0), unit: Math.max(0, Math.round((Number(unit) || 0) * 100) / 100), note: clip(note, 80), by: by, byName: byName, sec: sec, t: Date.now(), day: today_() }));
+    await col('masraf').doc(id).set(clean_({ id: id, branch: branch, item: it.name, amount: amt, qty: q, unit: it.price, note: clip(note, 80), by: by, byName: byName, sec: sec, t: Date.now(), day: today_() }));
     return id;
+  },
+  async addMasrafFis(branch, staffId, lines, pin, adminName) {
+    const clip = (o, n) => String(o == null ? '' : o).trim().slice(0, n), rr = x => Math.round((Number(x) || 0) * 100) / 100;
+    branch = branch === 'mavi' ? 'mavi' : 'opt';
+    if (!Array.isArray(lines) || !lines.length) throw new Error('Kaydedilecek satır yok'); if (lines.length > 40) throw new Error('Bir fişte en fazla 40 satır');
+    let by = '', byName = '', sec = '';
+    if (staffId) { const sd = await col('staff').doc(String(staffId)).get(); if (!sd.exists) throw new Error('Personel bulunamadı'); const st = sd.data(); by = st.id || String(staffId); byName = st.name || ''; sec = st.sec || ''; }
+    else { auth_(pin); byName = clip(adminName, 40) || 'Yönetici'; by = 'adm'; sec = 'YÖNETİCİ'; }
+    const items = await masItems_(branch), ref = col('cfg').doc('masraf_' + branch), d = await ref.get(), x = d.exists ? d.data() : {}, list = x.list || [], added = []; let n = 0, sum = 0;
+    for (const l of lines) {
+      const name = clip(l.name, 40), qty = Math.min(100000, Number(l.qty) || 0), total = rr(l.total); if (!name || !(qty > 0) || !(total > 0) || total > 1000000) continue;
+      let unit = rr(l.unit); if (!(unit > 0)) unit = rr(total / qty);
+      let ex = items.find(o => norm_(o.name) === norm_(name));
+      if (!ex) { ex = { name: name, price: unit }; items.push(ex); list.push({ name: name, price: unit }); added.push(name); }   // listede yoksa fişteki fiyatıyla eklenir
+      const now = Date.now(), tt = Number(l.t) || 0, t = (tt > 0 && tt <= now + 36e5 && tt > now - 62 * 864e5) ? tt : now, id = Math.random().toString(36).slice(2, 10);
+      await col('masraf').doc(id).set(clean_({ id: id, branch: branch, item: ex.name, amount: total, qty: qty, unit: unit, note: 'Fiş', fis: clip(l.fis, 60), by: by, byName: byName, sec: sec, t: t, day: today_(new Date(t)) }));
+      n++; sum += total;
+    }
+    if (added.length) { x.list = list.slice(-60); await ref.set(clean_(x)); }
+    if (!n) throw new Error('Geçerli satır yok'); return { n: n, sum: rr(sum), added: added };
   },
   async listMasraf(branch, days) { branch = branch === 'mavi' ? 'mavi' : 'opt'; const since = Date.now() - (Number(days) || 31) * 864e5, q = await col('masraf').where('t', '>=', since).get(); return q.docs.map(d => d.data()).filter(x => x.branch === branch).sort((a, b) => b.t - a.t).slice(0, 400); },
   async masrafSil(id, staffId, pin) {
@@ -2743,6 +2788,7 @@ async function skAI(){
 function skJpeg(file,max){max=max||1280;return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);
   img.onload=()=>{const r=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.85).split(',')[1]);};
   img.onerror=()=>rej(new Error('Fotoğraf açılamadı'));img.src=u;});}
+window.__skAI=skAI;window.__skJpeg=skJpeg;
 const SK_RULES='Kurallar: Tarihler gün/ay/yıl sırasıdır (23/12/2028 = 2028-12-23). Bitişik 6 haneli GGAAYY biçimi de çok yaygındır: "170926 TETT:170327" demek üretim tarihi 17.09.2026, tavsiye edilen tüketim tarihi (TETT) 17.03.2027 demektir (170327 = 2027-03-17). TETT, SKT, EXP, Son Tüketim yazan tarih "expiry", ÜRT, PRD, Üretim yazan tarih "production" alanıdır. Sadece ay/yıl varsa ayın son gününü yaz. Üretim tarihini son kullanma tarihiyle karıştırma. Okuyamadığını uydurma, null yaz.';
 const skPrompt=()=>'Bu, bir bar/restoran malzemesinin (şişe, kutu, paket) etiket fotoğrafı. Etiketten şunları oku ve SADECE JSON döndür:\n{"name":"marka + ürün adı + hacim (yoksa null)","expiry":"son kullanma/tüketim tarihi YYYY-MM-DD (yoksa null)","production":"üretim tarihi YYYY-MM-DD (yoksa null)","group":"şu listeden en uygunu: '+skGroups().join(', ')+' (yoksa null)","match":"aşağıdaki MEVCUT ÜRÜN LİSTESİNDEN fotoğraftaki ürüne karşılık geleni listede yazdığı gibi AYNEN yaz; marka/çeşit/hacim açıkça uyuyorsa seç, emin değilsen null"}\n'+SK_RULES+'\nMEVCUT ÜRÜN LİSTESİ: '+skItems().map(i=>i.name).slice(0,700).join(' | ');
 const SK_EXP='Bu fotoğrafta bir ürünün (şişe, kutu, paket) üzerinde tarih yazıyor olabilir. SADECE JSON döndür:\n{"expiry":"son kullanma/tüketim tarihi YYYY-MM-DD, yoksa null","production":"üretim tarihi YYYY-MM-DD, yoksa null"}\n'+SK_RULES+' Sadece üretim tarihi varsa expiry null olsun.';
@@ -10173,7 +10219,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v98') v.textContent = 'v98'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v100') v.textContent = 'v100'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -10212,66 +10258,80 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v98'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v100'; } catch (e) {}
 })();
 
-// ===== v98: 💸 Masraf — birim fiyat × adet = toplam (canlı) · aylık tablo Excel ("ARALIK 2026 AYI MASRAFLARI") · kim yaptıysa adıyla =====
+// ===== v99: 💸 Masraf — GÜN GÜN liste · Simit/Ekmek sabit fiyat (sadece yönetici değiştirir) · eklenen ürün fiyatı sabitlenir · aylık gün gün tablo Excel =====
 (function () {
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const NZ = n => { try { return typeof nice === 'function' ? nice(n) : String(n || ''); } catch (e) { return String(n || ''); } };
   const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
   const tl = x => r2(x).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const tl0 = x => r2(x).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
   const pn = v => { let t = String(v || '').trim().replace(/\s/g, ''); if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); const n = parseFloat(t); return isFinite(n) ? n : 0; };
   const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'], AYA = ['Ocak', 'Subat', 'Mart', 'Nisan', 'Mayis', 'Haziran', 'Temmuz', 'Agustos', 'Eylul', 'Ekim', 'Kasim', 'Aralik'];
+  const GUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+  const TZ = 'Europe/Istanbul', p2 = n => (n < 10 ? '0' : '') + n;
   const meRec = () => ((typeof D !== 'undefined' && D && D.staff) || []).find(x => x.id == getMe());
   const isAdm = () => typeof M !== 'undefined' && M === 'y';
-  const TZ = 'Europe/Istanbul';
   const dayK = t => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ }).replace(/-/g, '');      // 20261206
   const monK = t => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);            // 2026-12
   const monLbl = k => { const a = String(k).split('-'); return AY[(+a[1] || 1) - 1] + ' ' + a[0]; };
+  const wd = (y, m, d) => GUN[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   window.masrafVis = () => {
     try { if (isAdm()) return true; const s = meRec(); if (!s) return false; const c = String(s.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I'); return /^(BAR|TEMIZ|RUNNER|KOMI)/.test(c); } catch (e) { return false; }
   };
-  const S = { items: [], all: [], sel: '', busy: false, note: '', mon: '', f: { a: '', q: '', n: '' } };
+  const S = { items: [], all: [], sel: '', busy: false, note: '', mon: '', q: '', n: '', p: '', fis: null };
   const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
-  const list31 = () => S.all.filter(x => x.t >= Date.now() - 31 * 864e5);
+  const itemOf = n => S.items.find(x => x.name === n);
   const monthsOf = () => { const m = {}; S.all.forEach(x => { m[monK(x.t)] = 1; }); m[monK(Date.now())] = 1; return Object.keys(m).sort().reverse(); };
   const html = () => {
-    const adm = isAdm(), me = adm ? 'adm' : String(getMe()), tk = dayK(Date.now()), base = ['simit', 'ekmek'], L31 = list31();
-    const chips = S.items.map(n => '<button type="button" class="mas-chip' + (S.sel === n ? ' on' : '') + '" data-n="' + E(n) + '" onclick="masSel(this.dataset.n)">' + E(n) + (adm && base.indexOf(String(n).toLocaleLowerCase('tr')) < 0 ? '<span class="mas-x" data-n="' + E(n) + '" onclick="event.stopPropagation();masDelItem(this.dataset.n)">✕</span>' : '') + '</button>').join('')
+    const adm = isAdm(), me = adm ? 'adm' : String(getMe()), tk = dayK(Date.now()), cm = monK(Date.now()), mk = S.mon || cm, it = itemOf(S.sel);
+    const chips = S.items.map(x => '<button type="button" class="mas-chip' + (S.sel === x.name ? ' on' : '') + '" data-n="' + E(x.name) + '" onclick="masSel(this.dataset.n)">' + E(x.name) + '<small>' + (x.price > 0 ? tl0(x.price) + ' ₺' : 'fiyat yok') + '</small>' + (adm && !x.base ? '<span class="mas-x" data-n="' + E(x.name) + '" onclick="event.stopPropagation();masDelItem(this.dataset.n)">✕</span>' : '') + '</button>').join('')
       + '<button type="button" class="mas-chip add" onclick="masAdd()">＋ Ekle</button>';
-    const form = S.sel ? '<div class="mas-form"><div style="font-weight:800;margin-bottom:8px">🛒 ' + E(S.sel) + '</div><div class="mas-row"><label>Birim fiyat (TL)<input id="mas_amt" inputmode="decimal" placeholder="0" oninput="masCalc()" value="' + E(S.f.a) + '"></label><label>Adet / miktar<input id="mas_qty" inputmode="decimal" placeholder="1" oninput="masCalc()" value="' + E(S.f.q) + '"></label></div><div class="mas-ttl" id="mas_ttl"></div><label>Not<input id="mas_note" maxlength="80" placeholder="isteğe bağlı" value="' + E(S.f.n) + '"></label><button type="button" class="mas-save" onclick="masSave()">💾 Kaydet</button></div>' : '<div class="mas-sub">Ne aldın? Ürünü seç, birim fiyatı ve adedi yaz, toplam otomatik hesaplanır.</div>';
-    const byDay = {}; L31.forEach(x => { const d = dayK(x.t); (byDay[d] = byDay[d] || []).push(x); });
-    const days = Object.keys(byDay).sort().reverse(), cm = monK(Date.now());
-    const sumToday = (byDay[tk] || []).reduce((a, x) => a + (Number(x.amount) || 0), 0), sumMon = S.all.filter(x => monK(x.t) === cm).reduce((a, x) => a + (Number(x.amount) || 0), 0);
+    let form = '<div class="mas-sub">Ne aldın? Ürünü seç, adedi yaz. Fiyat sabit, toplam otomatik hesaplanır.</div>';
+    if (it) {
+      const noP = !(it.price > 0) && !adm;
+      form = '<div class="mas-form"><div style="font-weight:800;margin-bottom:8px">🛒 ' + E(it.name) + '</div>'
+        + (adm ? '<div class="mas-row"><label>Birim fiyat (TL) · sadece yönetici<input id="mas_p" inputmode="decimal" placeholder="0" oninput="masCalc()" value="' + E(S.p !== '' ? S.p : (it.price > 0 ? String(it.price).replace('.', ',') : '')) + '"></label><button type="button" class="mas-up" onclick="masPrice()">Fiyatı güncelle</button></div>'
+          : (it.price > 0 ? '<div class="mas-price">Birim fiyat: <b>' + tl(it.price) + ' TL</b> <small>(sabit · fiyatı yönetici belirler)</small></div>' : '<div class="mas-warn">⚠ Bu ürünün fiyatını henüz yönetici belirlemedi</div>'))
+        + (noP ? '' : '<label>Adet / miktar<input id="mas_qty" inputmode="decimal" placeholder="1" oninput="masCalc()" value="' + E(S.q) + '"></label><div class="mas-ttl" id="mas_ttl"></div><label>Not<input id="mas_note" maxlength="80" placeholder="isteğe bağlı" value="' + E(S.n) + '"></label><button type="button" class="mas-save" onclick="masSave()">💾 Kaydet</button>') + '</div>';
+    }
+    // ---- gün gün liste (seçili ay) ----
+    const a = mk.split('-'), y = +a[0], mo = +a[1], last = mk === cm ? +dayK(Date.now()).slice(6, 8) : new Date(y, mo, 0).getDate();
+    const byDay = {}; S.all.filter(x => monK(x.t) === mk).forEach(x => { const d = dayK(x.t); (byDay[d] = byDay[d] || []).push(x); });
+    const sumToday = (byDay[tk] || []).reduce((q, x) => q + (Number(x.amount) || 0), 0), sumMon = Object.keys(byDay).reduce((q, d) => q + byDay[d].reduce((w, x) => w + (Number(x.amount) || 0), 0), 0);
     const tm = t => { try { return new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ }); } catch (e) { return ''; } };
-    const rows = days.map(d => {
-      const L = byDay[d], dl = d.slice(6, 8) + '.' + d.slice(4, 6) + '.' + d.slice(0, 4), tot = L.reduce((a, x) => a + (Number(x.amount) || 0), 0);
-      return '<div class="mas-day"><span>' + (d === tk ? 'Bugün · ' : '') + E(dl) + '</span><span>' + tl(tot) + ' TL</span></div>' + L.map(x => {
+    let rows = '';
+    for (let d = last; d >= 1; d--) {
+      const dk = a[0] + a[1] + p2(d), L = (byDay[dk] || []).slice().sort((u, v) => v.t - u.t), tot = L.reduce((q, x) => q + (Number(x.amount) || 0), 0);
+      rows += '<div class="mas-day' + (L.length ? '' : ' none') + '"><span>' + (dk === tk ? 'Bugün · ' : '') + p2(d) + '.' + a[1] + '.' + y + ' · ' + wd(y, mo, d) + '</span><span>' + (L.length ? tl(tot) + ' TL' : '—') + '</span></div>';
+      rows += L.map(x => {
         const can = adm || (String(x.by) === me && Date.now() - (x.t || 0) < 864e5), q = Number(x.qty) || 0, u = Number(x.unit) || 0;
         return '<div class="mas-r"><div class="mas-tm">' + E(tm(x.t)) + '</div><div class="mas-mi"><b>' + E(x.item) + (q > 0 && (q !== 1 || u) ? ' × ' + E(String(q).replace('.', ',')) : '') + '</b><small>👤 ' + E(NZ(x.byName || '—')) + (u && q > 1 ? ' · ' + tl(u) + ' TL/adet' : '') + (x.note ? ' · ' + E(x.note) : '') + '</small></div><div class="mas-am">' + tl(x.amount) + ' TL</div>' + (can ? '<button type="button" class="mas-d" data-i="' + E(x.id) + '" onclick="masSil(this.dataset.i)">✕</button>' : '') + '</div>';
       }).join('');
-    }).join('') || '<p class="mas-sub" style="text-align:center">Henüz masraf yok.</p>';
-    const mons = monthsOf(), xl = S.all.length ? '<div class="mas-xr"><select id="mas_mon" class="mas-sel">' + mons.map(k => '<option value="' + k + '"' + (k === (S.mon || cm) ? ' selected' : '') + '>' + E(monLbl(k)) + '</option>').join('') + '</select><button type="button" class="mas-xl" onclick="masXls()">⬇ Excel indir</button></div>' : '';
-    return '<div class="mas">' + (S.note ? '<div class="mas-note">' + E(S.note) + '</div>' : '') + '<div class="mas-items">' + chips + '</div>' + form
-      + '<div class="mas-tot"><div><b>' + tl(sumToday) + ' TL</b>Bugün</div><div><b>' + tl(sumMon) + ' TL</b>' + E(AY[+cm.slice(5, 7) - 1]) + ' ayı toplam</div></div>' + xl + rows + '</div>';
+    }
+    const mons = monthsOf(), xl = '<div class="mas-xr"><select id="mas_mon" class="mas-sel" onchange="masMon()">' + mons.map(k => '<option value="' + k + '"' + (k === mk ? ' selected' : '') + '>' + E(monLbl(k)) + '</option>').join('') + '</select><button type="button" class="mas-xl" onclick="masXls()">⬇ Excel indir</button></div>';
+    return '<div class="mas">' + (S.note ? '<div class="mas-note">' + E(S.note) + '</div>' : '') + (S.fis ? fisPanel() : '<button type="button" class="mas-cam" onclick="masFis()">📷 Fişi çek · ürün ve tutarı otomatik ekle</button>') + '<div class="mas-items">' + chips + '</div>' + form
+      + '<div class="mas-tot"><div><b>' + tl(sumToday) + ' TL</b>Bugün</div><div><b>' + tl(sumMon) + ' TL</b>' + E(AY[mo - 1]) + ' ayı toplam</div></div>' + xl + '<div class="mas-gh">📅 Gün gün · ' + E(monLbl(mk)) + '</div>' + rows + '</div>';
   };
   const draw = () => { const mf = document.getElementById('mf'); if (mf) { mf.innerHTML = html(); window.masCalc(); } };
-  const keep = () => { S.f = { a: val('mas_amt'), q: val('mas_qty'), n: val('mas_note') }; const m = document.getElementById('mas_mon'); if (m) S.mon = m.value; };
+  const keep = () => { S.q = val('mas_qty') || S.q; S.n = val('mas_note') || S.n; const p = document.getElementById('mas_p'); if (p) S.p = p.value; const m = document.getElementById('mas_mon'); if (m) S.mon = m.value; };
   window.masCalc = () => {
-    const e = document.getElementById('mas_ttl'); if (!e) return;
-    const u = pn(val('mas_amt')), q = pn(val('mas_qty')) || 1;
-    e.innerHTML = u > 0 ? 'Toplam: <b>' + tl(u * q) + ' TL</b>' + (q !== 1 ? ' <small>(' + tl(u) + ' × ' + String(q).replace('.', ',') + ')</small>' : '') : '<small>Birim fiyatı yaz, toplam burada görünür</small>';
+    const e = document.getElementById('mas_ttl'); if (!e) return; const it = itemOf(S.sel); if (!it) return;
+    const u = isAdm() && document.getElementById('mas_p') ? pn(val('mas_p')) : it.price, q = pn(val('mas_qty')) || 1;
+    e.innerHTML = u > 0 ? 'Toplam: <b>' + tl(u * q) + ' TL</b> <small>(' + tl(u) + ' × ' + String(q).replace('.', ',') + ')</small>' : '<small>Önce birim fiyatı yaz</small>';
   };
   const load = async () => { try { const r = await Promise.all([gs('masrafItems', B), gs('listMasraf', B, 100)]); S.items = r[0] || []; S.all = r[1] || []; } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Yüklenemedi'); } };
   const open = async () => { pop('💸 Masraf', '<p style="padding:16px">Yükleniyor…</p>'); const mo = document.getElementById('mo'), mc = document.getElementById('mc'); if (mo) mo.textContent = 'Kapat'; if (mc) mc.style.display = 'none'; await load(); draw(); };
-  window.masrafUI = () => { S.sel = ''; S.note = ''; S.mon = ''; S.f = { a: '', q: '', n: '' }; return open(); };
+  window.masrafUI = () => { S.sel = ''; S.note = ''; S.mon = ''; S.q = ''; S.n = ''; S.p = ''; S.fis = null; return open(); };
   window.masrafUI2 = open;
-  window.masSel = n => { keep(); S.sel = S.sel === n ? '' : n; S.note = ''; draw(); };
+  window.masMon = () => { keep(); draw(); };
+  window.masSel = n => { keep(); S.sel = S.sel === n ? '' : n; S.note = ''; S.q = ''; S.n = ''; S.p = ''; draw(); };
   window.masAdd = () => {
     keep();
-    ask('Yeni masraf ürünü', [{ label: 'Ürün adı' }], async v => {
-      try { const n = String(v[0] || '').trim(); if (!n) return; await gs('masrafAddItem', B, n); S.sel = n; S.note = '✅ “' + n + '” listeye eklendi'; } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Eklenemedi'); }
+    ask('Yeni masraf ürünü', [{ label: 'Ürün adı' }, { label: 'Birim fiyat (TL)', type: 'tel' }], async v => {
+      try { const n = String(v[0] || '').trim(), pr = pn(v[1]); if (!n) return; await gs('masrafAddItem', B, n, pr); S.sel = n; S.note = '✅ “' + n + '” ' + tl(pr) + ' TL fiyatıyla eklendi. Fiyatı artık sadece yönetici değiştirir.'; } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Eklenemedi'); }
       await open();
     }, 'Ekle');
   };
@@ -10280,16 +10340,23 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     try { await gs('masrafDelItem', B, n, PIN); if (S.sel === n) S.sel = ''; S.note = 'Ürün silindi'; } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Silinemedi'); }
     await load(); draw();
   };
+  window.masPrice = async () => {
+    keep(); const it = itemOf(S.sel), pr = pn(S.p); if (!it) return; if (!(pr > 0)) { S.note = '⚠ Birim fiyatı yaz'; draw(); return; }
+    try { await gs('masrafSetPrice', B, it.name, pr, PIN); S.note = '✅ ' + it.name + ' fiyatı ' + tl(pr) + ' TL yapıldı (bundan sonraki masraflar için)'; S.p = ''; await load(); } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Fiyat güncellenemedi'); }
+    draw();
+  };
   window.masSave = async () => {
-    if (S.busy) return; keep();
-    const u = pn(S.f.a), q = pn(S.f.q) || 1, total = r2(u * q);
-    if (!S.sel) { S.note = '⚠ Önce ürünü seç'; draw(); return; }
-    if (!(u > 0)) { S.note = '⚠ Birim fiyatı yaz'; draw(); return; }
+    if (S.busy) return; keep(); const it = itemOf(S.sel), q = pn(S.q) || 1;
+    if (!it) { S.note = '⚠ Önce ürünü seç'; draw(); return; }
+    let u = it.price;
+    if (isAdm()) { const np = pn(S.p); if (np > 0) u = np; }
+    if (!(u > 0)) { S.note = '⚠ Birim fiyat yok' + (isAdm() ? ' · yaz' : ' · yönetici belirlemeli'); draw(); return; }
     S.busy = true; const sb = document.querySelector('.mas-save'); if (sb) { sb.disabled = true; sb.style.opacity = '.6'; }
     try {
+      if (isAdm() && u !== it.price) await gs('masrafSetPrice', B, it.name, u, PIN);
       const an = (window.__ADM && window.__ADM.role !== 'owner' && window.__ADM.name) || 'Yönetici';
-      await gs('addMasraf', B, isAdm() ? '' : getMe(), S.sel, total, q, S.f.n, PIN, an, u);
-      S.note = '✅ ' + S.sel + (q !== 1 ? ' × ' + String(q).replace('.', ',') : '') + ' · toplam ' + tl(total) + ' TL kaydedildi'; S.sel = ''; S.f = { a: '', q: '', n: '' };
+      await gs('addMasraf', B, isAdm() ? '' : getMe(), it.name, 0, q, S.n, PIN, an, 0);
+      S.note = '✅ ' + it.name + (q !== 1 ? ' × ' + String(q).replace('.', ',') : '') + ' · toplam ' + tl(u * q) + ' TL kaydedildi'; S.sel = ''; S.q = ''; S.n = ''; S.p = '';
       await load();
     } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Kaydedilemedi'); }
     S.busy = false; draw();
@@ -10299,6 +10366,65 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     try { await gs('masrafSil', id, isAdm() ? '' : getMe(), PIN); S.note = 'Masraf silindi'; await load(); } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Silinemedi'); }
     draw();
   };
+  // ---- 📷 Fişten otomatik ekleme (Migros e-arşiv vb.): ürün + adet + birim fiyat + tutar; listede yoksa fiyatıyla eklenir ----
+  const fold = s => String(s || '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const titleC = s => String(s || '').trim().toLocaleLowerCase('tr').replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toLocaleUpperCase('tr'));
+  const fisPrompt = () => 'Bu, bir market/işletmeden alınan perakende satış fişi veya e-arşiv fatura bilgi fişinin fotoğrafı. Fotoğrafta birden fazla fiş yan yana olabilir; hepsini oku. SADECE JSON döndür:\n'
+    + '{"fisler":[{"fisNo":"FİŞ NO değeri yoksa null","tarih":"YYYY-MM-DD yoksa null","saat":"HH:MM yoksa null","toplam":sayı veya null,"satirlar":[{"ad":"fişte yazan ürün adı","eslesen":"MEVCUT ÜRÜNLER listesinden AYNI ürünse tam adı, değilse null","yeniAd":"listede yoksa temiz kısa ürün adı (ADET, AD, KG, GR ekini at; ilk harfler büyük)","adet":sayı,"birim":birim fiyat TL,"tutar":satır tutarı TL}]}]}\n'
+    + 'Kurallar: Ürün satırı genelde \"10 AD x 17.50 TL/AD\" ve altında ürün adı ile satır tutarı biçimindedir: adet=10, birim=17.50, tutar=175.00. TARİH gün/ay/yıl sırasıdır (05/12/2026 = 2026-12-05). '
+    + 'ARA TOPLAM, TOPKDV, KDV, TOPLAM, ödeme/banka/kart/POS, terminal, ref no, onay kodu, kasiyer, imza, adres satırlarını ürün sayma. Sayılar noktalı (17.50) ya da virgüllü (17,50) olabilir; JSON\'da nokta ondalıklı düz sayı yaz. Okuyamadığını null yaz. '
+    + 'MEVCUT ÜRÜNLER: ' + S.items.map(x => x.name).join(', ') + '.';
+  window.masFis = () => {
+    let e = document.getElementById('mas_cam');
+    if (!e) { e = document.createElement('input'); e.type = 'file'; e.accept = 'image/*'; e.id = 'mas_cam'; e.hidden = true; e.setAttribute('capture', 'environment'); e.onchange = function () { window.masFisPhoto(this); }; document.body.appendChild(e); }
+    e.click();
+  };
+  window.masFisPhoto = async inp => {
+    const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
+    keep(); S.fis = null; S.note = '⏳ Fiş okunuyor…'; draw();
+    try {
+      if (!window.__skAI || !window.__skJpeg) throw new Error('Fotoğraf okuma hazır değil, sayfayı yenile');
+      const jp = await window.__skJpeg(f, 2000), ask = await window.__skAI(), out = await ask(fisPrompt(), jp), lines = [];
+      (out && out.fisler || []).forEach(fi => {
+        const key = (fi.fisNo ? String(fi.fisNo) : '') + '|' + (fi.tarih || ''), dup = !!(fi.fisNo && S.all.some(x => x.fis === key));
+        let t = 0; if (fi.tarih) { const d = new Date(fi.tarih + 'T' + (/^\d{1,2}:\d{2}$/.test(fi.saat || '') ? (fi.saat.length === 4 ? '0' + fi.saat : fi.saat) : '12:00') + ':00+03:00').getTime(); if (isFinite(d)) t = d; }
+        (fi.satirlar || []).forEach(sa => {
+          const adet = Number(sa.adet) || 1; let birim = Number(sa.birim) || 0, tutar = Number(sa.tutar) || 0; if (!tutar && birim) tutar = r2(adet * birim); if (!birim && tutar) birim = r2(tutar / adet); if (!(tutar > 0)) return;
+          let ex = S.items.find(x => sa.eslesen && fold(x.name) === fold(sa.eslesen)) || S.items.find(x => { const a = fold(sa.ad), b = fold(x.name); return b && (a === b || (' ' + a + ' ').indexOf(' ' + b + ' ') >= 0); });
+          const nm = ex ? ex.name : titleC(sa.yeniAd || String(sa.ad || '').replace(/\b(adet|ad|kg|gr)\b/gi, '')) || 'Ürün';
+          const diff = ex && ex.price > 0 && Math.abs(ex.price - birim) > 0.009 ? 'Liste fiyatı ' + tl(ex.price) + ' TL · fişteki ' + tl(birim) + ' TL kaydedilir' : '';
+          lines.push({ name: nm, isNew: !ex, adet: adet, birim: r2(birim), tutar: r2(tutar), t: t, fis: key, dup: dup, on: !dup, meta: [fi.fisNo ? 'Fiş ' + fi.fisNo : '', fi.tarih ? fi.tarih.split('-').reverse().join('.') + (fi.saat ? ' ' + fi.saat : '') : '', diff].filter(Boolean).join(' · ') });
+        });
+      });
+      if (!lines.length) { S.note = '⚠ Fişte ürün satırı okunamadı. Daha yakından ve düz çekmeyi dene.'; draw(); return; }
+      S.fis = { lines: lines }; S.note = ''; draw();
+    } catch (e) { S.note = '⚠ Fiş okunamadı: ' + ((e && e.message) || 'bağlantı hatası'); draw(); }
+  };
+  const fisSum = () => S.fis.lines.reduce((q, l) => q + (l.on ? l.tutar : 0), 0);
+  const fisPanel = () => {
+    const F = S.fis;
+    return '<div class="mas-fis"><div style="font-weight:800;margin-bottom:6px">🧾 Fişten okunanlar · kontrol et</div>' + F.lines.map((l, i) => '<div class="mas-fl' + (l.dup ? ' dup' : '') + '"><label class="mas-fc"><input type="checkbox" ' + (l.on ? 'checked' : '') + ' onchange="masFisOn(' + i + ',this.checked)"><b>' + E(l.name) + '</b>' + (l.isNew ? '<span class="mas-new">Yeni · fiyatıyla listeye eklenecek</span>' : '') + (l.dup ? '<span class="mas-dupb">daha önce kaydedilmiş</span>' : '') + '</label><div class="mas-fr"><label>Adet<input inputmode="decimal" value="' + E(String(l.adet).replace('.', ',')) + '" oninput="masFisEd(' + i + ',\'q\',this.value)"></label><label>Birim (TL)<input inputmode="decimal" value="' + E(String(l.birim).replace('.', ',')) + '" oninput="masFisEd(' + i + ',\'u\',this.value)"></label><div class="mas-ft" id="mfl_' + i + '">' + tl(l.tutar) + ' TL</div></div>' + (l.meta ? '<small>' + E(l.meta) + '</small>' : '') + '</div>').join('')
+      + '<div class="mas-ttl">Toplam: <b id="mfs">' + tl(fisSum()) + ' TL</b></div><div style="display:flex;gap:8px"><button type="button" class="mas-up" style="flex:1;background:#6b7280" onclick="masFisCancel()">İptal</button><button type="button" class="mas-save" style="flex:2;margin:0" onclick="masFisSave()">✅ Kaydet</button></div></div>';
+  };
+  window.masFisOn = (i, v) => { if (S.fis && S.fis.lines[i]) { S.fis.lines[i].on = !!v; const e = document.getElementById('mfs'); if (e) e.textContent = tl(fisSum()) + ' TL'; } };
+  window.masFisEd = (i, k, v) => {
+    const l = S.fis && S.fis.lines[i]; if (!l) return; const n = pn(v);
+    if (k === 'q') l.adet = n > 0 ? n : 1; else l.birim = n;
+    l.tutar = r2(l.adet * l.birim); const e = document.getElementById('mfl_' + i); if (e) e.textContent = tl(l.tutar) + ' TL'; const s2 = document.getElementById('mfs'); if (s2) s2.textContent = tl(fisSum()) + ' TL';
+  };
+  window.masFisCancel = () => { S.fis = null; S.note = ''; draw(); };
+  window.masFisSave = async () => {
+    if (S.busy || !S.fis) return; const L = S.fis.lines.filter(l => l.on && l.tutar > 0 && l.adet > 0);
+    if (!L.length) { S.note = '⚠ Kaydedilecek satır seçili değil'; draw(); return; }
+    S.busy = true;
+    try {
+      const an = (window.__ADM && window.__ADM.role !== 'owner' && window.__ADM.name) || 'Yönetici';
+      const r = await gs('addMasrafFis', B, isAdm() ? '' : getMe(), L.map(l => ({ name: l.name, qty: l.adet, unit: l.birim, total: l.tutar, t: l.t, fis: l.fis })), PIN, an);
+      S.note = '✅ ' + r.n + ' ürün · toplam ' + tl(r.sum) + ' TL kaydedildi' + (r.added && r.added.length ? ' · listeye eklendi: ' + r.added.join(', ') : ''); S.fis = null; S.sel = '';
+      await load();
+    } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Kaydedilemedi'); }
+    S.busy = false; draw();
+  };
   const loadEJ = () => new Promise((res, rej) => {
     if (window.ExcelJS) return res(window.ExcelJS);
     const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
@@ -10306,60 +10432,89 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   });
   window.masXls = async () => {
     try {
-      keep(); const mk = S.mon || monK(Date.now());
-      const L = S.all.filter(x => monK(x.t) === mk).sort((a, b) => a.t - b.t);
+      keep(); const mk = S.mon || monK(Date.now()), cm = monK(Date.now());
+      const L = S.all.filter(x => monK(x.t) === mk).sort((u, v) => u.t - v.t);
       if (!L.length) { S.note = '⚠ ' + monLbl(mk) + ' ayında masraf yok'; draw(); return; }
       S.note = 'Excel hazırlanıyor…'; draw();
-      const EJ = await loadEJ(), br = B == 'mavi' ? 'Mavi Bahçe' : 'Optimum', mname = monLbl(mk), yr = mk.slice(0, 4);
+      const EJ = await loadEJ(), br = B == 'mavi' ? 'Mavi Bahçe' : 'Optimum', mname = monLbl(mk), a = mk.split('-'), y = +a[0], mo = +a[1];
+      const nDays = mk === cm ? +dayK(Date.now()).slice(6, 8) : new Date(y, mo, 0).getDate();
       const wb = new EJ.Workbook(), ws = wb.addWorksheet('Masraflar', { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
       ws.views = [{ showGridLines: false }];
-      [12, 8, 26, 10, 16, 16, 26].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-      const bd = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }, FN = 'Arial';
+      const bd = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }, FN = 'Arial', nf = '#,##0.00';
       const st = (c, o) => { o = o || {}; c.font = { name: FN, size: o.size || 11, bold: !!o.bold, color: { argb: o.color || 'FF111111' } }; c.alignment = { horizontal: o.h || 'center', vertical: 'middle', wrapText: !!o.wrap }; if (o.fill) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.fill } }; if (o.bd !== false) c.border = bd; if (o.nf) c.numFmt = o.nf; };
-      ws.mergeCells('A1:G1'); ws.getCell('A1').value = mname.toLocaleUpperCase('tr') + ' AYI MASRAFLARI'; st(ws.getCell('A1'), { size: 18, bold: true, fill: 'FFFFC000', bd: false }); ws.getRow(1).height = 34;
-      ws.mergeCells('A2:G2'); ws.getCell('A2').value = br + ' · Happy Moon\'s'; st(ws.getCell('A2'), { size: 11, color: 'FF6B7280', bd: false }); ws.getRow(2).height = 20;
-      const H = ['TARİH', 'SAAT', 'ÜRÜN', 'ADET', 'BİRİM FİYAT (TL)', 'TUTAR (TL)', 'MASRAFI YAPAN']; const hr = 4;
-      H.forEach((t, i) => { const c = ws.getCell(hr, i + 1); c.value = t; st(c, { bold: true, fill: 'FFD9D9D9', size: 11 }); }); ws.getRow(hr).height = 24;
-      const nf = '#,##0.00';
-      L.forEach((x, i) => {
-        const r = hr + 1 + i, q = Number(x.qty) || 1, u = Number(x.unit) || (q ? (Number(x.amount) || 0) / q : 0);
-        const dts = new Date(x.t).toLocaleDateString('tr-TR', { timeZone: TZ }), tms = new Date(x.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
-        ws.getCell(r, 1).value = dts; ws.getCell(r, 2).value = tms; ws.getCell(r, 3).value = x.item + (x.note ? ' (' + x.note + ')' : ''); ws.getCell(r, 4).value = q;
-        ws.getCell(r, 5).value = r2(u); ws.getCell(r, 6).value = { formula: 'D' + r + '*E' + r, result: r2(Number(x.amount) || 0) }; ws.getCell(r, 7).value = NZ(x.byName || '');
-        for (let c = 1; c <= 7; c++) st(ws.getCell(r, c), { h: c === 3 || c === 7 ? 'left' : 'center', nf: c === 5 || c === 6 ? nf : undefined, bold: c === 6, color: c === 6 ? 'FFB91C1C' : undefined });
-      });
-      const p1 = hr + 1, pN = hr + L.length, sr = pN + 1, tot = L.reduce((a, x) => a + (Number(x.amount) || 0), 0);
-      ws.mergeCells(sr, 1, sr, 5); ws.getCell(sr, 1).value = 'TOPLAM :'; st(ws.getCell(sr, 1), { bold: true, h: 'right', size: 12, fill: 'FFFFC000' });
-      for (let c = 2; c <= 5; c++) st(ws.getCell(sr, c), { fill: 'FFFFC000' });
-      ws.getCell(sr, 6).value = { formula: 'SUM(F' + p1 + ':F' + pN + ')', result: r2(tot) }; st(ws.getCell(sr, 6), { bold: true, size: 12, fill: 'FFFFC000', nf: nf }); st(ws.getCell(sr, 7), { fill: 'FFFFC000' }); ws.getRow(sr).height = 26;
-      // Özet: ürüne göre · kişiye göre
-      const grp = f => { const m = {}; L.forEach(x => { const n = f(x); m[n] = m[n] || { q: 0, a: 0 }; m[n].q += Number(x.qty) || 0; m[n].a += Number(x.amount) || 0; }); return Object.keys(m).sort((a, b) => m[b].a - m[a].a).map(n => [n, m[n].q, r2(m[n].a)]); };
-      let r = sr + 3;
-      [['ÜRÜNE GÖRE', 'ÜRÜN', grp(x => x.item)], ['KİŞİYE GÖRE', 'MASRAFI YAPAN', grp(x => NZ(x.byName || '—'))]].forEach(sec => {
-        ws.mergeCells(r, 1, r, 7); ws.getCell(r, 1).value = sec[0]; st(ws.getCell(r, 1), { bold: true, h: 'left', size: 12, bd: false }); r++;
-        ws.mergeCells(r, 1, r, 3); ws.getCell(r, 1).value = sec[1]; ws.getCell(r, 4).value = 'ADET'; ws.mergeCells(r, 5, r, 6); ws.getCell(r, 5).value = 'TUTAR (TL)';
-        [1, 2, 3, 4, 5, 6].forEach(c => st(ws.getCell(r, c), { bold: true, fill: 'FFD9D9D9' })); r++;
-        sec[2].forEach(row => {
-          ws.mergeCells(r, 1, r, 3); ws.getCell(r, 1).value = row[0]; ws.getCell(r, 4).value = row[1]; ws.mergeCells(r, 5, r, 6); ws.getCell(r, 5).value = row[2];
-          [1, 2, 3, 4, 5, 6].forEach(c => st(ws.getCell(r, c), { h: c <= 3 ? 'left' : 'center', nf: c >= 5 ? nf : undefined })); r++;
+      const title = (w, last, t1, t2) => { w.mergeCells(1, 1, 1, last); w.getCell(1, 1).value = t1; st(w.getCell(1, 1), { size: 18, bold: true, fill: 'FFFFC000', bd: false }); w.getRow(1).height = 34; w.mergeCells(2, 1, 2, last); w.getCell(2, 1).value = t2; st(w.getCell(2, 1), { size: 11, color: 'FF6B7280', bd: false }); w.getRow(2).height = 20; };
+      // ---- Sayfa 1: gün gün masraf tablosu ----
+      [12, 8, 26, 10, 16, 16, 26].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      title(ws, 7, mname.toLocaleUpperCase('tr') + ' AYI MASRAFLARI', br + " · Happy Moon's · gün gün");
+      const hr = 4; ['TARİH', 'SAAT', 'ÜRÜN', 'ADET', 'BİRİM FİYAT (TL)', 'TUTAR (TL)', 'MASRAFI YAPAN'].forEach((t, i) => { const c = ws.getCell(hr, i + 1); c.value = t; st(c, { bold: true, fill: 'FFD9D9D9' }); }); ws.getRow(hr).height = 24;
+      const byD = {}; L.forEach(x => { const d = dayK(x.t); (byD[d] = byD[d] || []).push(x); });
+      let r = hr + 1; const dayTot = [];
+      Object.keys(byD).sort().forEach(dk => {
+        const first = r, dd = +dk.slice(6, 8);
+        byD[dk].forEach(x => {
+          const q = Number(x.qty) || 1, u = Number(x.unit) || (Number(x.amount) || 0) / q, tms = new Date(x.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+          ws.getCell(r, 1).value = p2(dd) + '.' + a[1] + '.' + y; ws.getCell(r, 2).value = tms; ws.getCell(r, 3).value = x.item + (x.note ? ' (' + x.note + ')' : ''); ws.getCell(r, 4).value = q; ws.getCell(r, 5).value = r2(u);
+          ws.getCell(r, 6).value = { formula: 'D' + r + '*E' + r, result: r2(Number(x.amount) || 0) }; ws.getCell(r, 7).value = NZ(x.byName || '');
+          for (let c = 1; c <= 7; c++) st(ws.getCell(r, c), { h: c === 3 || c === 7 ? 'left' : 'center', nf: c === 5 || c === 6 ? nf : undefined, bold: c === 6, color: c === 6 ? 'FFB91C1C' : undefined });
+          r++;
         });
-        r++;
+        const dsum = byD[dk].reduce((q, x) => q + (Number(x.amount) || 0), 0);
+        ws.mergeCells(r, 1, r, 5); ws.getCell(r, 1).value = p2(dd) + '.' + a[1] + '.' + y + ' ' + wd(y, mo, dd) + ' · GÜN TOPLAMI'; st(ws.getCell(r, 1), { bold: true, h: 'right', fill: 'FFFFF2CC' });
+        for (let c = 2; c <= 5; c++) st(ws.getCell(r, c), { fill: 'FFFFF2CC' });
+        ws.getCell(r, 6).value = { formula: 'SUM(F' + first + ':F' + (r - 1) + ')', result: r2(dsum) }; st(ws.getCell(r, 6), { bold: true, fill: 'FFFFF2CC', nf: nf }); st(ws.getCell(r, 7), { fill: 'FFFFF2CC' });
+        dayTot.push({ cell: 'F' + r, v: dsum }); r++;
+      });
+      const tot = L.reduce((q, x) => q + (Number(x.amount) || 0), 0);
+      ws.mergeCells(r, 1, r, 5); ws.getCell(r, 1).value = mname.toLocaleUpperCase('tr') + ' AYI TOPLAM :'; st(ws.getCell(r, 1), { bold: true, h: 'right', size: 12, fill: 'FFFFC000' });
+      for (let c = 2; c <= 5; c++) st(ws.getCell(r, c), { fill: 'FFFFC000' });
+      ws.getCell(r, 6).value = { formula: dayTot.map(d => d.cell).join('+'), result: r2(tot) }; st(ws.getCell(r, 6), { bold: true, size: 12, fill: 'FFFFC000', nf: nf }); st(ws.getCell(r, 7), { fill: 'FFFFC000' }); ws.getRow(r).height = 26;
+      // ---- Sayfa 2: Gün Gün (gün × ürün) ----
+      const prods = []; L.forEach(x => { if (prods.indexOf(x.item) < 0) prods.push(x.item); });
+      const w2 = wb.addWorksheet('Gün Gün'); w2.views = [{ showGridLines: false }];
+      const nc = 2 + prods.length + 1; w2.getColumn(1).width = 12; w2.getColumn(2).width = 13; prods.forEach((p, i) => { w2.getColumn(3 + i).width = 15; }); w2.getColumn(nc).width = 16;
+      title(w2, nc, mname.toLocaleUpperCase('tr') + ' · GÜN GÜN MASRAF', br + " · Happy Moon's · tutar (TL)");
+      ['TARİH', 'GÜN'].concat(prods.map(x => x.toLocaleUpperCase('tr')), ['GÜN TOPLAMI']).forEach((t, i) => { const c = w2.getCell(4, i + 1); c.value = t; st(c, { bold: true, fill: 'FFD9D9D9', wrap: true }); }); w2.getRow(4).height = 26;
+      const zf = '#,##0.00;-#,##0.00;"-"';
+      for (let d = 1; d <= nDays; d++) {
+        const rr = 4 + d, dk = a[0] + a[1] + p2(d), E1 = byD[dk] || [], wk = wd(y, mo, d);
+        w2.getCell(rr, 1).value = p2(d) + '.' + a[1] + '.' + y; w2.getCell(rr, 2).value = wk; const sun = wk === 'Pazar';
+        st(w2.getCell(rr, 1), { fill: sun ? 'FFFEE2E2' : undefined }); st(w2.getCell(rr, 2), { fill: sun ? 'FFFEE2E2' : undefined });
+        prods.forEach((p, i) => { const v = r2(E1.filter(x => x.item === p).reduce((q, x) => q + (Number(x.amount) || 0), 0)); w2.getCell(rr, 3 + i).value = v; st(w2.getCell(rr, 3 + i), { nf: zf, fill: sun ? 'FFFEE2E2' : undefined }); });
+        const cl = i => w2.getCell(rr, i).address; w2.getCell(rr, nc).value = { formula: prods.length ? 'SUM(' + cl(3) + ':' + cl(2 + prods.length) + ')' : '0', result: r2(E1.reduce((q, x) => q + (Number(x.amount) || 0), 0)) };
+        st(w2.getCell(rr, nc), { bold: true, nf: zf, color: 'FFB91C1C', fill: sun ? 'FFFEE2E2' : undefined });
+      }
+      const tr = 5 + nDays; w2.mergeCells(tr, 1, tr, 2); w2.getCell(tr, 1).value = 'TOPLAM :'; st(w2.getCell(tr, 1), { bold: true, fill: 'FFFFC000', size: 12 }); st(w2.getCell(tr, 2), { fill: 'FFFFC000' });
+      for (let i = 0; i <= prods.length; i++) { const col = 3 + i, c1 = w2.getCell(5, col).address, c2 = w2.getCell(4 + nDays, col).address; const sv = i < prods.length ? L.filter(x => x.item === prods[i]).reduce((q, x) => q + (Number(x.amount) || 0), 0) : tot; w2.getCell(tr, col).value = { formula: 'SUM(' + c1 + ':' + c2 + ')', result: r2(sv) }; st(w2.getCell(tr, col), { bold: true, fill: 'FFFFC000', nf: nf, size: 12 }); }
+      w2.getRow(tr).height = 26;
+      // ---- Sayfa 3: Özet (ürüne / kişiye göre) ----
+      const w3 = wb.addWorksheet('Özet'); w3.views = [{ showGridLines: false }]; [28, 10, 16].forEach((w, i) => { w3.getColumn(i + 1).width = w; });
+      title(w3, 3, mname.toLocaleUpperCase('tr') + ' · ÖZET', br + " · Happy Moon's");
+      const grp = f => { const m = {}; L.forEach(x => { const n = f(x); m[n] = m[n] || { q: 0, a: 0 }; m[n].q += Number(x.qty) || 0; m[n].a += Number(x.amount) || 0; }); return Object.keys(m).sort((u, v) => m[v].a - m[u].a).map(n => [n, m[n].q, r2(m[n].a)]); };
+      let q3 = 4;
+      [['ÜRÜN', grp(x => x.item)], ['MASRAFI YAPAN', grp(x => NZ(x.byName || '—'))]].forEach(sec => {
+        ['' + sec[0], 'ADET', 'TUTAR (TL)'].forEach((t, i) => { const c = w3.getCell(q3, i + 1); c.value = t; st(c, { bold: true, fill: 'FFD9D9D9' }); }); q3++;
+        sec[1].forEach(row => { w3.getCell(q3, 1).value = row[0]; w3.getCell(q3, 2).value = row[1]; w3.getCell(q3, 3).value = row[2]; st(w3.getCell(q3, 1), { h: 'left' }); st(w3.getCell(q3, 2)); st(w3.getCell(q3, 3), { nf: nf }); q3++; });
+        w3.getCell(q3, 1).value = 'TOPLAM'; w3.getCell(q3, 3).value = r2(tot); st(w3.getCell(q3, 1), { bold: true, h: 'left', fill: 'FFFFC000' }); st(w3.getCell(q3, 2), { fill: 'FFFFC000' }); st(w3.getCell(q3, 3), { bold: true, fill: 'FFFFC000', nf: nf }); q3 += 2;
       });
       const buf = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'Masraf_' + br.replace(/\s/g, '') + '_' + AYA[+mk.slice(5, 7) - 1] + '_' + yr + '.xlsx';
-      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), lk = document.createElement('a');
+      lk.href = URL.createObjectURL(blob); lk.download = 'Masraf_' + br.replace(/\s/g, '') + '_' + AYA[mo - 1] + '_' + y + '.xlsx';
+      document.body.appendChild(lk); lk.click(); setTimeout(() => { URL.revokeObjectURL(lk.href); lk.remove(); }, 4000);
       S.note = '✅ ' + mname + ' ayı Excel indirildi'; draw();
     } catch (e) { S.note = '⚠ Excel hazırlanamadı: ' + ((e && e.message) || ''); draw(); }
   };
   const css = '.mas{background:#fff;color:#111;border-radius:14px;padding:12px;text-align:left}.mas-sub{font-size:12.5px;color:#6b7280;margin:2px 0 10px}.mas-note{background:#dcfce7;color:#166534;border-radius:10px;padding:8px;margin-bottom:8px;font-weight:700}'
-    + '.mas-items{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.mas-chip{border:2px solid #d1d5db;background:#f9fafb;color:#111;border-radius:999px;padding:10px 16px;font-size:15px;font-weight:700;margin:0}.mas-chip.on{border-color:#f59e0b;background:#fef3c7}.mas-chip.add{border-style:dashed;color:#0369a1;background:#f0f9ff;border-color:#7dd3fc}.mas-x{margin-left:8px;color:#dc2626;font-weight:800}'
-    + '.mas-form{background:#f3f4f6;border-radius:12px;padding:10px;margin-bottom:12px}.mas-form label{display:block;font-size:12px;color:#4b5563;font-weight:700;flex:1}.mas-form input{width:100%;box-sizing:border-box;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;font-size:16px;margin-top:3px;background:#fff;color:#111}.mas-row{display:flex;gap:8px;margin-bottom:8px}'
-    + '.mas-ttl{background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:10px;padding:9px;margin-bottom:8px;text-align:center;font-size:15px;color:#065f46}.mas-ttl b{font-size:20px}.mas-ttl small{color:#6b7280}'
+    + '.mas-items{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.mas-chip{border:2px solid #d1d5db;background:#f9fafb;color:#111;border-radius:16px;padding:8px 14px;font-size:15px;font-weight:700;margin:0;line-height:1.2}.mas-chip small{display:block;font-size:11px;color:#6b7280;font-weight:600}.mas-chip.on{border-color:#f59e0b;background:#fef3c7}.mas-chip.add{border-style:dashed;color:#0369a1;background:#f0f9ff;border-color:#7dd3fc;align-self:center}.mas-x{margin-left:8px;color:#dc2626;font-weight:800}'
+    + '.mas-form{background:#f3f4f6;border-radius:12px;padding:10px;margin-bottom:12px}.mas-form label{display:block;font-size:12px;color:#4b5563;font-weight:700;flex:1}.mas-form input{width:100%;box-sizing:border-box;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;font-size:16px;margin-top:3px;background:#fff;color:#111}.mas-row{display:flex;gap:8px;margin-bottom:8px;align-items:flex-end}'
+    + '.mas-price{background:#fff;border:1.5px solid #e5e7eb;border-radius:10px;padding:9px;margin-bottom:8px;font-size:14px}.mas-price small{color:#6b7280}.mas-warn{background:#fef3c7;border:1.5px solid #fcd34d;border-radius:10px;padding:9px;font-weight:700;color:#92400e}.mas-up{margin:0;padding:11px 10px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-weight:800;font-size:13px;white-space:nowrap}'
+    + '.mas-ttl{background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:10px;padding:9px;margin:8px 0;text-align:center;font-size:15px;color:#065f46}.mas-ttl b{font-size:20px}.mas-ttl small{color:#6b7280}'
     + '.mas-save{width:100%;margin:10px 0 0;padding:12px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-size:16px;font-weight:800}.mas-tot{display:flex;gap:8px;margin-bottom:8px}.mas-tot div{flex:1;background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:8px;text-align:center;font-size:12px;color:#6b7280}.mas-tot b{display:block;font-size:17px;color:#9a3412}'
     + '.mas-xr{display:flex;gap:8px;margin:0 0 4px}.mas-sel{flex:1;min-width:0;border:1.5px solid #cbd5e1;border-radius:12px;padding:10px;font-size:14px;font-weight:700;background:#fff;color:#111;margin:0}.mas-xl{flex:1.3;margin:0;padding:10px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-weight:800;font-size:14px}'
-    + '.mas-day{font-weight:800;font-size:13px;margin:12px 0 2px;display:flex;justify-content:space-between;color:#111}.mas-r{display:flex;gap:8px;align-items:center;border-top:1px solid #e5e7eb;padding:8px 0}.mas-tm{font-size:11px;color:#6b7280;width:38px}.mas-mi{flex:1;min-width:0}.mas-mi b{font-size:14px}.mas-mi small{display:block;color:#6b7280;font-size:11.5px}.mas-am{font-weight:800;color:#b91c1c;white-space:nowrap}.mas-d{border:0;background:#fee2e2;color:#b91c1c;border-radius:8px;width:28px;height:28px;font-weight:800;margin:0}';
-  const old = document.getElementById('v96mas'); if (old) old.remove();
-  const st = document.createElement('style'); st.id = 'v98mas'; st.textContent = css; document.head.appendChild(st);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v98'; } catch (e) {}
+    + '.mas-gh{font-weight:800;font-size:14px;margin:14px 0 2px;color:#111}.mas-day{font-weight:800;font-size:13px;margin:10px 0 2px;display:flex;justify-content:space-between;color:#111;background:#f3f4f6;border-radius:8px;padding:6px 8px}.mas-day.none{background:#fafafa;color:#9ca3af;font-weight:600}'
+    + '.mas-r{display:flex;gap:8px;align-items:center;border-top:1px solid #e5e7eb;padding:8px 0}.mas-tm{font-size:11px;color:#6b7280;width:38px}.mas-mi{flex:1;min-width:0}.mas-mi b{font-size:14px}.mas-mi small{display:block;color:#6b7280;font-size:11.5px}.mas-am{font-weight:800;color:#b91c1c;white-space:nowrap}.mas-d{border:0;background:#fee2e2;color:#b91c1c;border-radius:8px;width:28px;height:28px;font-weight:800;margin:0}'
+    + '.mas-cam{width:100%;margin:0 0 10px;padding:13px;border:2px dashed #0ea5e9;border-radius:14px;background:#f0f9ff;color:#0369a1;font-size:15px;font-weight:800}.mas-fis{background:#f0f9ff;border:1.5px solid #7dd3fc;border-radius:12px;padding:10px;margin-bottom:12px}.mas-fl{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:8px;margin-bottom:8px}.mas-fl.dup{opacity:.65;background:#fafafa}.mas-fc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}.mas-fc input{width:20px;height:20px;margin:0}.mas-new{font-size:11px;font-weight:800;color:#065f46;background:#d1fae5;border-radius:999px;padding:2px 8px}.mas-dupb{font-size:11px;font-weight:800;color:#92400e;background:#fef3c7;border-radius:999px;padding:2px 8px}'
+    + '.mas-fr{display:flex;gap:8px;align-items:flex-end;margin-top:6px}.mas-fr label{flex:1;font-size:11.5px;color:#4b5563;font-weight:700}.mas-fr input{width:100%;box-sizing:border-box;border:1.5px solid #cbd5e1;border-radius:8px;padding:8px;font-size:15px;margin-top:2px;background:#fff;color:#111}.mas-ft{flex:1.1;text-align:right;font-weight:800;color:#b91c1c;font-size:15px;padding-bottom:8px;white-space:nowrap}.mas-fl small{display:block;color:#6b7280;font-size:11px;margin-top:4px}';
+  ['v96mas', 'v98mas'].forEach(i => { const o = document.getElementById(i); if (o) o.remove(); });
+  const st0 = document.createElement('style'); st0.id = 'v99mas'; st0.textContent = css; document.head.appendChild(st0);
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v100'; } catch (e) {}
 })();
