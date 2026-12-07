@@ -664,6 +664,21 @@ const API = {
     if (!staffId) auth_(pin); else { const x = d.data(); if (String(x.by) !== String(staffId) || Date.now() - (x.t || 0) > 864e5) throw new Error('Sadece kendi masrafını ve 24 saat içinde silebilirsin'); }
     await ref.delete(); return true;
   },
+  async zayiGet(branch, ym) {
+    branch = branch === 'mavi' ? 'mavi' : 'opt'; ym = String(ym || '').replace(/[^0-9]/g, '').slice(0, 6); if (ym.length !== 6) throw new Error('Ay geçersiz');
+    const d = await col('cfg').doc('zayi_' + branch + '_' + ym).get(); return d.exists ? (d.data() || {}) : {};
+  },
+  async zayiSave(branch, ym, day, changes, staffId, pin, adminName) {
+    branch = branch === 'mavi' ? 'mavi' : 'opt'; ym = String(ym || '').replace(/[^0-9]/g, '').slice(0, 6); day = Number(day);
+    if (ym.length !== 6 || !(day >= 1 && day <= 31)) throw new Error('Tarih geçersiz');
+    const keys = Object.keys(changes || {}); if (!keys.length) return 0; if (keys.length > 400) throw new Error('Çok fazla satır');
+    let by = '';
+    if (staffId) { const sd = await col('staff').doc(String(staffId)).get(); if (!sd.exists) throw new Error('Personel bulunamadı'); by = String(sd.data().name || ''); }
+    else { auth_(pin); by = String(adminName || 'Yönetici').slice(0, 40); }
+    const upd = {}; keys.forEach(k => { if (!/^[0-9A-Za-z_]{1,40}$/.test(k)) return; const v = Number(changes[k]); upd[k] = (changes[k] === null || changes[k] === '' || !(v > 0) || v > 100000) ? firebase.firestore.FieldValue.delete() : Math.round(v * 100) / 100; });
+    const last = {}; last[String(day)] = { by: by, t: Date.now() }; const days = {}; days[String(day)] = upd;
+    await col('cfg').doc('zayi_' + branch + '_' + ym).set({ days: days, last: last }, { merge: true }); return keys.length;
+  },
   async staffPinState(id) {                           // kişinin şifresi belirlenmiş mi
     id = String(id || '').slice(0, 40); if (!id) return { has: false, t: 0 };
     const d = await col('cfg').doc('spin_' + id).get();
@@ -2312,6 +2327,7 @@ async function renderPg(cache,vv0,ret){
       else{await barCfg();
         if(BARTAB=='skt'){sktSub();acts=b('skXls()','⬇ Excel','')+b('skImport()','📥 Listeyi aktar','an');}
         else if(BARTAB=='depo'||BARTAB=='env'){await window.bdLoad();acts=BARTAB=='depo'?b('barDpNew()','＋ Depoya yeni ürün','an'):b('barEnvNew()','＋ Bara yeni ürün','an');}
+        else if(BARTAB=='zayi'){await window.zayiLoad();acts=b('zayiXls()','⬇ Excel','')+b('zayiSave()','💾 Kaydet','an');}
         else{await barLoad(false);acts=b('barShops()','✏️ Mağazaları düzenle','an');}
         body=barHtml();}
     }else if(v=='gm'){
@@ -2403,8 +2419,8 @@ function barHtml(){
   const names=barNames();
   if(!BAR.who||names.indexOf(BAR.who)<0){const me=((D&&D.staff)||[]).find(x=>x.id==getMe()),n=me?nice(me.name):'';BAR.who=names.indexOf(n)>-1?n:'';}
   let h='<div class="bcard"><label>İşlemi yapan (sadece bar personeli)</label><select onchange="barSet(\'who\',this.value)"><option value="">— seç —</option>'+names.map(n=>'<option'+(n==BAR.who?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select>'+(names.length?'':'<div class="bs">Bar personeli yok. Yönetici, aşağıdaki “Bar personeli” kutusundan ekler.</div>')+'</div>';
-  h+='<div class="seg" style="margin-bottom:12px"><button class="'+(BARTAB=='shop'?'on':'')+'" onclick="barTab(\'shop\')">🏪 Mağaza</button><button class="'+(BARTAB=='skt'?'on':'')+'" onclick="barTab(\'skt\')">📅 SKT</button><button class="'+(BARTAB=='depo'?'on':'')+'" onclick="barTab(\'depo\')">📦 Depo</button><button class="'+(BARTAB=='env'?'on':'')+'" onclick="barTab(\'env\')">🥃 Envanter</button></div>';
-  h+=BARTAB=='skt'?sktShell():BARTAB=='depo'?window.bdDepoHtml():BARTAB=='env'?window.bdEnvHtml():barShopHtml();
+  h+='<div class="seg" style="margin-bottom:12px"><button class="'+(BARTAB=='shop'?'on':'')+'" onclick="barTab(\'shop\')">🏪 Mağaza</button><button class="'+(BARTAB=='skt'?'on':'')+'" onclick="barTab(\'skt\')">📅 SKT</button><button class="'+(BARTAB=='depo'?'on':'')+'" onclick="barTab(\'depo\')">📦 Depo</button><button class="'+(BARTAB=='env'?'on':'')+'" onclick="barTab(\'env\')">🥃 Envanter</button><button class="'+(BARTAB=='zayi'?'on':'')+'" onclick="barTab(\'zayi\')">🗑️ Zayi</button></div>';
+  h+=BARTAB=='skt'?sktShell():BARTAB=='depo'?window.bdDepoHtml():BARTAB=='env'?window.bdEnvHtml():BARTAB=='zayi'?window.zayiHtml():barShopHtml();
   if(M=='y')h+=barAdminCard();
   return h;
 }
@@ -10266,7 +10282,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v103') v.textContent = 'v103'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v104') v.textContent = 'v104'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -10305,7 +10321,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v103'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v104'; } catch (e) {}
 })();
 
 // ===== v99: 💸 Masraf — GÜN GÜN liste · Simit/Ekmek sabit fiyat (sadece yönetici değiştirir) · eklenen ürün fiyatı sabitlenir · aylık gün gün tablo Excel =====
@@ -10576,7 +10592,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   css += '.mas-camr{display:flex;gap:8px;margin-bottom:10px}.mas-camr .mas-cam{flex:1;margin:0;padding:12px 6px;font-size:14px}.mas-pastb{background:#fee2e2;color:#b91c1c;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:4px}.mas-form input[type=date],.mas-fd input{width:100%;box-sizing:border-box;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;font-size:16px;margin-top:3px;background:#fff;color:#111}.mas-fd{display:block;font-size:12px;color:#4b5563;font-weight:700;margin:6px 0}.mas-dp{margin:0 0 0 6px;border:0;background:#0ea5e9;color:#fff;border-radius:8px;width:26px;height:24px;font-weight:800;font-size:14px;line-height:1}';
   ['v96mas', 'v98mas'].forEach(i => { const o = document.getElementById(i); if (o) o.remove(); });
   const st0 = document.createElement('style'); st0.id = 'v99mas'; st0.textContent = css; document.head.appendChild(st0);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v103'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v104'; } catch (e) {}
 })();
 
 // ===== v103: 📊 Firebase kullanımı (sadece ana yönetici) — tahmini depolama / bu cihazın okuma-yazma sayacı / performans ipuçları =====
@@ -10656,5 +10672,125 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     + '.fb-t{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}.fb-t th,.fb-t td{border-bottom:1px solid #e5e7eb;padding:5px 4px;text-align:left}.fb-t th{color:#6b7280;font-size:11px}.fb-btn{width:100%;margin:10px 0 4px;padding:11px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-weight:800;font-size:14px}'
     + '.fb-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fb-grid div{background:#f3f4f6;border-radius:10px;padding:8px;text-align:center;font-size:11.5px;color:#6b7280}.fb-grid b{display:block;font-size:16px;color:#111}.fb-ul{margin:4px 0 8px 18px;padding:0;font-size:12.5px;color:#374151}.fb-ul li{margin:3px 0}';
   const st = document.createElement('style'); st.id = 'v103fb'; st.textContent = css; document.head.appendChild(st);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v103'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v104'; } catch (e) {}
+})();
+
+// ===== v104: 🗑️ Bar Zayi — şablondaki BAR ZAYİ listesi, boş sayfa; gün gün giriş · aylık toplam · Excel (şablon düzeni) =====
+(function () {
+  const ZC = [{"c":"BEYAZ ŞARAPLAR","i":[["ŞB ANCRYA NARİNCE","150.01.08.021","CL"],["ŞB ANCYRA SAUVIGNON BLANC","150.01.08.023","CL"],["ŞB ANGORA BEYAZ 37 CL","150.01.08.001","Adet"],["ŞB ANGORA BEYAZ 75CL","150.01.08.002","CL"],["ŞB ÇANKAYA 37 CL","150.01.08.006","Adet"],["ŞB ÇANKAYA 75 CL","150.01.08.007","CL"],["ŞB GATTO NEGRO CHARDNY","150.01.08.012","CL"],["ŞB KOCABAĞ EMİR","150.01.08.024","Adet"],["ŞB MONTES SAU. BLNC","150.01.08.013","CL"],["ŞB NATALE VERGA PİNOT GRİGİO","150.01.08.015","CL"],["ŞB PASCAL BCHRD CHABLİS","150.01.08.016","CL"],["ŞB SANTA HELENA CHARD","150.01.08.014","CL"],["ŞB SARTORİ PİNOT GRİGİO","150.01.08.022","CL"],["ŞB SELECTION BEYAZ","150.01.08.011","CL"]]},{"c":"KIRMIZI ŞARAPLAR","i":[["ŞK ANCYRA BOĞAZKERE","150.01.09.001","CL"],["ŞK ANCYRA CAB. SAUV. SHIRAZ","150.01.09.002","CL"],["ŞK ANCYRA KALECİKKARASI","150.01.09.003","CL"],["ŞK ANCYRA MERLOT","150.01.09.004","CL"],["ŞK ANCYRA ÖKÜZGÖZÜ","150.01.09.005","CL"],["ŞK ANGORA KIRMIZI 37 CL","150.01.09.008","Adet"],["ŞK ANGORA KIRMIZI 75 CL","150.01.09.007","CL"],["ŞK BORDEAUX BARON DE LSTC","150.01.09.028","CL"],["ŞK CASTELLANİ CHİANTİ CLASSİCO","150.01.09.034","CL"],["ŞK EGEO BLEND","150.01.09.027","CL"],["ŞK GATO NEGRO CAB. SAUV","150.01.09.029","CL"],["ŞK GATO NEGRO CARMENERE","150.01.09.031","CL"],["ŞK KAİKEN MALBEC","150.01.09.036","CL"],["ŞK KOCABAĞ ÖKÜZGÖZÜ","150.01.09.039","Adet"],["ŞK MAN VİNTERS TRMET PİNOTAGE","150.01.09.032","CL"],["ŞK MONTES MALBEC","150.01.09.038","CL"],["ŞK MONTES MERLOT","150.01.09.030","CL"],["ŞK SANTA HELENA SHİRAZ","150.01.09.037","CL"],["ŞK SELECTION KIRMIZI 75 CL","150.01.09.021","CL"],["ŞK VİNA ALİAGA TEMP.CABERNT","150.01.09.035","CL"],["ŞK YAKUT 37 CL","150.01.09.025","Adet"],["ŞK YAKUT 75 CL","150.01.09.026","CL"]]},{"c":"ROZE ŞARAPLAR","i":[["ŞR ANCYRA BLUSH","150.01.10.012","CL"],["ŞR GATO NEGRO ROSE","150.01.10.009","CL"],["ŞR LAL","150.01.10.004","CL"],["ŞR MONCIGALE BY BLASH","150.01.10.006","CL"],["ŞR ROSATO","150.01.10.010","CL"],["ŞR SARTORDİ VERONA BLUSH","150.01.10.008","CL"],["ŞR SULTANİYE","150.01.10.007","CL"],["ŞR VİNA ALİAGA GRENACH","150.01.10.011","CL"]]},{"c":"BOURBON&SCOTCH","i":[["VİSK BALLANTINES","150.01.02.001","CL"],["VİSK CHIVAS REGAL","150.01.02.002","CL"],["VİSK CUTTY SHARK","150.01.02.003","CL"],["VİSK GLANMORANGE","150.01.02.010","CL"],["VİSK JACK DANIELS","150.01.02.005","CL"],["VİSK J&B","150.01.02.004","CL"],["VİSK JIM BEAM","150.01.02.006","CL"],["VİSK JOHNIE WALKER RED","150.01.02.008","CL"],["VİSK JOHNIE WALKR BLACK","150.01.02.007","CL"],["VİSK MACALLAN","150.01.02.009","CL"]]},{"c":"BİRALAR","i":[["BECKS","150.01.01.001","Adet"],["BOMONTİ","150.01.01.002","Adet"],["BOMONTİ FİLTRESİZ 50 CL","150.01.01.003","Adet"],["BOMONTİ RED ALE 33 CL","150.01.01.021","Adet"],["BUDWEISER","150.01.01.004","Adet"],["CORONA 33,5 CL","150.01.01.030","Adet"],["EFES BUD 33 CL","150.01.01.026","Adet"],["EFES FIÇI","150.01.01.006","CL"],["EFES LIGHT","150.01.01.007","Adet"],["EFES MALT 50 CL","150.01.01.009","Adet"],["EFES ÖZEL SERİ","150.01.01.032","Adet"],["EFES PASTÖRSÖZ 50 CL","150.01.01.020","Adet"],["EFES ŞİŞE","150.01.01.010","Adet"],["EFES ŞİŞE 30 CL ART SERİSİ","150.01.01.027","Adet"],["EFES ŞİŞE 50 LİK +1","150.01.01.031","Adet"],["GUİNNESS DRAUGHT","150.01.01.014","Adet"],["HEFE-WEİZEN NATURAL WHEAT","150.01.01.029","Adet"],["HEINEKEN","150.01.01.011","Adet"],["MİLLER","150.01.01.013","Adet"],["SALVATOR","150.01.01.028","Adet"],["EFES ŞİŞE 50 LİK","150.01.01.031","Adet"]]},{"c":"KONYAK","i":[["KONYAK HENNESY","150.01.03.002","CL"],["KONYAK MARTEL","150.01.03.003","CL"],["KONYAK REMMY MARTİN","150.01.03.004","CL"],["RAKI","150.01.03.001","CL"]]},{"c":"TEKİLA & RUM","i":[["RUM","150.01.05.002","CL"],["RUM  BLACK","150.01.05.001","CL"],["TEKİLA GOLD","150.01.05.004","CL"],["TEKİLA SLVER","150.01.05.003","CL"]]},{"c":"VERMUT","i":[["VERMUT BIANCO","150.01.06.001","CL"],["VERMUT DRY","150.01.06.002","CL"],["VERMUT ROSSO","150.01.06.003","CL"]]},{"c":"VOTKA & CİN","i":[["CİN","150.01.07.001","CL"],["CİN BOMBAY","150.01.07.004","CL"],["VOTKA","150.01.07.002","CL"],["VOTKA  MEYVELİ","150.01.07.003","CL"]]},{"c":"LİKÖRLER","i":[["LİKÖR AMARETTO","150.01.04.001","CL"],["LİKÖR APEROL","150.01.04.019","CL"],["LİKÖR ARCHERS","150.01.04.002","CL"],["LİKÖR BAILEYS - BAKERS","150.01.04.003","CL"],["LİKÖR BALLS BLUE","150.01.04.015","CL"],["LİKÖR BATIDA DE COCO","150.01.04.004","CL"],["LİKÖR BOLS BLUE","150.01.04.018","CL"],["LİKÖR CAMPARI","150.01.04.005","CL"],["LİKÖR CARDİNAL MELAON","150.01.04.006","CL"],["LİKÖR CARDİNAL PEACH","150.01.04.016","CL"],["LİKÖR COINTREAU","150.01.04.007","CL"],["LİKÖR DRAMBUİE","150.01.04.008","CL"],["LİKÖR GRAND MARNİER","150.01.04.009","CL"],["LİKÖR JAGERMAİSTER","150.01.04.017","CL"],["LİKÖR KAHLUA","150.01.04.010","CL"],["LİKÖR MALIBU","150.01.04.011","CL"],["LİKÖR SAFARI","150.01.04.012","CL"],["LİKÖR TİA MARİA","150.01.04.013","CL"],["LİKÖR YERLİ (JEST PORTAKAL)","150.01.04.014","CL"]]},{"c":"SICAK İÇECEKLER","i":[["ADA ÇAYI","150.02.01.021","Gram"],["ÇAY BİTKİ","150.02.01.019","Adet"],["ÇAY CHAİ TEA LATTE","150.02.01.031","Gram"],["ÇAY ÇİLEK","150.02.01.029","Gram"],["ÇAY DEMLİK POŞET","150.02.01.002","Gram"],["ÇAY EARLY GREY","150.02.01.026","Gram"],["ÇAY ELMA & TARÇIN","150.02.01.024","Gram"],["ÇAY HUBİSCUS","150.02.01.033","Gram"],["ÇAY KARAMEL","150.02.01.030","Gram"],["ÇAY KIRMIZI ORMAN MYV.","150.02.01.025","Gram"],["ÇAY KUŞBURNU","150.02.01.027","Gram"],["ÇAY MAVİ KELEBEK","150.02.01.034","Gram"],["ÇAY VANİLYA","150.02.01.022","Gram"],["ÇAY YEŞİL","150.02.01.023","Gram"],["FRENCH VANİLYA","150.02.01.009","Gram"],["HAZELNUT","150.02.01.010","Gram"],["IHLAMUR","150.02.01.020","Gram"],["IRIŞ CREAM","150.02.01.011","Gram"],["KAHVE ÇEKİRDEK","150.02.01.012","Gram"],["KAHVE NESCAFE","150.02.01.013","Gram"],["MATCHA TOZ","150.02.01.032","Gram"],["SAHLEP","150.02.01.014","Gram"],["SICAK ÇİKOLATA","150.02.01.015","Gram"],["SWİS CHOCOLATE","150.02.01.016","Gram"],["TÜRK KAHVE","150.02.01.017","Gram"],["TÜRK KAHVE D.SAKIZLI","150.02.01.018","Gram"],["KAHVE FİLTRE LİKİT","150.02.01.035","Mililitre"]]},{"c":"SOĞUK İÇECEKLER","i":[["AYRAN KUTU","150.02.02.001","Adet"],["COCA COLA 1 LT PET","150.02.02.037","Adet"],["COLA BOŞ KASA","150.02.02.040","Kasa"],["COLA LIGHT ŞİŞE","150.02.02.003","Adet"],["COLA ŞİŞE","150.02.02.002","Adet"],["COLA ZERO ŞİŞE","150.02.02.004","Adet"],["DAMACANA SU","150.02.02.011","Mililitre"],["FANTA 1 LT PET","150.02.02.038","Adet"],["FANTA  ŞİŞE","150.02.02.031","Adet"],["FUSTEA LİMON  ŞİŞE","150.02.02.008","Adet"],["FUSTEA ŞEFTALİ ŞİŞE","150.02.02.007","Adet"],["LİMONATA","150.02.02.013","Mililitre"],["MSU ANANAS 1 LT","150.02.02.020","Mililitre"],["MSU ELMA 1 LT","150.02.02.021","Mililitre"],["MSU KARIŞIK 1 LT","150.02.02.023","Mililitre"],["MSU KAYISI 1 LT","150.02.02.022","Mililitre"],["MSU NAR 1 LT","150.02.02.024","Mililitre"],["MSU PORTAKAL 1 LT","150.02.02.025","Mililitre"],["MSU ŞEFTALİ 1 LT","150.02.02.026","Mililitre"],["MSU VİŞNE 1 LT","150.02.02.027","Mililitre"],["PERSONEL İÇECEK","150.02.02.015","Mililitre"],["PORTAKAL SUYU TAZE","150.02.02.039","CL"],["REDBULL","150.02.02.012","Adet"],["REDBULL BLUE EDİTİON","150.02.02.043","Adet"],["REDBULL LİME EDİTİON","150.02.02.044","Adet"],["REDBULL SPICY GINGER","150.02.02.047","Adet"],["REDBULL SUGAR FREE","150.02.02.041","Adet"],["REDBULL WHİTE EDİTİON","150.02.02.045","Adet"],["REDBULL YELLOW EDİTİON","150.02.02.042","Adet"],["SCHWEPS LİMON  ŞİŞE","150.02.02.010","Adet"],["SCHWEPS MANDALİNA  ŞİŞE","150.02.02.009","Adet"],["SODA ELMALI","150.02.02.036","Adet"],["SODA LİMONLU","150.02.02.034","Adet"],["SODA PREMİUM","150.02.02.018","Adet"],["SODA SADE","150.02.02.016","Adet"],["SPRİTE   ŞİŞE","150.02.02.032","Adet"],["SU 330 ML CAM ŞİŞE","150.02.02.017","Adet"],["TONİK","150.02.02.019","Adet"],["CAPPY KARIŞIK KUTU 330 ML","150.02.02.053","Adet"],["CAPPY KAYISI KUTU 330 ML","150.02.02.054","Adet"],["CAPPY PORTAKAL KUTU 330 ML","150.02.02.055","Adet"],["CAPPY ŞEFTALİ KUTU 330 ML","150.02.02.057","Adet"],["CAPPY VİŞNE KUTU 330 ML","150.02.02.056","Adet"],["COLA KUTU 330 ML","150.02.02.045","Adet"],["COLA LİGHT KUTU 330 ML","150.02.02.046","Adet"],["COLA LİGHT POSTMİX 10 LT","150.02.02.061","Litre"],["COLA NORMAL POSTMİX  20 LT","150.02.02.059","Litre"],["COLA ZERO KUTU 330 ML","150.02.02.051","Adet"],["COLA ZERO POSTMİX 10 LT","150.02.02.060","Litre"],["FANTA KUTU 330 ML","150.02.02.047","Adet"],["FANTA POSTMİX 10 LT","150.02.02.062","Litre"],["FUSTEA LİMON KUTU 330 ML","150.02.02.049","Adet"],["FUSTEA LİMON POSTMİX 10 LT","150.02.02.065","Litre"],["FUSTEA ŞEFTALİ KUTU 330 ML","150.02.02.048","Adet"],["FUSTEA ŞEFTALİ POSTMİX 10 LT","150.02.02.064","Litre"],["KARBONDİOKSİT GAZ CO2 POSTMİX","150.02.02.066","Tüp"],["KETÇAP 9 GR LIK PAKET","150.04.01.051","Adet"],["MAYONEZ 10 GR LIK PAKET","150.04.01.052","Adet"],["SPRİTE KUTU 330 ML","150.02.02.050","Adet"],["SPRİTE POSTMİX 10 LT","150.02.02.063","Litre"],["SU PET 500 ML","150.02.02.052","Adet"]]},{"c":"KOKTEYL ŞURUPLARI","i":[["BUBBLE TEA ELMA","150.02.03.021","Gram"],["BUBBLE TEA ÇİLEK","150.02.03.022","Gram"],["BUBBLE TEA MANGO","150.02.03.023","Gram"],["BUBBLE TEA YABAN MERSİNİ","150.02.03.024","Gram"],["PÜRE MANGO","150.02.03.017","Gram"],["PÜRE PASSION FRUIT","150.02.03.016","Gram"],["PÜRE SATSUMA(MANDALİNA BODRUM)","150.03.20.043","Gram"],["PÜRE ŞEFTALİ","150.03.20.041","Gram"],["PÜRE YEŞİL ELMA","150.03.20.042","Gram"],["ŞURUP BLUE","150.02.03.001","CL"],["ŞURUP ÇİKOLATA","150.02.03.002","CL"],["ŞURUP ÇİLEK","150.02.03.003","CL"],["ŞURUP ELMA","150.02.03.015","CL"],["ŞURUP FINDIK","150.02.03.009","CL"],["ŞURUP GRANADİNE","150.02.03.004","CL"],["ŞURUP HİNDİSTAN","150.02.03.010","CL"],["ŞURUP KARAMEL","150.02.03.005","CL"],["ŞURUP KARPUZ","150.02.03.011","CL"],["ŞURUP KAVUN","150.02.03.006","CL"],["ŞURUP KİWİ","150.02.03.007","CL"],["ŞURUP LİME","150.02.03.018","CL"],["ŞURUP LİMON","150.02.03.012","CL"],["ŞURUP MUZ","150.02.03.008","CL"],["ŞURUP MÜRVER ÇİÇEĞİ","150.02.03.025","CL"],["ŞURUP NANE","150.02.03.013","CL"],["ŞURUP SWEET SOUR MİX","150.02.03.020","CL"],["ŞURUP VANİLYA","150.02.03.014","CL"],["ŞURUP ZENCEFİL","150.03.20.052","CL"]]},{"c":"BAHARAT","i":[["BAH ANASON YILDIZ","150.03.19.038","Gram"],["BAH KARANFİL","150.03.19.010","Gram"],["BAH TARÇIN ÇUBUK","150.03.19.039","Gram"],["BAH TARÇIN TOZ","150.03.19.022","Gram"]]},{"c":"ŞEKER","i":[["ŞEKER ESMER STİCK","150.03.09.006","Adet"],["ŞEKER KÜP","150.03.09.004","Adet"],["ŞEKER STİCK","150.03.09.005","Adet"]]},{"c":"SOSLAR","i":[["SOS ACI SOS SERVİS","150.03.20.021","Gram"],["SOS BARBEKÜ SERVİS","150.03.20.033","Gram"],["SOS HARDAL SERVIS","150.03.20.032","Gram"],["SOS HARDAL TANE CAM","150.03.20.011","Gram"],["SOS KETÇAP SERVİS","150.03.20.030","Gram"],["SOS MAYONEZ SERVİS","150.03.20.031","Gram"],["SOS SOYA SERVİS","150.03.20.003","Gram"],["SOS PAKET KETÇAP 9 GR LIK","150.03.20.046","Adet"],["SOS PAKET LİMON SUYU 6 GR LIK","150.03.20.048","Adet"],["SOS PAKET MAYONEZ 10 GR LIK","150.03.20.047","Adet"]]},{"c":"PEYNİR SÜT ÜRÜN","i":[["SÜT KREMA ŞEKERLİ","150.03.06.030","Gram"]]},{"c":"YAĞLAR","i":[["YAĞ PAKET ZEYTİN YAĞ 6 GR  LIK","150.03.10.010","Adet"]]},{"c":"EK MALZEMELER","i":[["BETİPÖR BİSKÜVİ","150.03.17.021","Gram"],["ÇİKOLATA BAR İÇİN","150.03.17.020","Gram"],["ÇİKOLATA ÇUBUKLARI","150.03.17.032","Adet"],["ÇİKOLATALI GOFRET","150.03.17.028","Adet"],["DONDURMA KULAH MİNİ","150.03.17.030","Adet"],["KEK KÜÇÜK","150.03.17.029","Adet"],["LOKUM ÇİKOLATALI","150.03.17.005","Gram"],["MARSHMALLOW","150.03.17.022","Gram"],["PAMUK ŞEKERİ","150.03.17.031","Gram"]]},{"c":"KURUYEMİŞ","i":[["KRYM ANTEP FISTIK KABUKLU","150.03.13.003","Gram"],["KRYM BADEM","150.03.13.004","Gram"],["KRYM ÇİLEK KURUSU DİLİMLİ","150.03.13.024","Gram"],["KRYM FINDIK BÜTÜN","150.03.13.005","Gram"],["KRYM FINDIK PİRİNÇ","150.03.13.025","Gram"],["KRYM FISTIK TUZLU","150.03.13.006","Gram"],["KRYM KABAK ÇEKİRDEK","150.03.13.022","Gram"],["KRYM PİRİNÇ ANTEP","150.03.13.026","Gram"],["KRYM PORTAKAL KURU DİLİMLİ","150.03.13.023","Gram"],["KRYM YER FISTIĞI PARÇALI","150.03.13.010","Gram"]]}];
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NZ = n => { try { return typeof nice === 'function' ? nice(n) : String(n || ''); } catch (e) { return String(n || ''); } };
+  const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'], AYA = ['Ocak', 'Subat', 'Mart', 'Nisan', 'Mayis', 'Haziran', 'Temmuz', 'Agustos', 'Eylul', 'Ekim', 'Kasim', 'Aralik'];
+  const GUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'], GK = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+  const TZ = 'Europe/Istanbul', p2 = n => (n < 10 ? '0' : '') + n;
+  const isAdm = () => typeof M !== 'undefined' && M === 'y';
+  const nowISO = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });           // 2026-12-07
+  const dim = (y, m) => new Date(y, m, 0).getDate();
+  const wk = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  // ürün anahtarları: stok kodu ('.' → '_'), aynı kod tekrar ederse son ek
+  const seen = {}, CATS = ZC.map(c => ({ n: c.c, it: c.i.map(x => { let k = String(x[1] || x[0]).replace(/[^0-9A-Za-z]/g, '_'); if (seen[k]) { seen[k]++; k += '_' + seen[k]; } else seen[k] = 1; return { k: k, n: x[0], code: x[1], u: x[2] }; }) }));
+  const fold = s => String(s || '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o');
+  const iso0 = nowISO().split('-');
+  const Z = { y: +iso0[0], m: +iso0[1], day: +iso0[2], data: { days: {}, last: {} }, ym: '', dirty: {}, q: '', open: {}, busy: false, note: '' };
+  const ymOf = () => Z.y + p2(Z.m);
+  const dayData = d => (Z.data.days && Z.data.days[String(d)]) || {};
+  const isCur = () => Z.y === +iso0[0] && Z.m === +iso0[1];
+  const qv = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : 0; };
+  const fmtN = n => (Math.round(n * 100) / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+  const monthTotal = k => { let t = 0; const ds = Z.data.days || {}; Object.keys(ds).forEach(d => { if (+d === Z.day && Object.prototype.hasOwnProperty.call(Z.dirty, k)) t += qv(Z.dirty[k]); else t += Number(ds[d][k]) || 0; }); if (!(String(Z.day) in ds) && Object.prototype.hasOwnProperty.call(Z.dirty, k)) t += qv(Z.dirty[k]); return t; };
+  window.zayiLoad = async force => {
+    const ym = ymOf(); if (!force && Z.ym === ym) return;
+    try { const d = await gs('zayiGet', B, ym); Z.data = { days: (d && d.days) || {}, last: (d && d.last) || {} }; Z.ym = ym; Z.dirty = {}; }
+    catch (e) { Z.note = '⚠ ' + ((e && e.message) || 'Yüklenemedi'); Z.data = { days: {}, last: {} }; Z.ym = ym; }
+  };
+  const dirtyN = () => Object.keys(Z.dirty).length;
+  const flush = async () => {      // bekleyen değişiklikleri kaydet
+    if (!dirtyN() || Z.busy) return true;
+    Z.busy = true;
+    try {
+      const ch = {}; Object.keys(Z.dirty).forEach(k => { const v = qv(Z.dirty[k]); ch[k] = v > 0 ? v : null; });
+      const an = (window.__ADM && window.__ADM.role !== 'owner' && window.__ADM.name) || 'Yönetici';
+      await gs('zayiSave', B, ymOf(), Z.day, ch, isAdm() ? '' : getMe(), PIN, an);
+      const dd = Z.data.days[String(Z.day)] = Z.data.days[String(Z.day)] || {};
+      Object.keys(ch).forEach(k => { if (ch[k] === null) delete dd[k]; else dd[k] = ch[k]; });
+      if (!Object.keys(dd).length) delete Z.data.days[String(Z.day)];
+      Z.data.last[String(Z.day)] = { by: isAdm() ? an : (((D && D.staff) || []).find(x => x.id == getMe()) || {}).name || '', t: Date.now() };
+      Z.dirty = {}; Z.note = '✅ ' + Z.day + ' ' + AY[Z.m - 1] + ' zayi kaydedildi'; Z.busy = false; return true;
+    } catch (e) { Z.note = '⚠ Kaydedilemedi: ' + ((e && e.message) || 'bağlantı'); Z.busy = false; return false; }
+  };
+  const redraw = () => { try { window.barTab('zayi'); } catch (e) {} };   // Bar sayfasını yeniden çizer (barRe ile aynı yol)
+  window.zayiSave = async () => { await flush(); redraw(); };
+  window.zayiDay = async d => { if (d === Z.day) return; await flush(); if (isCur() && d > +iso0[2]) return; Z.day = d; Z.q = ''; Z.note = ''; redraw(); };
+  window.zayiStep = async n => { let d = Z.day + n; if (d < 1 || d > dim(Z.y, Z.m) || (isCur() && d > +iso0[2])) return; await window.zayiDay(d); };
+  window.zayiToday = async () => { await flush(); Z.y = +iso0[0]; Z.m = +iso0[1]; Z.day = +iso0[2]; Z.note = ''; Z.q = ''; await window.zayiLoad(); redraw(); };
+  window.zayiMon = async n => {
+    let y = Z.y, m = Z.m + n; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    if (y > +iso0[0] || (y === +iso0[0] && m > +iso0[1])) return; if ((+iso0[0] - y) * 12 + (+iso0[1] - m) > 12) return;
+    await flush(); Z.y = y; Z.m = m; Z.day = (y === +iso0[0] && m === +iso0[1]) ? +iso0[2] : 1; Z.note = ''; Z.q = ''; await window.zayiLoad(); redraw();
+  };
+  window.zayiIn = (k, v) => {
+    Z.dirty[k] = v; const n = document.getElementById('zy_cnt'); if (n) n.textContent = dirtyN() ? '💾 Kaydet (' + dirtyN() + ' değişiklik)' : '💾 Kaydet';
+    const t = document.getElementById('zt_' + k); if (t) t.textContent = fmtN(monthTotal(k));
+  };
+  window.zayiQ = v => { Z.q = v; const e = document.getElementById('zy_list'); if (e) e.innerHTML = listHtml(); };
+  window.zayiTog = i => { Z.open[i] = !Z.open[i]; const e = document.getElementById('zy_list'); if (e) e.innerHTML = listHtml(); };
+  const listHtml = () => {
+    const dd = dayData(Z.day), q = fold(Z.q.trim());
+    return CATS.map((c, ci) => {
+      const its = q ? c.it.filter(x => fold(x.n).indexOf(q) >= 0 || fold(x.code).indexOf(q) >= 0) : c.it; if (!its.length) return '';
+      const cnt = c.it.filter(x => { const v = Object.prototype.hasOwnProperty.call(Z.dirty, x.k) ? qv(Z.dirty[x.k]) : Number(dd[x.k]) || 0; return v > 0; }).length, open = q || Z.open[ci] || cnt > 0;
+      return '<div class="zy-cat"><button type="button" class="zy-ch" onclick="zayiTog(' + ci + ')"><span>' + (open ? '▾' : '▸') + ' ' + E(c.n) + '</span><em>' + (cnt ? cnt + ' ürün' : its.length) + '</em></button>'
+        + (open ? its.map(x => { const has = Object.prototype.hasOwnProperty.call(Z.dirty, x.k), v = has ? Z.dirty[x.k] : (dd[x.k] != null ? dd[x.k] : ''), mt = monthTotal(x.k);
+          return '<div class="zy-r' + (qv(v) > 0 ? ' on' : '') + '"><div class="zy-n"><b>' + E(x.n) + '</b><small>' + E(x.code) + ' · ' + E(x.u) + ' · ay toplamı <span id="zt_' + x.k + '">' + fmtN(mt) + '</span></small></div><input inputmode="decimal" placeholder="—" value="' + E(String(v).replace('.', ',')) + '" oninput="zayiIn(\'' + x.k + '\',this.value)"><span class="zy-u">' + E(x.u) + '</span></div>'; }).join('') : '') + '</div>';
+    }).join('') || '<p class="zy-sub" style="text-align:center">Ürün bulunamadı</p>';
+  };
+  window.zayiHtml = () => {
+    const nD = dim(Z.y, Z.m), ds = Z.data.days || {}, td = dayData(Z.day), nz = Object.keys(td).length, last = (Z.data.last || {})[String(Z.day)];
+    const maxD = isCur() ? +iso0[2] : nD, strip = Array.from({ length: nD }, (_, i) => i + 1).map(d => '<button type="button" class="zy-d' + (d === Z.day ? ' on' : '') + (Object.keys(ds[String(d)] || {}).length ? ' has' : '') + (d > maxD ? ' off' : '') + (wk(Z.y, Z.m, d) === 0 ? ' sun' : '') + '"' + (d > maxD ? ' disabled' : ' onclick="zayiDay(' + d + ')"') + '><small>' + GK[wk(Z.y, Z.m, d)] + '</small>' + d + '</button>').join('');
+    const lt = last ? ' · son kayıt: ' + E(NZ(last.by || '')) + ' ' + new Date(last.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ }) : '';
+    return '<div class="zy">' + (Z.note ? '<div class="zy-note">' + E(Z.note) + '</div>' : '')
+      + '<div class="zy-mon"><button type="button" onclick="zayiMon(-1)">◀</button><b>' + AY[Z.m - 1] + ' ' + Z.y + '</b><button type="button" onclick="zayiMon(1)">▶</button><button type="button" class="zy-td" onclick="zayiToday()">Bugün</button></div>'
+      + '<div class="zy-strip" id="zy_strip">' + strip + '</div>'
+      + '<div class="zy-dh"><button type="button" onclick="zayiStep(-1)">◀ Önceki gün</button><div><b>' + Z.day + ' ' + AY[Z.m - 1] + ' · ' + GUN[wk(Z.y, Z.m, Z.day)] + '</b><small>' + (nz ? nz + ' ürün zayi' : 'Henüz zayi yok') + lt + '</small></div><button type="button" onclick="zayiStep(1)">Sonraki gün ▶</button></div>'
+      + '<input class="zy-q" placeholder="🔍 Ürün ara (ad veya stok kodu)" value="' + E(Z.q) + '" oninput="zayiQ(this.value)">'
+      + '<div id="zy_list">' + listHtml() + '</div>'
+      + '<div class="zy-bar"><button type="button" id="zy_cnt" onclick="zayiSave()">💾 Kaydet' + (dirtyN() ? ' (' + dirtyN() + ' değişiklik)' : '') + '</button></div></div>';
+  };
+  window.zayiXls = async () => {
+    try {
+      await flush();
+      const EJ = await new Promise((res, rej) => { if (window.ExcelJS) return res(window.ExcelJS); const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'; sc.onload = () => window.ExcelJS ? res(window.ExcelJS) : rej(new Error('ExcelJS yok')); sc.onerror = () => rej(new Error('Excel kütüphanesi yüklenemedi (internet?)')); document.head.appendChild(sc); });
+      const br = B == 'mavi' ? 'Mavi Bahçe' : 'Optimum', nD = dim(Z.y, Z.m), ds = Z.data.days || {};
+      const wb = new EJ.Workbook(), ws = wb.addWorksheet('BAR ZAYİ'); ws.views = [{ state: 'frozen', xSplit: 4, ySplit: 2 }];
+      ws.getColumn(1).width = 3.5; ws.getColumn(2).width = 38; ws.getColumn(3).width = 15; ws.getColumn(4).width = 10; for (let c = 5; c <= 35; c++) ws.getColumn(c).width = 5.6; ws.getColumn(36).width = 11;
+      const bd = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+      const st = (c, o) => { o = o || {}; c.font = { name: 'Arial', size: o.size || 10, bold: !!o.bold, color: { argb: o.color || 'FF111111' } }; c.alignment = { horizontal: o.h || 'center', vertical: 'middle' }; if (o.fill) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.fill } }; if (o.bd !== false) c.border = bd; if (o.nf) c.numFmt = o.nf; };
+      ws.getCell(1, 2).value = new Date(Date.UTC(Z.y, Z.m - 1, 1)); st(ws.getCell(1, 2), { nf: 'mmmm yyyy', bold: true, h: 'left', bd: false, size: 12 });
+      ws.getCell(2, 2).value = 'BAR ZAYİ LİSTESİ · ' + br; st(ws.getCell(2, 2), { bold: true, h: 'left', bd: false, size: 14 });
+      let r = 3;
+      CATS.forEach(c => {
+        const hr = r; ['', c.n, 'STOK KODU', 'BİRİM'].forEach((t, i) => { if (i) { const x = ws.getCell(hr, i + 1); x.value = t; st(x, { bold: true, fill: 'FFD9E1F2', h: i === 1 ? 'left' : 'center' }); } });
+        for (let d = 1; d <= 31; d++) { const x = ws.getCell(hr, 4 + d); x.value = d; st(x, { bold: true, fill: d > nD ? 'FFEDEDED' : (wk(Z.y, Z.m, d) === 0 ? 'FFFEE2E2' : 'FFD9E1F2') }); }
+        const th = ws.getCell(hr, 36); th.value = 'TOPLAM'; st(th, { bold: true, fill: 'FFD9E1F2' }); r++;
+        c.it.forEach(x => {
+          ws.getCell(r, 2).value = x.n; ws.getCell(r, 3).value = x.code; ws.getCell(r, 4).value = x.u; st(ws.getCell(r, 2), { h: 'left' }); st(ws.getCell(r, 3)); st(ws.getCell(r, 4));
+          let sum = 0; for (let d = 1; d <= 31; d++) { const v = d <= nD ? Number((ds[String(d)] || {})[x.k]) || 0 : 0; const cell = ws.getCell(r, 4 + d); if (v > 0) { cell.value = v; sum += v; } st(cell, { fill: d > nD ? 'FFEDEDED' : undefined, nf: '#,##0.##' }); }
+          const tc = ws.getCell(r, 36); tc.value = { formula: 'SUM(E' + r + ':AI' + r + ')', result: Math.round(sum * 100) / 100 }; st(tc, { bold: true, nf: '#,##0.##', fill: sum > 0 ? 'FFFFF2CC' : undefined }); r++;
+        });
+        r++;
+      });
+      const buf = await wb.xlsx.writeBuffer(), blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'BarZayi_' + br.replace(/\s/g, '') + '_' + AYA[Z.m - 1] + '_' + Z.y + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      Z.note = '✅ ' + AY[Z.m - 1] + ' ayı zayi Excel indirildi'; redraw();
+    } catch (e) { Z.note = '⚠ Excel hazırlanamadı: ' + ((e && e.message) || ''); redraw(); }
+  };
+  const css = '.zy{color:#e5e7eb}.zy-note{background:#14532d;color:#bbf7d0;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-weight:700;font-size:13px}.zy-sub{color:#94a3b8;font-size:12.5px}'
+    + '.zy-mon{display:flex;gap:8px;align-items:center;margin-bottom:8px}.zy-mon b{flex:1;text-align:center;font-size:16px}.zy-mon button{margin:0;background:#172033;color:#e5e7eb;border:1px solid #334155;border-radius:10px;padding:8px 12px;font-weight:800}.zy-mon .zy-td{background:#6366f1;border-color:#6366f1;color:#fff}'
+    + '.zy-strip{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin-bottom:6px;-webkit-overflow-scrolling:touch}.zy-d{flex:0 0 auto;width:42px;margin:0;padding:5px 0 6px;border-radius:12px;border:1.5px solid #334155;background:#172033;color:#e5e7eb;font-size:16px;font-weight:800;line-height:1.1}.zy-d small{display:block;font-size:10px;font-weight:600;color:#94a3b8}.zy-d.sun small{color:#f87171}.zy-d.has{border-color:#f59e0b}.zy-d.on{background:#6366f1;border-color:#6366f1}.zy-d.on small{color:#e0e7ff}.zy-d.off{opacity:.3}'
+    + '.zy-dh{display:flex;gap:8px;align-items:center;background:#172033;border:1px solid #334155;border-radius:14px;padding:8px;margin-bottom:10px}.zy-dh>div{flex:1;text-align:center;min-width:0}.zy-dh b{display:block;font-size:15px}.zy-dh small{display:block;color:#94a3b8;font-size:11px}.zy-dh button{margin:0;background:#0f172a;color:#cbd5e1;border:1px solid #334155;border-radius:10px;padding:8px 6px;font-size:12px;font-weight:700;white-space:nowrap}'
+    + '.zy-q{width:100%;box-sizing:border-box;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:12px;padding:11px;font-size:15px;margin-bottom:10px}.zy-cat{background:#172033;border:1px solid rgba(148,163,184,.14);border-radius:14px;margin-bottom:8px;overflow:hidden}.zy-ch{width:100%;margin:0;display:flex;justify-content:space-between;align-items:center;background:transparent;color:#e5e7eb;border:0;padding:11px 12px;font-size:14px;font-weight:800;text-align:left}.zy-ch em{font-style:normal;font-size:11px;color:#94a3b8;background:#0f172a;border-radius:999px;padding:2px 9px}'
+    + '.zy-r{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid rgba(148,163,184,.12)}.zy-r.on{background:rgba(245,158,11,.12)}.zy-n{flex:1;min-width:0}.zy-n b{display:block;font-size:13.5px;font-weight:700}.zy-n small{display:block;color:#94a3b8;font-size:10.5px}.zy-r input{width:74px;box-sizing:border-box;text-align:center;background:#0f172a;color:#fff;border:1.5px solid #334155;border-radius:10px;padding:9px 4px;font-size:16px;font-weight:700}.zy-r input:focus{border-color:#f59e0b;outline:0}.zy-u{width:44px;font-size:11px;color:#94a3b8}'
+    + '.zy-bar{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(rgba(15,23,42,0),#0f172a 40%)}.zy-bar button{width:100%;margin:0;padding:13px;border:0;border-radius:14px;background:linear-gradient(#22c55e,#15803d);color:#fff;font-size:16px;font-weight:800}';
+  const st0 = document.createElement('style'); st0.id = 'v104zayi'; st0.textContent = css; document.head.appendChild(st0);
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v104'; } catch (e) {}
 })();
