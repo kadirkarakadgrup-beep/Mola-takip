@@ -7239,6 +7239,8 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
 .tb-sh td.or{background:#ffc000;font-weight:800;text-decoration:underline}
 .tb-sh td.yl{background:#ffc000;font-weight:800}
 .tb-sh td.b{font-weight:800}
+.tb-sh tr.dp td{text-align:left;font-weight:800;font-size:13px;padding:7px 10px;letter-spacing:.2px}
+.tb-sh tr.sb td{font-weight:800;font-size:12.5px}
 .tb-sh input{width:58px;border:0;background:transparent;text-align:center;font:inherit;color:inherit;padding:3px 2px;border-radius:4px}
 .tb-sh input:focus{outline:2px solid #3b82f6;background:#eef6ff}
 .tb-shn{margin:8px 2px 0;font-size:11.5px;color:var(--mut);text-align:center}
@@ -7253,6 +7255,9 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
   const dkey = d => { const i = DORD.findIndex(k => fo(d).indexOf(k) > -1); return i < 0 ? 9 : i; };
   const grouped = rows => { const m = new Map(); rows.forEach(r => { const d = r.p.dep || 'Diğer'; if (!m.has(d)) m.set(d, []); m.get(d).push(r); }); return [...m.entries()].sort((a, b) => (dkey(a[0]) - dkey(b[0])) || a[0].localeCompare(b[0], 'tr')); };
   const money = x => (Math.round((Number(x) || 0) * 100) / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const hexMix = (hex, a) => { const n = parseInt(String(hex).slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, m = c => Math.round(c * a + 255 * (1 - a)); return 'rgb(' + m(r) + ',' + m(g) + ',' + m(b) + ')'; };
+  const colOf = p => COLS[p.col] || COLS.turuncu;
+  const depBlocks = R => grouped(R).map(([dep, rs]) => ({ dep: dep, rs: rs, c: colOf(rs[0].p), pay: rs.reduce((a, r) => a + r.pay, 0), d: rs.reduce((a, r) => a + r.d, 0) }));
   const num = v => { v = parseFloat(String(v).replace(',', '.')); return isFinite(v) && v >= 0 ? v : 0; };
   let T = null, WK = '', saveT = null;
   const weekKey = () => { const d = new Date(), td = (d.getDay() + 6) % 7; d.setDate(d.getDate() - td); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -7318,7 +7323,10 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
   const tblInner = (C, daily) => {      // Excel'deki gibi: sol = hak edişi / total / gün · sağ = ödenecek tutar / gün
     const tdR = C.R.reduce((a, r) => a + r.d, 0), tdY = C.Y.reduce((a, y) => a + y.d, 0), shares = C.Y.reduce((a, y) => a + y.share, 0);
     const pdc = id => (T.paid && T.paid[id]) ? ' class="pd"' : '';
-    const L = C.R.map(r => '<tr' + pdc(r.p.id) + '><td class="nm">' + esc(r.p.name) + '</td><td>' + cellIn(r.p.id, 'h', r.h) + '</td><td class="rd">' + tr0(r.pay) + '</td><td>' + cellIn(r.p.id, 'd', r.d) + '</td><td>' + ckBtn(r.p.id) + '</td></tr>').join('');
+    const tint = r => (T.paid && T.paid[r.p.id]) ? '' : ' style="background:' + hexMix(colOf(r.p).f, .2) + '"';
+    const L = depBlocks(C.R).map(b => '<tr class="dp"><td colspan="5" style="background:' + b.c.f + ';color:' + b.c.t + '">▸ ' + esc(b.dep.toLocaleUpperCase('tr')) + ' <span style="opacity:.8;font-weight:600">· ' + b.rs.length + ' kişi</span></td></tr>'
+      + b.rs.map(r => '<tr' + pdc(r.p.id) + '><td class="nm"' + tint(r) + '>' + esc(r.p.name) + '</td><td' + tint(r) + '>' + cellIn(r.p.id, 'h', r.h) + '</td><td class="rd"' + tint(r) + '>' + tr0(r.pay) + '</td><td' + tint(r) + '>' + cellIn(r.p.id, 'd', r.d) + '</td><td' + tint(r) + '>' + ckBtn(r.p.id) + '</td></tr>').join('')
+      + '<tr class="sb"><td colspan="2" style="background:' + hexMix(b.c.f, .45) + '">' + esc(b.dep.toLocaleUpperCase('tr')) + ' TOPLAM</td><td class="rd" style="background:' + hexMix(b.c.f, .45) + '">' + tr0(b.pay) + '</td><td style="background:' + hexMix(b.c.f, .45) + '">' + dayTxt(b.d) + '</td><td style="background:' + hexMix(b.c.f, .45) + '"></td></tr>').join('');
     const Rr = C.Y.map(y => '<tr' + pdc(y.p.id) + '><td class="nm">' + esc(y.p.name) + '</td><td>' + money(y.share) + '</td><td>' + cellIn(y.p.id, 'd', y.d) + '</td><td>' + ckBtn(y.p.id) + '</td></tr>').join('');
     const e = (c, t) => '<tr><td colspan="' + c + '" style="text-align:center;color:#6b7280;padding:14px">' + t + '</td></tr>';
     return '<div class="tb-sheets"><div class="tb-sh"><table><tr><th>ADI SOYADI</th><th>HAK EDİŞİ</th><th>TOTAL</th><th>ÇALIŞTIĞI GÜN SAYISI</th><th>ÖDENDİ</th></tr>' + (L || e(5, 'Ödeme alan kişi yok · “Kişileri düzenle”den ekle'))
@@ -7667,7 +7675,9 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
   window.tipShare = async () => {
     const C = calc(), br = B == 'mavi' ? 'Mavi Bahçe' : 'Optimum';
     const R = C.R.filter(r => r.pay > 0 || r.h > 0), Y = C.Y.filter(y => y.d > 0);
-    const n = Math.max(R.length, Y.length, 1), rh = 48, pad = 30, hh = 70, gap = 36, dw = 170;
+    const blocks = depBlocks(R), rowsL = [];
+    blocks.forEach(bk => { rowsL.push({ k: 'dep', b: bk }); bk.rs.forEach(r => rowsL.push({ k: 'row', r: r })); rowsL.push({ k: 'sub', b: bk }); });
+    const n = Math.max(rowsL.length, Y.length, 1), rh = 48, pad = 30, hh = 70, gap = 36, dw = 170;
     const cwL = [250, 150, 150, 170], cwR = [250, 190, 170], wL = 720, wR = 610;
     const W = pad + wL + gap + wR + dw + pad, H = pad + 76 + hh + (n + 1) * rh + pad;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
@@ -7677,9 +7687,10 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
       o = o || {}; if (o.fill) { g.fillStyle = o.fill; g.fillRect(x, y, w, h); }
       g.strokeStyle = '#111'; g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
       if (t == null || t === '') return;
-      const sz = o.size || 22; g.font = (o.bold ? 'bold ' : '') + sz + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const sz = o.size || 22, lf = o.h === 'left', rt = o.h === 'right'; g.font = (o.bold ? 'bold ' : '') + sz + 'px sans-serif'; g.textAlign = lf ? 'left' : rt ? 'right' : 'center'; g.textBaseline = 'middle';
+      const tx = lf ? x + 14 : rt ? x + w - 14 : x + w / 2;
       String(t).split('\n').forEach((ln, i, arr) => {
-        const cy = y + h / 2 + (i - (arr.length - 1) / 2) * (sz + 4); g.fillStyle = o.color || '#111'; g.fillText(ln, x + w / 2, cy, w - 10);
+        const cy = y + h / 2 + (i - (arr.length - 1) / 2) * (sz + 4); g.fillStyle = o.color || '#111'; g.fillText(ln, tx, cy, w - 24);
         if (o.ul) { const tw = Math.min(g.measureText(ln).width, w - 10); g.fillRect(x + w / 2 - tw / 2, cy + sz * 0.62, tw, 2); }
       });
     };
@@ -7688,9 +7699,18 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
     ['ADI SOYADI', 'HAK EDİŞİ', 'TOTAL', 'ÇALIŞTIĞI GÜN\nSAYISI'].forEach((t, i) => cell(cl[i][0], y0, cl[i][1], hh, t, { bold: true, size: 19 }));
     ['ADI SOYADI', 'ÖDENECEK\nTUTAR', 'ÇALIŞTIĞI GÜN\nSAYISI'].forEach((t, i) => cell(cr[i][0], y0, cr[i][1], hh, t, { bold: true, size: 19 }));
     for (let i = 0; i < n; i++) {
-      const y = y0 + hh + i * rh, r = R[i], q = Y[i];
-      cell(cl[0][0], y, cl[0][1], rh, r ? r.p.name : ''); cell(cl[1][0], y, cl[1][1], rh, r ? tr0(r.h) : '');
-      cell(cl[2][0], y, cl[2][1], rh, r ? tr0(r.pay) : '', { color: '#d32f2f', bold: true }); cell(cl[3][0], y, cl[3][1], rh, r ? dayTxt(r.d) : '');
+      const y = y0 + hh + i * rh, it = rowsL[i], q = Y[i];
+      if (!it) { for (let c = 0; c < 4; c++) cell(cl[c][0], y, cl[c][1], rh, ''); }
+      else if (it.k == 'dep') cell(cl[0][0], y, wL, rh, '▸ ' + it.b.dep.toLocaleUpperCase('tr') + '  ·  ' + it.b.rs.length + ' kişi', { fill: it.b.c.f, color: it.b.c.t, bold: true, h: 'left', size: 22 });
+      else if (it.k == 'row') {
+        const r = it.r, fl = hexMix(colOf(r.p).f, .2);
+        cell(cl[0][0], y, cl[0][1], rh, r.p.name, { fill: fl }); cell(cl[1][0], y, cl[1][1], rh, tr0(r.h), { fill: fl });
+        cell(cl[2][0], y, cl[2][1], rh, tr0(r.pay), { fill: fl, color: '#d32f2f', bold: true }); cell(cl[3][0], y, cl[3][1], rh, dayTxt(r.d), { fill: fl });
+      } else {
+        const bk = it.b, fl = hexMix(bk.c.f, .45);
+        cell(cl[0][0], y, cl[0][1] + cl[1][1], rh, bk.dep.toLocaleUpperCase('tr') + ' TOPLAM', { fill: fl, bold: true, h: 'right', size: 20 });
+        cell(cl[2][0], y, cl[2][1], rh, tr0(bk.pay), { fill: fl, color: '#d32f2f', bold: true }); cell(cl[3][0], y, cl[3][1], rh, dayTxt(bk.d), { fill: fl, bold: true });
+      }
       cell(cr[0][0], y, cr[0][1], rh, q ? q.p.name : ''); cell(cr[1][0], y, cr[1][1], rh, q ? money(q.share) : ''); cell(cr[2][0], y, cr[2][1], rh, q ? dayTxt(q.d) : '');
     }
     const yt = y0 + hh + n * rh, tdR = R.reduce((a, r) => a + r.d, 0), tdY = Y.reduce((a, y) => a + y.d, 0), daily = tdY ? C.pool / tdY : 0;
@@ -10221,7 +10241,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v101') v.textContent = 'v101'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v102') v.textContent = 'v102'; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -10260,7 +10280,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v101'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v102'; } catch (e) {}
 })();
 
 // ===== v99: 💸 Masraf — GÜN GÜN liste · Simit/Ekmek sabit fiyat (sadece yönetici değiştirir) · eklenen ürün fiyatı sabitlenir · aylık gün gün tablo Excel =====
@@ -10531,5 +10551,5 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   css += '.mas-camr{display:flex;gap:8px;margin-bottom:10px}.mas-camr .mas-cam{flex:1;margin:0;padding:12px 6px;font-size:14px}.mas-pastb{background:#fee2e2;color:#b91c1c;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:4px}.mas-form input[type=date],.mas-fd input{width:100%;box-sizing:border-box;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;font-size:16px;margin-top:3px;background:#fff;color:#111}.mas-fd{display:block;font-size:12px;color:#4b5563;font-weight:700;margin:6px 0}.mas-dp{margin:0 0 0 6px;border:0;background:#0ea5e9;color:#fff;border-radius:8px;width:26px;height:24px;font-weight:800;font-size:14px;line-height:1}';
   ['v96mas', 'v98mas'].forEach(i => { const o = document.getElementById(i); if (o) o.remove(); });
   const st0 = document.createElement('style'); st0.id = 'v99mas'; st0.textContent = css; document.head.appendChild(st0);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v101'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v102'; } catch (e) {}
 })();
