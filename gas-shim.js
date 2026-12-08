@@ -2718,7 +2718,7 @@ function sktShell(){
   const g=skGroups();
   let h='<div class="sksum">'+tile('bad','🔥','Geçti / bugün')+tile('warn','⏳','3 gün içinde')+tile('ok','✅','Güvenli')+tile('none','📝','SKT yok')+'</div>';
   h+='<div class="bcard"><b>'+(SK.edit?'Ürünü düzenle':'Yeni ürün ekle')+'</b>'
-   +'<button class="skhero" onclick="document.getElementById(\'skPh\').click()"><span>📸</span><div><b>Etiketi fotoğrafla</b><small>Ürün ve SKT otomatik okunur</small></div></button><input type="file" id="skPh" accept="image/*" capture="environment" hidden onchange="skPhotoMain(this)">'
+   +'<button class="skhero" onclick="try{window.__skAI&&window.__skAI().catch(function(){})}catch(e){}document.getElementById(\'skPh\').click()"><span>📸</span><div><b>Etiketi fotoğrafla</b><small>Ürün ve SKT otomatik okunur</small></div></button><input type="file" id="skPh" accept="image/*" capture="environment" hidden onchange="skPhotoMain(this)">'
    +(SK.bc?'<div class="bs">Barkod: '+esc(SK.bc)+'</div>':'')+'<div id="skNote" class="bs">'+esc(SK.note)+'</div>'
    +'<label>Ürün adı</label><input value="'+esc(SK.nm)+'" placeholder="Örn. Şeker şurubu" oninput="skFld(\'nm\',this.value)">'
    +'<div class="brow"><div><label>Grup</label><select onchange="skFld(\'cat\',this.value)">'+g.map(n=>'<option'+(n==SK.cat?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></div><div style="max-width:90px"><label>Adet</label><input type="number" min="1" inputmode="numeric" value="'+esc(SK.qty)+'" oninput="skFld(\'qty\',this.value)"></div></div>'
@@ -2834,11 +2834,12 @@ async function skAI(){
   const app=A.initializeApp(SK_AICFG,'skt-ai');
   C.initializeAppCheck(app,{provider:new C.ReCaptchaEnterpriseProvider('debug-only'),isTokenAutoRefreshEnabled:true});
   const ai=I.getAI(app,{backend:new I.GoogleAIBackend()});
-  SKAI=async(prompt,data,opt)=>{let last;const fastT=!!(opt&&opt.fast);
-    for(const mn of SK_MODELS){for(const fast of (fastT?[true,false]:[false])){try{
+  SKAI=async(prompt,data,opt)=>{let last;const fastT=!(opt&&opt.fast===false);
+    const ML=(opt&&opt.lite)?SK_MODELS.slice().sort((a,b)=>(/lite/.test(b)?1:0)-(/lite/.test(a)?1:0)):SK_MODELS;   // hızlı modda küçük (lite) model önce
+    for(const mn of ML){for(const fast of (fastT?[true,false]:[false])){try{
       const gc={responseMimeType:'application/json'};if(fast)gc.thinkingConfig={thinkingBudget:0};   // hızlı mod: uzun düşünme yok
       const model=I.getGenerativeModel(ai,{model:mn,generationConfig:gc});
-      const r=await Promise.race([model.generateContent([prompt,{inlineData:{data:data,mimeType:'image/jpeg'}}]),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Zaman aşımı: yanıt gelmedi')),(opt&&opt.ms)||30000))]);
+      const r=await Promise.race([model.generateContent([prompt,{inlineData:{data:data,mimeType:'image/jpeg'}}]),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Zaman aşımı: yanıt gelmedi')),(opt&&opt.ms)||25000))]);
       return JSON.parse(r.response.text().replace(/```json|```/g,'').trim());}catch(e){last=e;if(/Zaman a/.test(String((e&&e.message)||e)))break;}}}
     throw last;};
   return SKAI;
@@ -2854,7 +2855,7 @@ window.skPhotoMain=async inp=>{
   const f=inp.files[0];inp.value='';if(!f)return;const w=skWho();if(!w)return;
   skNote('⏳ Fotoğraf okunuyor…');
   try{
-    const ask=await skAI(),out=await ask(skPrompt(),await skJpeg(f)),all=skItems();
+    const ask=await skAI(),out=await ask(skPrompt(),await skJpeg(f,1024),{lite:true}),all=skItems();
     const m=out.match?all.find(i=>skN(i.name)==skN(out.match)):null,exp=skOk(out.expiry)?out.expiry:'',name=m?m.name:(out.name?String(out.name).trim():'');
     if(m&&exp){const old=m.skt||'';await skUp({['i.'+m.id+'.skt']:exp});skNote('');skToast('✅ '+m.name+' · SKT: '+skFmt(skPd(exp))+(old?' (eski: '+skFmt(skPd(old))+')':''),()=>skUp({['i.'+m.id+'.skt']:old}),10000);return;}
     if(!m&&name&&exp){const id=skId(),g=out.group&&skGroups().indexOf(out.group)>-1?out.group:SK.cat;
@@ -2871,7 +2872,7 @@ window.skItemRead=async inp=>{
   const w=skWho();if(!w)return;
   skToast('⏳ '+it.name+': tarih okunuyor…',null,60000);
   try{
-    const ask=await skAI(),out=await ask(SK_EXP,await skJpeg(f));
+    const ask=await skAI(),out=await ask(SK_EXP,await skJpeg(f,1024),{lite:true});
     if(!skOk(out.expiry)){skToast('⚠ '+it.name+': SKT okunamadı. Tarihin yazılı yerini daha net çekin veya elle girin.',null,10000);return;}
     if(mode==='new'){const nid=skId();
       await skUp({['i.'+nid]:{name:it.name,cat:it.cat,qty:1,skt:out.expiry,code:it.code||'',unit:it.unit||'',barcode:it.barcode||'',added:Date.now(),by:w}});
@@ -4904,7 +4905,7 @@ window.zNetPhoto = async inp => {
   const t0 = Date.now(), tm = setInterval(() => zNetNote('⏳ POS fişi okunuyor… ' + Math.round((Date.now() - t0) / 1000) + ' sn'), 1000);
   zNetNote('⏳ POS fişi okunuyor…');
   try {
-    const jp = skJpeg(f, 1280), ask = await skAI(), out = await ask(ZNET_PROMPT, await jp, { fast: true, ms: 25000 });
+    const jp = skJpeg(f, 1024), ask = await skAI(), out = await ask(ZNET_PROMPT, await jp, { lite: true, ms: 15000 });
     const v = zNetNum(out && out.netSatis);
     if (v == null || !isFinite(v) || v <= 0) { zNetNote('⚠ Fişte toplam net satış okunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.', 'err', 6000); return; }
     const n = Math.round(v * 100) / 100, el = document.getElementById(id);
@@ -4929,7 +4930,7 @@ window.zKdvPhoto = async inp => {
   const t0 = Date.now(), tm = setInterval(() => note('⏳ ' + pos.c + ' fişi okunuyor… ' + Math.round((Date.now() - t0) / 1000) + ' sn'), 1000);
   note('⏳ ' + pos.c + ' fişi okunuyor…');
   try {
-    const jp = skJpeg(f, 1500), ask = await skAI(), out = await ask(ZKDV_PROMPT, await jp);
+    const jp = skJpeg(f, 1280), ask = await skAI(), out = await ask(ZKDV_PROMPT, await jp);
     const num = x => { if (x == null || x === '') return null; const n = typeof x === 'number' ? x : zNum(String(x).replace(/\*/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
     const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
     const o = { n: num(out.nakit), kr: num(out.kredi), qr: num(out.karekod), fn: num(out.efaturaNakit), fk: num(out.efaturaKredi) };
@@ -10505,6 +10506,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     + 'ARA TOPLAM, TOPKDV, KDV, TOPLAM, ödeme/banka/kart/POS, terminal, ref no, onay kodu, kasiyer, imza, adres satırlarını ürün sayma. Sayılar noktalı (17.50) ya da virgüllü (17,50) olabilir; JSON\'da nokta ondalıklı düz sayı yaz. Okuyamadığını null yaz. '
     + 'MEVCUT ÜRÜNLER: ' + S.items.map(x => x.name).join(', ') + '.';
   window.masFis = mode => {
+    try { window.__skAI && window.__skAI().catch(() => {}); } catch (x) {}   // yapay zeka kütüphanesi fotoğraf çekilirken yüklensin
     const id = mode === 'gal' ? 'mas_gal' : 'mas_cam'; let e = document.getElementById(id);
     if (!e) { e = document.createElement('input'); e.type = 'file'; e.accept = 'image/*'; e.id = id; e.hidden = true; if (mode !== 'gal') e.setAttribute('capture', 'environment'); e.onchange = function () { window.masFisPhoto(this); }; document.body.appendChild(e); }
     e.click();
@@ -10520,7 +10522,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     keep(); S.fis = null; S.note = '⏳ Fiş okunuyor…'; draw();
     try {
       if (!window.__skAI || !window.__skJpeg) throw new Error('Fotoğraf okuma hazır değil, sayfayı yenile');
-      const jp = await window.__skJpeg(f, 2000), ask = await window.__skAI(), out = await ask(fisPrompt(), jp), lines = [];
+      const jp = await window.__skJpeg(f, 1400), ask = await window.__skAI(), out = await ask(fisPrompt(), jp), lines = [];
       (out && out.fisler || []).forEach(fi => {
         const key = (fi.fisNo ? String(fi.fisNo) : '') + '|' + (fi.tarih || ''), dup = !!(fi.fisNo && S.all.some(x => x.fis === key));
         let t = 0; if (fi.tarih) { const d = new Date(fi.tarih + 'T' + (/^\d{1,2}:\d{2}$/.test(fi.saat || '') ? (fi.saat.length === 4 ? '0' + fi.saat : fi.saat) : '12:00') + ':00+03:00').getTime(); if (isFinite(d)) t = d; }
