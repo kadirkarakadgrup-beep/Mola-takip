@@ -700,7 +700,26 @@ const API = {
   },
   async staffPinReset(id, pin) {                      // yönetici: şifreyi sıfırlar, kişi bir sonraki girişte yenisini belirler
     auth_(pin); id = String(id || '').slice(0, 40); if (!id) throw new Error('Personel yok');
-    await col('cfg').doc('spin_' + id).delete(); return 'ok';
+    await col('cfg').doc('spin_' + id).delete();
+    for (const br of ['opt', 'mavi']) { try { const rf = col('cfg').doc('pinreq_' + br), d = await rf.get(); if (d.exists) { const it = (d.data().items || []).filter(x => x.id !== id); if (it.length !== (d.data().items || []).length) await rf.set({ items: it }); } } catch (e) {} }   // bekleyen "şifremi unuttum" isteği varsa kapanır
+    return 'ok';
+  },
+  async staffPinForgot(id) {                          // personel "Şifremi unuttum": yöneticinin ana ekranına istek düşer
+    id = String(id || '').slice(0, 40); if (!id) throw new Error('Personel yok');
+    const st = (await allStaff_()).find(x => x.id === id); if (!st) throw new Error('Personel bulunamadı');
+    const br = st.branch === 'mavi' ? 'mavi' : 'opt', ref = col('cfg').doc('pinreq_' + br), d = await ref.get(), items = d.exists ? (d.data().items || []) : [];
+    if (!items.some(x => x.id === id)) {
+      items.push({ id: id, name: st.name, t: Date.now() }); await ref.set({ items: items.slice(-50) });
+      try { await post_(topicOf_('yonetici'), '🔑 Şifre sıfırlama isteği', nice_(st.name) + ' şifresini unuttu. Yönetici ana ekranından sıfırlayabilirsin.'); } catch (e) {}
+    }
+    return 'ok';
+  },
+  async pinReqList(branch, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const d = await col('cfg').doc('pinreq_' + branch).get(); return (d.exists ? (d.data().items || []) : []).map(x => ({ id: x.id, name: x.name, t: x.t || 0 })); },
+  async pinReqDo(branch, id, ok, pin) {               // ok=true: şifreyi sıfırla (kişi yeni şifresini kendi ekranında belirler) · ok=false: isteği yoksay
+    auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; id = String(id || '').slice(0, 40);
+    if (ok) await col('cfg').doc('spin_' + id).delete();
+    const ref = col('cfg').doc('pinreq_' + branch), d = await ref.get(), items = (d.exists ? (d.data().items || []) : []).filter(x => x.id !== id);
+    await ref.set({ items: items }); return items.length;
   },
   async tipOk_(branch, pin, me) {
     if (pin && VER[String(pin)]) return true;
@@ -8643,6 +8662,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
       + o.fields.map((f, i) => '<input class="pinf" type="password" ' + (o.free ? '' : 'inputmode="numeric" maxlength="8" ') + 'autocomplete="off" placeholder="' + esc(f) + '" style="' + inp + '">').join('')
       + '<div class="pinerr" style="color:#fca5a5;font-size:13px;min-height:18px;margin:8px 0 0"></div><button class="pinok" style="' + btnS + '">' + esc(o.btn) + '</button>'
       + (o.adm ? '<button class="pinadm" style="' + btnS + ';background:#7c3aed;font-weight:600;font-size:14px">🔑 Yönetici şifresiyle gir</button>' : '')
+      + (o.forgot ? '<button class="pinfg" style="' + btnS + ';background:#b45309;font-weight:700;font-size:14px">🔑 Şifremi unuttum</button>' : '')
       + (o.alt ? '<button class="pinalt" style="' + btnS + ';background:#334155;font-weight:600;font-size:14px">' + esc(o.alt) + '</button>' : '') + '</div>';
     document.body.appendChild(ov);
     const q = c => ov.querySelector(c), fs = Array.from(ov.querySelectorAll('.pinf')); if (fs[0]) setTimeout(() => fs[0].focus(), 50);
@@ -8655,6 +8675,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
     q('.pinok').onclick = go; fs.forEach(f => f.addEventListener('keydown', e => { if (e.key == 'Enter') go(); }));
     if (o.alt) q('.pinalt').onclick = () => { ov.remove(); res('alt'); };
     if (o.adm) q('.pinadm').onclick = () => { ov.remove(); res('adm'); };
+    if (o.forgot) q('.pinfg').onclick = () => { ov.remove(); res('forgot'); };
   });
   const admFlow = async id => {          // yönetici şifresi doğruysa bu oturumda şifresiz girer (kalıcı kayıt yok)
     const r = await modal({ title: 'Yönetici şifresi', sub: 'Yönetici şifresini girince bu profile şifresiz girersin.', fields: ['Yönetici şifresi'], free: true, btn: 'Giriş', alt: 'Geri',
@@ -8672,7 +8693,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
   });
   const FAIL = {};
   const askFlow = id => modal({
-    title: 'Şifreni gir', sub: 'Bu telefonda bir kez girmen yeter.', fields: ['Şifren'], btn: 'Giriş', adm: true, alt: 'Ben değilim / başka kişi seç',
+    title: 'Şifreni gir', sub: 'Bu telefonda bir kez girmen yeter.', fields: ['Şifren'], btn: 'Giriş', adm: true, forgot: true, alt: 'Ben değilim / başka kişi seç',
     submit: async v => {
       const f = FAIL[id] || (FAIL[id] = { n: 0, t: 0 });
       if (f.t > Date.now()) return 'Çok fazla yanlış deneme. ' + Math.ceil((f.t - Date.now()) / 60000) + ' dk sonra tekrar dene.';
@@ -8681,7 +8702,24 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
       if (!r.ok) { f.n++; if (f.n >= 5) { f.n = 0; f.t = Date.now() + 5 * 60000; } return 'Şifre yanlış'; }
       setOk(id, r.t); return true;
     }
-  }).then(r => { if (r === 'alt') { try { window.pickMe(null); } catch (e) {} } else if (r === 'adm') return admFlow(id); });
+  }).then(r => { if (r === 'alt') { try { window.pickMe(null); } catch (e) {} } else if (r === 'adm') return admFlow(id); else if (r === 'forgot') return forgotFlow(id); });
+  // "Şifremi unuttum": yöneticiye istek gider; yönetici sıfırlayınca bu ekran kendiliğinden yeni şifre belirletir
+  const forgotFlow = async id => {
+    let err = ''; try { await gs('staffPinForgot', id); } catch (e) { err = emsg(e) || 'İstek gönderilemedi'; }
+    return new Promise(res => {
+      const ov = document.createElement('div'); ov.id = 'pinov';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#0b1220;display:flex;align-items:center;justify-content:center;padding:18px';
+      ov.innerHTML = '<div style="width:100%;max-width:380px;background:#172033;border:1px solid rgba(148,163,184,.25);border-radius:22px;padding:22px 18px;color:#fff;text-align:center"><div style="font-size:38px">' + (err ? '⚠️' : '📨') + '</div><div style="font-size:19px;font-weight:800;margin-top:4px">' + (err ? 'İstek gönderilemedi' : 'Yöneticiye bildirildi') + '</div><div style="font-size:14px;opacity:.8;margin:10px 0 4px;white-space:pre-line">' + esc(err || 'Yönetici şifreni sıfırlayınca bu ekranda yeni şifreni belirleyebileceksin.\nBu ekranı açık bırakabilirsin, kendiliğinden devam eder.') + '</div><button class="pinx" style="' + btnS + ';background:#334155;font-weight:600;font-size:14px">Kapat</button></div>';
+      document.body.appendChild(ov);
+      let tm = null; const stop = () => { if (tm) clearInterval(tm); };
+      const closeIt = () => { stop(); ov.remove(); delete CH[B + id]; try { window.pickMe(null); } catch (e) {} res(); };
+      ov.querySelector('.pinx').onclick = closeIt;
+      if (!err) tm = setInterval(async () => {
+        if (!document.body.contains(ov)) { stop(); return; }
+        try { const st = await gs('staffPinState', id); if (st && !st.has) { stop(); ov.remove(); clrOk(id); const r0 = await setFlow(id); if (r0 === 'adm') await admFlow(id); res(); } } catch (e) {}
+      }, 4000);
+    });
+  };
   const CH = {}; let busy = false;
   const gate = async id0 => {
     if (busy || document.getElementById('pinov')) return;
@@ -10807,4 +10845,44 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     + '.zy-bar{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(rgba(15,23,42,0),#0f172a 40%)}.zy-bar button{width:100%;margin:0;padding:13px;border:0;border-radius:14px;background:linear-gradient(#22c55e,#15803d);color:#fff;font-size:16px;font-weight:800}';
   const st0 = document.createElement('style'); st0.id = 'v104zayi'; st0.textContent = css; document.head.appendChild(st0);
   try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v104'; } catch (e) {}
+})();
+
+
+// ===== v105: Şifremi unuttum — personel isteği yöneticinin ana ekranına düşer (Şifresini sıfırla / Yoksay) =====
+(function () {
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NZ = n => { try { return typeof nice === 'function' ? nice(n) : String(n || ''); } catch (e) { return String(n || ''); } };
+  let LIST = [], busy = false, last = 0, NOTE = '';
+  const on = () => document.body.classList.contains('adm') && typeof M !== 'undefined' && M === 'y';
+  const paint = () => {
+    let bar = document.getElementById('pinReqBar'); const hd = document.querySelector('header.hd');
+    if (!on() || !hd || !LIST.length) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('button'); bar.id = 'pinReqBar'; bar.type = 'button'; bar.onclick = () => window.pinReqOpen(); hd.insertAdjacentElement('afterend', bar); }
+    const t = LIST.length === 1 ? '🔑 ' + NZ(LIST[0].name) + ' şifresini unuttu · dokun' : '🔑 ' + LIST.length + ' personel şifresini unuttu · dokun'; if (bar.textContent !== t) bar.textContent = t;
+  };
+  const fetchList = async () => {
+    if (!on() || busy) return; busy = true;
+    try { LIST = (await gs('pinReqList', B, PIN)) || []; last = Date.now(); } catch (e) {}
+    busy = false; paint();
+  };
+  window.pinReqOpen = () => {
+    const tm = t => { try { return new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+    const b = 'flex:1;margin:0;padding:11px 8px;border-radius:12px;font-weight:800;font-size:14px;border:0;color:#fff;';
+    const h = (NOTE ? '<div style="background:#dcfce7;color:#166534;border-radius:10px;padding:8px;margin-bottom:8px;font-weight:700">' + E(NOTE) + '</div>' : '')
+      + (LIST.length ? LIST.map(x => '<div style="border:1px solid #e5e7eb;border-radius:12px;padding:10px;margin-bottom:8px;text-align:left;background:#fff;color:#111"><div style="font-weight:800;font-size:15px">' + E(NZ(x.name)) + '</div><div style="font-size:12px;color:#6b7280;margin:2px 0 8px">Şifresini unuttu · ' + E(tm(x.t)) + '</div><div style="display:flex;gap:8px"><button type="button" style="' + b + 'background:#16a34a" onclick="pinReqAct(\'' + E(x.id) + '\',1)">🔑 Bu personelin şifresini sıfırla</button><button type="button" style="' + b + 'background:#6b7280;flex:0 0 auto" onclick="pinReqAct(\'' + E(x.id) + '\',0)">✖ Yoksay</button></div></div>').join('') : '<p style="color:#6b7280">Bekleyen şifre isteği yok.</p>')
+      + '<p style="font-size:12px;color:#6b7280;margin-top:6px">Sıfırlayınca personel kendi ekranında yeni şifresini kendisi belirler.</p>';
+    NOTE = ''; pop('🔑 Şifre sıfırlama · ' + ((typeof BR !== 'undefined' && BR[B]) || ''), h);
+    const mo = document.getElementById('mo'), mc = document.getElementById('mc'); if (mo) mo.textContent = 'Kapat'; if (mc) mc.style.display = 'none';
+  };
+  window.pinReqAct = async (id, ok) => {
+    const x = LIST.find(q => q.id === id), nm = x ? NZ(x.name) : 'Personel';
+    if (ok && !confirm(nm + ' için şifre sıfırlansın mı?')) return;
+    try { await gs('pinReqDo', B, id, !!ok, PIN); NOTE = ok ? '✅ ' + nm + ' şifresi sıfırlandı. Kendi ekranında yeni şifre belirleyecek.' : 'İstek yoksayıldı'; }
+    catch (e) { NOTE = '⚠ ' + ((e && e.message) || 'İşlem yapılamadı'); }
+    await fetchList(); window.pinReqOpen();
+  };
+  const css = '#pinReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#d97706,#92400e);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #451a03,0 8px 14px rgba(0,0,0,.5)}';
+  const st = document.createElement('style'); st.id = 'v105pin'; st.textContent = css; document.head.appendChild(st);
+  setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
+  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v105'; } catch (e) {} }, 1500);
 })();
