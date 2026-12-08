@@ -2834,11 +2834,12 @@ async function skAI(){
   const app=A.initializeApp(SK_AICFG,'skt-ai');
   C.initializeAppCheck(app,{provider:new C.ReCaptchaEnterpriseProvider('debug-only'),isTokenAutoRefreshEnabled:true});
   const ai=I.getAI(app,{backend:new I.GoogleAIBackend()});
-  SKAI=async(prompt,data)=>{let last;
-    for(const mn of SK_MODELS){try{
-      const model=I.getGenerativeModel(ai,{model:mn,generationConfig:{responseMimeType:'application/json'}});
-      const r=await Promise.race([model.generateContent([prompt,{inlineData:{data:data,mimeType:'image/jpeg'}}]),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Zaman aşımı: yanıt gelmedi')),30000))]);
-      return JSON.parse(r.response.text().replace(/```json|```/g,'').trim());}catch(e){last=e;}}
+  SKAI=async(prompt,data,opt)=>{let last;const fastT=!!(opt&&opt.fast);
+    for(const mn of SK_MODELS){for(const fast of (fastT?[true,false]:[false])){try{
+      const gc={responseMimeType:'application/json'};if(fast)gc.thinkingConfig={thinkingBudget:0};   // hızlı mod: uzun düşünme yok
+      const model=I.getGenerativeModel(ai,{model:mn,generationConfig:gc});
+      const r=await Promise.race([model.generateContent([prompt,{inlineData:{data:data,mimeType:'image/jpeg'}}]),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Zaman aşımı: yanıt gelmedi')),(opt&&opt.ms)||30000))]);
+      return JSON.parse(r.response.text().replace(/```json|```/g,'').trim());}catch(e){last=e;if(/Zaman a/.test(String((e&&e.message)||e)))break;}}}
     throw last;};
   return SKAI;
 }
@@ -4877,11 +4878,20 @@ window.zZClear = i => {   // seçili POS'un Z rakamlarını siler (POS KREDİ YA
 };
 window.zKdvPick = (i, cam) => { ZPOS.kdvI = i; try { skAI().catch(() => {}); } catch (e) {} const e = document.getElementById(cam ? 'zkd_cam' : 'zkd_gal'); if (e) e.click(); };
 // ===== Banka POS günsonu fişi (Garanti BBVA vb.): 📸 ile TOPLAM NET SATIŞ okunup o POS hücresine yazılır =====
-const ZNET_PROMPT = 'Bu, bir banka POS cihazının günsonu (gün sonu / batch kapama) raporu fişinin fotoğrafı. Fotoğraf yan, ters veya eğri çekilmiş olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
+const ZNET_PROMPT = 'Bu, bir banka POS cihazının günsonu (gün sonu / batch kapama / özet belgesi) fişinin fotoğrafı. Fotoğraf yan, ters, eğri, bulanık veya gölgeli olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
   + '{"netSatis":sayı|null,"terminal":"metin"|null}\n'
-  + 'Kurallar: \"GENEL TOPLAM\" bölümündeki \"TOPLAM NET SATIŞ\" satırının TL tutarı netSatis olur (kart/banka bölümlerinin alt toplamlarını, PEŞİN, NET PEŞİN veya TAKSİTLİ satırlarını değil). '
-  + 'Tutarın solunda adet yazar (örn. \"24+ 29.394,50 TL\" = 24 adet, tutar 29394.50): adedi ve + işaretini tutara katma. GENEL TOPLAM bölümü görünmüyorsa TOPLAM NET SATIŞ yazan en alttaki satırı al. '
-  + 'terminal: fişin altındaki \"TERMINAL NO\" değeri. Sayılar Türk biçimindedir (29.394,50 = 29394.50); JSON\'da nokta ondalıklı düz sayı yaz. Okuyamazsan null yaz.';
+  + 'Kurallar: GARANTİ BBVA tipi fişte "GENEL TOPLAM" bölümündeki "TOPLAM NET SATIŞ" satırının TL tutarı netSatis olur (MSTK, MS, YDVKK gibi alt bölümlerin toplamlarını, PEŞİN, NET PEŞİN veya TAKSİTLİ satırlarını değil). Tutarın solunda adet yazar (örn. "37+ 57.763,00 TL" = 37 adet, tutar 57763.00): adedi ve + işaretini tutara katma. '
+  + 'ZİRAAT BANKASI / TechPOS "Günsonu Özet Belgesi" fişinde (TOPLAM NET SATIŞ yazmaz) "Genel Toplam" satırındaki TL tutarı netSatis olur; bu fişte sayılar İngilizce biçimdedir (5,810.00 = 5810.00, virgül binlik, nokta ondalık) ve adet sütunu tutardan ayrıdır. İade/iptal satırı varsa onu düşmeden yalnızca Genel Toplam’ı al. '
+  + 'terminal: fişteki "TERMINAL NO" / "Terminal No" değeri (fişin altında ya da üstünde olabilir). JSON\'da netSatis nokta ondalıklı düz sayı olsun (57763.00 gibi), binlik ayracı koyma. Okuyamazsan null yaz.';
+// Türkçe (29.394,50) ve İngilizce (5,810.00) yazımı güvenle sayıya çevirir: son ayraçtan sonra 1-2 hane varsa ondalıktır
+const zNetNum = x => { if (x == null || x === '') return null; if (typeof x === 'number') return x; let s = String(x); if (s.indexOf('+') > -1) s = s.split('+').pop(); s = s.replace(/[^\d.,]/g, ''); if (!s) return null; const m = /[.,](\d+)$/.exec(s); if (m && m[1].length <= 2) { return parseFloat(s.slice(0, m.index).replace(/[.,]/g, '') + '.' + m[1]); } return parseFloat(s.replace(/[.,]/g, '')); };
+// Okuma durumu: tam ekran Günsonu'nu bozmayan, üstte süzülen not (msg() penceresi açılınca Günsonu kapanıp ana ekrana dönüyordu)
+window.zNetNote = (t, kind, ms) => {
+  let e = document.getElementById('znet_note');
+  if (!e) { e = document.createElement('div'); e.id = 'znet_note'; e.style.cssText = 'position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:2147483000;padding:12px 14px;border-radius:14px;font-weight:800;font-size:14px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:pre-line;pointer-events:none'; document.body.appendChild(e); }
+  e.style.background = kind === 'err' ? '#fee2e2' : kind === 'ok' ? '#dcfce7' : '#fef9c3'; e.style.color = kind === 'err' ? '#991b1b' : kind === 'ok' ? '#166534' : '#854d0e';
+  e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); if (ms) e._t = setTimeout(() => { e.style.display = 'none'; }, ms);
+};
 window.zNetPick = id => {
   ZPOS.netId = id; try { skAI().catch(() => {}); } catch (e) {}
   let e = document.getElementById('znet_cam');
@@ -4890,17 +4900,19 @@ window.zNetPick = id => {
 };
 window.zNetPhoto = async inp => {
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
-  const id = ZPOS.netId, el = id && document.getElementById(id); if (!el) return;
-  msg('⏳ POS fişi okunuyor…');
+  const id = ZPOS.netId; if (!id) return;
+  const t0 = Date.now(), tm = setInterval(() => zNetNote('⏳ POS fişi okunuyor… ' + Math.round((Date.now() - t0) / 1000) + ' sn'), 1000);
+  zNetNote('⏳ POS fişi okunuyor…');
   try {
-    const jp = skJpeg(f, 1500), ask = await skAI(), out = await ask(ZNET_PROMPT, await jp);
-    const raw = out && out.netSatis, v = raw == null || raw === '' ? null : (typeof raw === 'number' ? raw : zNum(String(raw).replace(/\*/g, '')));
-    if (v == null || !isFinite(v) || v <= 0) { msg('⚠ Fişte TOPLAM NET SATIŞ okunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.'); return; }
-    const n = Math.round(v * 100) / 100;
+    const jp = skJpeg(f, 1280), ask = await skAI(), out = await ask(ZNET_PROMPT, await jp, { fast: true, ms: 25000 });
+    const v = zNetNum(out && out.netSatis);
+    if (v == null || !isFinite(v) || v <= 0) { zNetNote('⚠ Fişte toplam net satış okunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.', 'err', 6000); return; }
+    const n = Math.round(v * 100) / 100, el = document.getElementById(id);
+    if (!el) { zNetNote('⚠ Okundu (' + zPosFmt(n) + ') ama alan ekranda yok. Günsonu ekranında tekrar dene.', 'err', 6000); return; }
     el.value = String(n);
     zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);
-    msg('✓ Net satış ' + zPosFmt(n) + (out.terminal ? ' · terminal ' + out.terminal : '') + ' yazıldı');
-  } catch (e) { msg('⚠ Fiş okunamadı: ' + ((e && e.message) || 'bağlantı hatası')); }
+    zNetNote('✓ Net satış ' + zPosFmt(n) + (out.terminal ? ' · terminal ' + out.terminal : '') + ' yazıldı', 'ok', 4000);
+  } catch (e) { zNetNote('⚠ Fiş okunamadı: ' + ((e && e.message) || 'bağlantı hatası'), 'err', 6000); } finally { clearInterval(tm); }
 };
 const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğrafı. Fotoğraf yan, ters veya eğri çekilmiş olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
   + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null,"nakit":sayı|null,"kredi":sayı|null,"karekod":sayı|null,"efaturaNakit":sayı|null,"efaturaKredi":sayı|null}\n'
