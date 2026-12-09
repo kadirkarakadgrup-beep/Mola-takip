@@ -1202,6 +1202,9 @@ const API = {
         if (Object.keys(o).length) cz[String(pid).slice(0, 24)] = o;
       });
       if (Object.keys(cz).length) clean.zno = cz;
+      const bkIn = (data && data.bk) || {}, cb = {};     // banka hücresi → [1. günsonu, 2. günsonu, ...]
+      Object.keys(bkIn).slice(0, 40).forEach(id => { const a = Array.isArray(bkIn[id]) ? bkIn[id].slice(0, 12).map(x => rnd(x)).filter(x => x) : []; if (a.length) cb[String(id).replace(/[^0-9A-Za-z_]/g, '').slice(0, 40)] = a; });
+      if (Object.keys(cb).length) clean.bk = cb;
       const garson = (data && data.garson) || [];
       if (Array.isArray(garson)) {
         const nm = x => String(x || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, ' ').trim();
@@ -4620,7 +4623,7 @@ function zPosRender() {
     ga: { bg: '#bbf7d0', c: '#15803d' },       // Garanti - yeşil
     zi: { bg: '#fde047', c: '#854d0e' }        // Ziraat - sarı
   };
-  const camCell = (t, id, v, bg, c) => '<div style="min-width:0"><div style="display:flex;align-items:center;gap:3px;margin:0 0 2px"><div style="flex:1;min-width:0;font-size:9px;font-weight:800;color:' + (c || '#64748b') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div><button type="button" onclick="zNetPick(\'' + id + '\')" style="margin:0;padding:0 5px;border:1px solid #94a3b8;border-radius:6px;background:#fff;font-size:12px;line-height:18px">📸</button></div>' + zPosInp(id, v, bg || '#fff') + '</div>';
+  const camCell = (t, id, v, bg, c) => '<div style="min-width:0"><div style="display:flex;align-items:center;gap:3px;margin:0 0 2px"><div style="flex:1;min-width:0;font-size:9px;font-weight:800;color:' + (c || '#64748b') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div><button type="button" onclick="zNetPick(\'' + id + '\')" style="margin:0;padding:0 4px;border:1px solid #94a3b8;border-radius:6px;background:#fff;font-size:12px;line-height:18px">📸</button><button type="button" onclick="zNetPick(\'' + id + '\',1)" style="margin:0;padding:0 4px;border:1px solid #94a3b8;border-radius:6px;background:#fff;font-size:12px;line-height:18px">🖼</button><button type="button" onclick="zBkAdd(\'' + id + '\')" style="margin:0;padding:0 4px;border:1px solid #2563eb;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;line-height:18px">+2</button></div>' + zPosInp(id, v, bg || '#fff') + window.zBkNote(id, t) + '</div>';
   const exCell = (l, b) => camCell(l, 'zex_' + l.replace(/[^a-zA-Z0-9]/g, '_'), extra[l], b.bg, b.c);
   // Her POS kendi Z raporunun altında: POS KREDİ (İş mavi) + Garanti (yeşil) + Ziraat (sarı)
   const mainCards = ZPOS_MAIN.map((p, zi) => {
@@ -4629,9 +4632,10 @@ function zPosRender() {
     if (p.a) kc.push(camCell(p.a, 'zpk_' + p.id, v.pk, BANK.is.bg, BANK.is.c));
     (ZPOS_FARK_MAP[p.id] || []).forEach(l => kc.push(exCell(l, /^PS/i.test(l) ? BANK.zi : BANK.ga)));
     return '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px">'
-      + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:800;color:#111"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span><button onclick="zZClear(' + zi + ')" style="margin:0;padding:3px 8px;border:1px solid #fca5a5;border-radius:8px;background:#fff;font-size:11px;font-weight:800;color:#b91c1c">🗑 Temizle</button><span style="font-size:10px;color:#64748b">FARK</span><span id="zfark_' + p.id + '" style="min-width:56px;text-align:right">0,00</span></div>'
+      + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:800;color:#111"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span><button onclick="zZnoAdd(' + zi + ')" style="margin:0;padding:3px 8px;border:1px solid #2563eb;border-radius:8px;background:#eff6ff;font-size:11px;font-weight:800;color:#1d4ed8">➕ Z ekle</button><button onclick="zZClear(' + zi + ')" style="margin:0;padding:3px 8px;border:1px solid #fca5a5;border-radius:8px;background:#fff;font-size:11px;font-weight:800;color:#b91c1c">🗑 Temizle</button><span style="font-size:10px;color:#64748b">FARK</span><span id="zfark_' + p.id + '" style="min-width:56px;text-align:right">0,00</span></div>'
       + grid(cell('Z NAKİT', 'zn_' + p.id, v.n) + cell('Z KREDİ', 'zk_' + p.id, v.k, '#fef08a') + cell('QR FAST', 'zqr_' + p.id, v.qr)
         + cell('KREDİ FAT.', 'zkf_' + p.id, v.kf) + cell('NAKİT FAT.', 'znf_' + p.id, v.nf))
+      + '<div id="zz_' + p.id + '_zl">' + window.zZnoChips((ddata.zno || {})[p.id], zi) + '</div>'
       + (kc.length ? '<div style="font-size:9px;font-weight:800;color:#334155;margin:8px 0 3px;border-top:1px dashed #cbd5e1;padding-top:6px">POS KREDİ YATAN (farka dahil)</div>' + grid(kc.join('')) : '')
       + (!p.a ? '<input type="hidden" id="zpk_' + p.id + '" value="' + (v.pk || '') + '">' : '')
       + '</div>';
@@ -4853,6 +4857,7 @@ window.zPosSave = async (silent) => {
   });
   const topkasa = { blank: g('ztk_blank'), fark: g('ztk_fark') };
   const zno = ((ZPOS.days[String(ZPOS.day)] || {}).zno) || {};
+  const bk = ((ZPOS.days[String(ZPOS.day)] || {}).bk) || {};
   const kdv = {}; zkdPos().forEach(p => { const k = zkdKey(p), o = { k10: g('zkd_' + k + '_k10'), t10: g('zkd_' + k + '_t10'), k20: g('zkd_' + k + '_k20'), t20: g('zkd_' + k + '_t20') }; if (o.k10 || o.t10 || o.k20 || o.t20) kdv[p.id] = o; });
   const _ng = x => String(x || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, ' ').trim();
   const garson = [];
@@ -4868,11 +4873,11 @@ window.zPosSave = async (silent) => {
     if (name || ZG_COLS.some(c => row[c]) || row.ciro || row.check) garson.push(row);
   }
   try {
-    const rs = await gs('setZPos', B, ZPOS.ym, ZPOS.day, { main, extra, yemek, topkasa, kdv, zno, garson, syncT: ZPOS.syncT || 0 }, PIN);
+    const rs = await gs('setZPos', B, ZPOS.ym, ZPOS.day, { main, extra, yemek, topkasa, kdv, zno, bk, garson, syncT: ZPOS.syncT || 0 }, PIN);
     const fg = (rs && rs.garson) || garson;
     ZPOS.rt = ZPOS.rt || {}; fg.forEach(x => { ZPOS.rt[_ng(x.name)] = x.t || 0; });
     ZPOS.syncT = Date.now() - 4000;
-    ZPOS.days[String(ZPOS.day)] = Object.assign({}, ZPOS.days[String(ZPOS.day)] || {}, { main, extra, yemek, topkasa, kdv, zno, garson: fg });
+    ZPOS.days[String(ZPOS.day)] = Object.assign({}, ZPOS.days[String(ZPOS.day)] || {}, { main, extra, yemek, topkasa, kdv, zno, bk, garson: fg });
     if ((ZPOS.ver || 0) === v0) ZPOS.dirty = false;
     const st = document.getElementById('zs_st');
     if (st) { st.textContent = '✓ kaydedildi ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); st.style.color = '#16a34a'; }
@@ -4955,10 +4960,11 @@ window.zNetNote = (t, kind, ms) => {
   e.style.background = kind === 'err' ? '#fee2e2' : kind === 'ok' ? '#dcfce7' : '#fef9c3'; e.style.color = kind === 'err' ? '#991b1b' : kind === 'ok' ? '#166534' : '#854d0e';
   e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); if (ms) e._t = setTimeout(() => { e.style.display = 'none'; }, ms);
 };
-window.zNetPick = id => {
+window.zNetPick = (id, gal) => {
   ZPOS.netId = id; try { skAI().catch(() => {}); } catch (e) {}
   let e = document.getElementById('znet_cam');
   if (!e) { e = document.createElement('input'); e.type = 'file'; e.accept = 'image/*'; e.id = 'znet_cam'; e.setAttribute('capture', 'environment'); e.hidden = true; e.onchange = function () { zNetPhoto(this); }; document.body.appendChild(e); }
+  if (gal) e.removeAttribute('capture'); else e.setAttribute('capture', 'environment');
   e.click();
 };
 window.zNetPhoto = async inp => {
@@ -4973,6 +4979,7 @@ window.zNetPhoto = async inp => {
     const n = Math.round(v * 100) / 100, el = document.getElementById(id);
     if (!el) { zNetNote('⚠ Okundu (' + zPosFmt(n) + ') ama alan ekranda yok. Günsonu ekranında tekrar dene.', 'err', 6000); return; }
     el.value = String(n);
+    try { zBkSet(id, []); zBkDraw(id); } catch (e) {}
     zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);
     zNetNote('✓ Net satış ' + zPosFmt(n) + (out.terminal ? ' · terminal ' + out.terminal : '') + ' yazıldı', 'ok', 4000);
   } catch (e) { zNetNote('⚠ Fiş okunamadı: ' + ((e && e.message) || 'bağlantı hatası'), 'err', 6000); } finally { clearInterval(tm); }
@@ -5052,10 +5059,10 @@ window.zZnoChips = (led, i) => {
   const ks = Object.keys(led || {}); if (!ks.length) return '';
   return '<div style="margin-top:6px;font-size:11px;font-weight:700;color:#475569">Bu cihazın Z’leri (toplanır):</div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:3px">'
     + ks.map(k => { const e = led[k] || {}; return '<span style="display:inline-flex;align-items:center;gap:5px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:999px;padding:3px 4px 3px 9px;font-size:11px;font-weight:800;color:#334155">'
-      + (k === 'ELLE' ? '✍ elle' : (/^X/.test(k) ? 'Z ?' : 'Z ' + k)) + ' · ' + zPosFmt((e.t10 || 0) + (e.t20 || 0))
+      + (k === 'ELLE' ? '✍ elle' : /^M/.test(k) ? '✍ ek Z' : /^X/.test(k) ? 'Z ?' : 'Z ' + k) + ' · ' + zPosFmt((e.t10 || 0) + (e.t20 || 0))
       + '<button onclick="zZnoDel(' + i + ',\'' + k + '\')" style="margin:0;padding:0 7px;border:0;background:#fee2e2;color:#b91c1c;border-radius:999px;font-size:12px;font-weight:800">✕</button></span>'; }).join('') + '</div>';
 };
-window.zZnoDraw = pos => { const i = zkdPos().findIndex(x => x.id === pos.id), el = document.getElementById('zkd_' + zkdKey(pos) + '_zl'); if (el) el.innerHTML = window.zZnoChips(window.zZnoLed(pos.id), i); };
+window.zZnoDraw = pos => { const i = zkdPos().findIndex(x => x.id === pos.id), h = window.zZnoChips(window.zZnoLed(pos.id), i); ['zkd_' + zkdKey(pos) + '_zl', 'zz_' + pos.id + '_zl'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = h; }); };
 window.zZnoDel = (i, key) => {   // listedeki bir Z'yi çıkar → toplam yeniden hesaplanır
   const pos = zkdPos()[i]; if (!pos) return; const led = window.zZnoLed(pos.id); if (!led[key]) return;
   delete led[key]; window.zZnoSet(pos.id, led); zZnoWrite(pos, window.zZnoSum(led)); window.zZnoDraw(pos);
@@ -5067,7 +5074,7 @@ window.zKdvApply = (out, pos, ctx) => {   // AI çıktısını o POS'un Z defter
   const num = zkdNum, fmt = zPosFmt;
   const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
   const o = { n: num(out.nakit), kr: num(out.kredi), qr: num(out.karekod), fn: num(out.efaturaNakit), fk: num(out.efaturaKredi) };
-  { const pay = (o.kr || 0) + (o.qr || 0), tot = num(out.toplam);
+  if (!ctx.manual) { const pay = (o.kr || 0) + (o.qr || 0), tot = num(out.toplam);
     if (o.fk != null && (Math.abs(o.fk - pay) < 0.05 || (tot != null && Math.abs(o.fk - tot) < 0.05))) o.fk = null;
     if (o.fn != null && ((o.n != null && Math.abs(o.fn - o.n) < 0.05) || (tot != null && Math.abs(o.fn - tot) < 0.05 && (o.n == null || o.n === 0)))) o.fn = null; }
   const hasK = r.k10 != null || r.t10 != null || r.k20 != null || r.t20 != null, hasO = o.n != null || o.kr != null || o.qr != null || o.fn != null || o.fk != null;
@@ -5085,7 +5092,7 @@ window.zKdvApply = (out, pos, ctx) => {   // AI çıktısını o POS'un Z defter
     ZF.forEach(f => { const d = zr2(cur[f] - sum[f]); if (Math.abs(d) > 0.004) diff = true; ne[f] = zr2((Number(e0[f]) || 0) + d); });
     if (diff) { led.ELLE = ne; notes.push('elle düzeltmeleriniz korundu'); }
   }
-  if (!zno) { zno = 'X' + Date.now().toString(36).slice(-6); notes.push('Z NO okunamadı, ayrı Z sayıldı (çiftse ✕ ile sil)'); }
+  if (!zno) { if (ctx.manual) zno = 'M' + Date.now().toString(36).slice(-6); else { zno = 'X' + Date.now().toString(36).slice(-6); notes.push('Z NO okunamadı, ayrı Z sayıldı (çiftse ✕ ile sil)'); } }
   if (led[zno]) notes.push('Z ' + zno + ' zaten vardı: çift sayılmadı, güncellendi');
   led[zno] = ent;
   window.zZnoSet(pos.id, led); const sum = window.zZnoSum(led); zZnoWrite(pos, sum); window.zZnoDraw(pos);
@@ -5122,6 +5129,100 @@ window.zKdvBatch = async (srcs, setStatus) => {   // srcs: base64 JPEG (ya da on
   }
   if (okN) { zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true); }
   note((okN ? okN + ' fiş işlendi, kaydedildi (Z Raporları sekmesine de yazıldı).\n' : '') + lines.join('\n'));
+};
+
+// ===== Günsonu: elle "➕ Z ekle" — cihazın bir Z'sini daha ekler (mevcut toplama eklenir) =====
+window.zZnoAdd = i => {
+  const pos = zkdPos()[i]; if (!pos) return;
+  const F = [['zn', 'Z NAKİT'], ['zk', 'Z KREDİ (+karekod)'], ['zkf', 'KREDİ FATURA'], ['znf', 'NAKİT FATURA'], ['t10', '%10 TOPLAM (KDV dahil)'], ['t20', '%20 TOPLAM (KDV dahil)']];
+  const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center';
+  const inp = 'width:100%;box-sizing:border-box;margin:0;padding:10px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;background:#fff;color:#111';
+  ov.innerHTML = '<div style="width:100%;max-width:480px;background:#fff;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));max-height:90vh;overflow:auto">'
+    + '<div style="font-size:14px;font-weight:800;color:#111;margin-bottom:2px">➕ Z ekle · ' + pos.c + '</div>'
+    + '<div style="font-size:11px;color:#64748b;margin-bottom:8px">Girdiklerin bu cihazın mevcut toplamına eklenir. KDV: %10 ÷11, %20 ÷6 otomatik. Boş bıraktığın alan 0 sayılır.</div>'
+    + '<div style="margin-bottom:6px"><div style="font-size:10px;font-weight:800;color:#64748b">Z NO (isteğe bağlı)</div><input id="zza_zno" inputmode="numeric" style="' + inp + '"></div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' + F.map(x => '<div><div style="font-size:10px;font-weight:800;color:#64748b">' + x[1] + '</div><input id="zza_' + x[0] + '" inputmode="decimal" style="' + inp + '"></div>').join('') + '</div>'
+    + '<div style="display:flex;gap:8px;margin-top:12px"><button id="zza_x" style="flex:1;margin:0;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:14px;font-weight:800;color:#334155">İptal</button>'
+    + '<button id="zza_ok" style="flex:2;margin:0;padding:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:14px;font-weight:800">Ekle</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#zza_x').onclick = () => ov.remove();
+  ov.querySelector('#zza_ok').onclick = () => {
+    const v = id => zNum((ov.querySelector('#zza_' + id) || {}).value || 0) || 0, r2 = x => Math.round(x * 100) / 100;
+    const t10 = v('t10'), t20 = v('t20');
+    const out = { kdv10: t10 ? r2(t10 / 11) : null, toplam10: t10 || null, kdv20: t20 ? r2(t20 / 6) : null, toplam20: t20 || null,
+      nakit: v('zn') || null, kredi: v('zk') || null, karekod: null, efaturaNakit: v('znf') || null, efaturaKredi: v('zkf') || null,
+      zno: (ov.querySelector('#zza_zno').value || '').trim() };
+    let res; try { res = zKdvApply(out, pos, { manual: true, asked: {} }); } catch (e) { res = null; }
+    if (!res) { try { msg('Bir tutar yaz'); } catch (e) {} return; }
+    ov.remove();
+    zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);
+    try { msg('✓ ' + pos.c + ': Z eklendi · cihaz toplamı ' + res.cnt + ' Z'); } catch (e) {}
+    const n = document.getElementById('zkd_note'); if (n) n.textContent = '✓ ' + pos.c + ': Z eklendi (' + res.got.join(' · ') + ')' + (res.notes.length ? ' · ' + res.notes.join(' · ') : '');
+  };
+  setTimeout(() => { const e = ov.querySelector('#zza_zn'); if (e) e.focus(); }, 50);
+};
+
+// ===== Banka POS (İş / Garanti / Ziraat) günsonu: 2. (3. ...) günsonunu mevcut tutara ekle; kamera + galeri =====
+window.ZBK_LBL = window.ZBK_LBL || {};
+window.zBkLed = id => (((((ZPOS.days || {})[String(ZPOS.day)] || {}).bk) || {})[id] || []).slice();
+window.zBkSet = (id, led) => {
+  const d = String(ZPOS.day); ZPOS.days = ZPOS.days || {}; const cur = ZPOS.days[d] || {}, bk = Object.assign({}, cur.bk || {});
+  if (led && led.length) bk[id] = led; else delete bk[id];
+  ZPOS.days[d] = Object.assign({}, cur, { main: cur.main || {}, bk });
+};
+const zbSum = a => Math.round(a.reduce((x, y) => x + (Number(y) || 0), 0) * 100) / 100;
+window.zBkHtml = id => {
+  const led = window.zBkLed(id); if (led.length < 2) return '';
+  return '<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px">' + led.map((a, k) => '<span style="display:inline-flex;align-items:center;gap:3px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:999px;padding:1px 2px 1px 6px;font-size:10px;font-weight:800;color:#334155">' + (k + 1) + '. ' + zPosFmt(a)
+    + '<button onclick="zBkDel(\'' + id + '\',' + k + ')" style="margin:0;padding:0 5px;border:0;background:#fee2e2;color:#b91c1c;border-radius:999px;font-size:11px;font-weight:800">✕</button></span>').join('') + '</div>';
+};
+window.zBkNote = (id, label) => { if (label) window.ZBK_LBL[id] = label; return '<div id="bk_' + id + '">' + window.zBkHtml(id) + '</div>'; };
+window.zBkDraw = id => { const el = document.getElementById('bk_' + id); if (el) el.innerHTML = window.zBkHtml(id); };
+const zBkCommit = (id, led) => {
+  const el = document.getElementById(id); window.zBkSet(id, led); if (el) el.value = led.length ? String(zbSum(led)) : '';
+  window.zBkDraw(id); zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);
+};
+window.zBkDel = (id, k) => { const led = window.zBkLed(id); if (k < 0 || k >= led.length) return; led.splice(k, 1); zBkCommit(id, led); try { zNetNote('🗑 ' + (k + 1) + '. günsonu çıkarıldı, toplam yeniden hesaplandı.', 'ok', 3000); } catch (e) {} };
+window.zBkApply = (id, amt) => {   // mevcut hücre değerini koruyarak amt ekle (elle yapılan düzeltmeler kaybolmaz)
+  const el = document.getElementById(id); if (!el) return false;
+  const cur = Math.round((zNum(el.value || 0) || 0) * 100) / 100; let led = window.zBkLed(id);
+  if (!led.length) { if (cur) led = [cur]; } else { const d = Math.round((cur - zbSum(led)) * 100) / 100; if (Math.abs(d) > 0.004) led.push(d); }
+  led.push(amt); zBkCommit(id, led); return true;
+};
+window.zBkAdd = id => {
+  const el = document.getElementById(id); if (!el) return;
+  const lbl = window.ZBK_LBL[id] || 'Banka POS', cur = zNum(el.value || 0) || 0;
+  const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center';
+  const b = 'margin:0;padding:11px 8px;border:1px solid #94a3b8;border-radius:10px;background:#fff;font-size:13px;font-weight:800;color:#334155';
+  ov.innerHTML = '<div style="width:100%;max-width:480px;background:#fff;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))">'
+    + '<div style="font-size:14px;font-weight:800;color:#111">➕ Yeni günsonu · ' + lbl + '</div>'
+    + '<div style="font-size:11px;color:#64748b;margin:2px 0 8px">Şu an: ' + zPosFmt(cur) + ' · Okuttuğun/yazdığın tutar buna eklenir.</div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:8px"><button id="zbk_cam" style="flex:1;' + b + '">📸 Fiş çek</button><button id="zbk_gal" style="flex:1;' + b + '">🖼 Galeriden seç</button></div>'
+    + '<div style="font-size:10px;font-weight:800;color:#64748b">NET SATIŞ (günsonu fişi)</div>'
+    + '<input id="zbk_amt" inputmode="decimal" style="width:100%;box-sizing:border-box;margin:0;padding:10px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;background:#fff;color:#111">'
+    + '<div id="zbk_st" style="font-size:11px;font-weight:700;color:#64748b;min-height:16px;margin-top:4px"></div>'
+    + '<div style="display:flex;gap:8px;margin-top:8px"><button id="zbk_x" style="flex:1;' + b + '">İptal</button><button id="zbk_ok" style="flex:2;margin:0;padding:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:14px;font-weight:800">Ekle</button></div></div>';
+  document.body.appendChild(ov);
+  try { skAI().catch(() => {}); } catch (e) {}
+  const st = t => { const e = ov.querySelector('#zbk_st'); if (e) e.textContent = t; };
+  const mk = cap => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (cap) i.setAttribute('capture', 'environment'); i.hidden = true;
+    i.onchange = async () => {
+      const fl = i.files && i.files[0]; i.value = ''; if (!fl) return;
+      st('⏳ Fiş okunuyor…');
+      try {
+        const jp = skJpeg(fl, 1024), ask = await skAI(), out = await ask(ZNET_PROMPT, await jp, { lite: true, ms: 15000 }), v = zNetNum(out && out.netSatis);
+        if (v == null || !isFinite(v) || v <= 0) { st('⚠ Net satış okunamadı, daha yakından çek ya da elle yaz.'); return; }
+        ov.querySelector('#zbk_amt').value = String(Math.round(v * 100) / 100); st('✓ Okundu' + (out.terminal ? ' · terminal ' + out.terminal : '') + ' — kontrol edip Ekle’ye bas');
+      } catch (e) { st('⚠ Okunamadı: ' + ((e && e.message) || 'bağlantı hatası')); }
+    }; ov.appendChild(i); return i; };
+  const ic = mk(true), ig = mk(false);
+  ov.querySelector('#zbk_cam').onclick = () => ic.click(); ov.querySelector('#zbk_gal').onclick = () => ig.click();
+  ov.querySelector('#zbk_x').onclick = () => ov.remove();
+  ov.querySelector('#zbk_ok').onclick = () => {
+    const a = Math.round((zNum(ov.querySelector('#zbk_amt').value || 0) || 0) * 100) / 100;
+    if (!(a > 0)) { st('⚠ Tutar yaz ya da fiş oku'); return; }
+    if (window.zBkApply(id, a)) { ov.remove(); try { zNetNote('✓ ' + lbl + ': ' + zPosFmt(a) + ' eklendi · toplam ' + zPosFmt(zNum(document.getElementById(id).value || 0)), 'ok', 4000); } catch (e) {} }
+  };
 };
 window.zKdvGal = () => { const e = document.getElementById('zkd_gal'); if (e) e.click(); };
 window.zKdvFiles = inp => {   // galeriden çoklu seçim (en fazla 6)
