@@ -270,6 +270,16 @@ async function cancel_(topic, nid) {
   try { const tok = await token_(); await fetch('https://ntfy.sh/' + topic + '/' + nid, { method: 'DELETE', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }); } catch (e) {}
 }
 const cancelActive_ = s => { const a = s && s.active; if (a && !a.paused && Date.now() < end_(a)) { cancel_(topicOf_(s.id), a.nid2); return cancel_(topicOf_('yonetici'), a.nid); } };
+// ---------- WhatsApp (CallMeBot, ücretsiz kişisel API; sadece metin) ----------
+async function waSend_(text) {
+  try {
+    const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
+    const ph = String(c.phone || '').replace(/[^\d+]/g, ''), key = String(c.key || '').trim();
+    if (!c.on || !ph || !key) return { ok: false, err: 'WhatsApp ayarlı değil' };
+    await fetch('https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(ph) + '&text=' + encodeURIComponent(text) + '&apikey=' + encodeURIComponent(key), { mode: 'no-cors' });
+    return { ok: true };
+  } catch (e) { return { ok: false, err: String(e).slice(0, 70) }; }
+}
 
 async function rezOk_(pin, me) {
   if (pin && VER[String(pin)]) return true;
@@ -385,6 +395,7 @@ const API = {
     const drop = items.splice(60); for (const x of drop) { try { await col('cfg').doc('fatura_' + branch + '_' + x.id).delete(); } catch (e) {} }
     await ix.set({ items });
     try { await post_(topicOf_('yonetici'), '🧾 Fatura talebi', nice_(up.name) + ' fatura için fotoğraf yükledi' + (note ? ' · ' + note : '')); } catch (e) {}
+    try { await waSend_('🧾 Fatura talebi · ' + branchName_(branch) + '\n' + nice_(up.name) + ' fatura için fotoğraf yükledi' + (note ? '\nNot: ' + note : '') + '\nYönetici panelinden Fatura bölümüne bak.'); } catch (e) {}
     return 'ok';
   },
   async faturaList(branch, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const d = await col('cfg').doc('fatura_idx_' + branch).get(); return d.exists ? (d.data().items || []) : []; },
@@ -395,6 +406,16 @@ const API = {
     const ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(); if (d.exists) await ix.set({ items: (d.data().items || []).filter(x => x.id !== id) });
     return 'ok';
   },
+  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key }; },
+  async faturaWaSet(pin, phone, key, on) {
+    own_(pin); phone = String(phone || '').replace(/[^\d+]/g, '').slice(0, 20);
+    if (phone && !/^\+\d{10,15}$/.test(phone)) throw new Error('Numarayı +905xxxxxxxxx biçiminde yaz');
+    const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
+    key = String(key || '').trim().slice(0, 40) || c.key || '';
+    if (on && (!phone || !key)) throw new Error('Açmak için numara ve API anahtarı gerekli');
+    await col('cfg').doc('fatura_wa').set({ phone, key, on: !!on }); return 'ok';
+  },
+  async faturaWaTest(pin) { own_(pin); const r = await waSend_('✅ Test: Mola Takip fatura bildirimi çalışıyor.'); if (!r.ok) throw new Error(r.err || 'Gönderilemedi'); return 'ok'; },
   async yorumPending(branch) { branch = String(branch || 'opt'); const d = await col('cfg').doc('yorum_pending_' + branch).get(); const data = d.exists ? d.data() : {}; const items = data.items || []; const st = await allStaff_(branch); const nm = {}; st.forEach(s => nm[s.id] = s.name); return items.map(x => Object.assign({}, x, { name: nm[x.target || x.me] || x.target || x.me, by: x.target ? (nm[x.me] || '') : '' })).sort((a, b) => b.t - a.t); },
   async yorumApprove(branch, id, pin) { own_(pin); branch = String(branch || 'opt'); const docId = 'yorum_pending_' + branch; const d = await col('cfg').doc(docId).get(); const data = d.exists ? d.data() : {}; data.items = data.items || []; const idx = data.items.findIndex(x => x.id === id); if (idx < 0) throw new Error('Bulunamadı'); const it = data.items[idx]; data.items.splice(idx, 1); await col('cfg').doc(docId).set(data); const y = await yorumDoc_(branch); const who = it.target || it.me, tdy = today_(); y.data.counts[who] = (y.data.counts[who] || 0) + 1; y.data.days[tdy] = y.data.days[tdy] || {}; y.data.days[tdy][who] = (y.data.days[tdy][who] || 0) + 1; await col('cfg').doc(y.id).set(y.data); return 'ok'; },
   async yorumReject(branch, id, pin) { own_(pin); branch = String(branch || 'opt'); const docId = 'yorum_pending_' + branch; const d = await col('cfg').doc(docId).get(); const data = d.exists ? d.data() : {}; data.items = (data.items || []).filter(x => x.id !== id); await col('cfg').doc(docId).set(data); return 'ok'; },
@@ -10994,8 +11015,9 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   let LST = [], CUR = null;
   const drawList = () => {
     const m = mf(); if (!m) return;
-    m.innerHTML = LST.length ? LST.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><button type="button" class="a" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button></div>').join('')
-      : '<p class="sub">Bekleyen fatura talebi yok.</p>';
+    m.innerHTML = (LST.length ? LST.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><button type="button" class="a" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button></div>').join('')
+      : '<p class="sub">Bekleyen fatura talebi yok.</p>')
+      + ((window.__ADM && window.__ADM.role === 'owner') ? '<button type="button" class="a off" style="width:100%;margin-top:12px" onclick="faturaWaUI()">📲 Otomatik WhatsApp ayarı</button>' : '');
   };
   window.faturaAdminUI = async () => {
     shell('🧾 Fatura talepleri', '<p class="sub">Yükleniyor…</p>');
@@ -11050,5 +11072,100 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     if (!CUR || !confirm('Bu fatura talebi listeden kaldırılsın mı?')) return;
     try { await gs('faturaDone', B, CUR.id, PIN); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Silinemedi'); }
   };
-  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v106'; } catch (e) {} }, 1800);
+  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v107'; } catch (e) {} }, 1800);
+})();
+
+// ===== v107: 🧾 Fatura — yönetici ekranında anlık bildirim (rozet + üst uyarı) · otomatik WhatsApp ayarı =====
+(function () {
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NZ = n => { try { return typeof nice === 'function' ? nice(n) : String(n || ''); } catch (e) { return String(n || ''); } };
+  const mf = () => document.getElementById('mf');
+  const shell = (title, html) => { pop(title, html); const mo = document.getElementById('mo'), mc = document.getElementById('mc'); if (mo) mo.textContent = 'Kapat'; if (mc) mc.style.display = 'none'; };
+  const css = document.createElement('style');
+  css.textContent = '.fbdg{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:800;vertical-align:middle}'
+    + '#fatBan{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));z-index:99999;background:#16a34a;color:#fff;font-weight:800;font-size:15px;padding:14px 16px;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.35);text-align:center}';
+  document.head.appendChild(css);
+
+  const isAdm = () => { try { return typeof M !== 'undefined' && M === 'y' && !!PIN && hasPerm('fatura'); } catch (e) { return false; } };
+  const seenKey = () => 'fat_seen_' + B;
+  const getSeen = () => { try { return +localStorage.getItem(seenKey()) || 0; } catch (e) { return 0; } };
+  let items = [], un = null, unB = '', firstSnap = true, retryAt = 0;
+
+  const paint = () => {
+    const n = items.length, show = n > 0 && isAdm();
+    document.querySelectorAll('#nv button[onclick*="faturaAdminUI"], #dwl button[onclick*="faturaAdminUI"]').forEach(b => {
+      let s = b.querySelector('.fbdg');
+      if (!show) { if (s) s.remove(); return; }
+      if (!s) { s = document.createElement('span'); s.className = 'fbdg'; b.appendChild(s); }
+      if (s.textContent !== String(n)) s.textContent = n;
+    });
+  };
+  const banner = nw => {
+    let b = document.getElementById('fatBan');
+    if (!nw.length) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'fatBan'; b.onclick = () => { try { window.faturaAdminUI(); } catch (e) {} }; document.body.appendChild(b); }
+    const t = '🧾 ' + (nw.length > 1 ? nw.length + ' yeni fatura talebi' : NZ(nw[0].name) + ' fatura yükledi') + ' · aç';
+    if (b.textContent !== t) b.textContent = t;
+  };
+  const markSeen = () => {
+    try { localStorage.setItem(seenKey(), String(items.reduce((a, x) => Math.max(a, x.t || 0), getSeen()))); } catch (e) {}
+    banner([]);
+  };
+  const stop = () => { if (un) { try { un(); } catch (e) {} } un = null; unB = ''; items = []; firstSnap = true; paint(); banner([]); };
+  const tick = () => {
+    if (!isAdm()) { if (un) stop(); return; }
+    if (un && unB === B) return;
+    if (Date.now() < retryAt) return;
+    if (un) stop();
+    unB = B;
+    try {
+      un = firebase.firestore().collection('cfg').doc('fatura_idx_' + B).onSnapshot(sn => {
+        items = sn.exists ? (sn.data().items || []) : [];
+        const nw = items.filter(x => x.t > getSeen());
+        paint(); banner(nw);
+        if (nw.length && !firstSnap) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
+        firstSnap = false;
+      }, () => { un = null; unB = ''; retryAt = Date.now() + 30000; });
+    } catch (e) { un = null; unB = ''; retryAt = Date.now() + 30000; }
+  };
+  setInterval(tick, 3000);
+  try {
+    let busy = false;
+    const mo = new MutationObserver(() => { if (busy) return; busy = true; try { paint(); } finally { busy = false; } });
+    const hook = () => { ['nv', 'dwl'].forEach(id => { const e = document.getElementById(id); if (e && !e.dataset.fbo) { e.dataset.fbo = '1'; mo.observe(e, { childList: true, subtree: true }); } }); };
+    setInterval(hook, 2000); hook();
+  } catch (e) {}
+  const o = window.faturaAdminUI;
+  window.faturaAdminUI = function () { markSeen(); return o.apply(this, arguments); };
+
+  // ---------- Ana yönetici: otomatik WhatsApp ayarı ----------
+  const WA = { phone: '', on: false, hasKey: false, msg: '', ok: false };
+  const drawWa = () => {
+    const m = mf(); if (!m) return;
+    m.innerHTML = '<p class="sub" style="margin:0 0 10px;line-height:1.5">Fatura yüklenince bu numaraya otomatik WhatsApp mesajı gider (yazı olarak; fotoğrafı panelden açarsın). Ücretsiz CallMeBot servisi kullanılır.</p>'
+      + '<ol class="sub" style="padding-left:20px;line-height:1.6;margin:0 0 12px"><li>Mesaj alacak telefon, callmebot.com sitesindeki güncel WhatsApp numarasını rehbere eklesin.</li><li>O numaraya WhatsApp\'tan şunu yazsın: <b>I allow callmebot to send me messages</b></li><li>Birkaç dakika içinde gelen API anahtarını aşağıya yaz.</li></ol>'
+      + '<input id="fw_ph" type="tel" placeholder="+905xxxxxxxxx" value="' + E(WA.phone) + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
+      + '<input id="fw_key" placeholder="' + (WA.hasKey ? 'Anahtar kayıtlı (değiştirmek için yaz)' : 'CallMeBot API anahtarı') + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
+      + '<label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-weight:700"><input id="fw_on" type="checkbox"' + (WA.on ? ' checked' : '') + '> Otomatik gönderim açık</label>'
+      + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
+      + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
+      + '<button type="button" class="a off" style="width:100%" onclick="faturaAdminUI()">← Liste</button>';
+  };
+  window.faturaWaUI = async () => {
+    shell('📲 Otomatik WhatsApp', '<p class="sub">Yükleniyor…</p>');
+    WA.msg = ''; WA.ok = false;
+    try { Object.assign(WA, await gs('faturaWaGet', PIN)); } catch (e) { WA.msg = (e && e.message) || 'Yüklenemedi'; }
+    drawWa();
+  };
+  window.faturaWaSave = async () => {
+    const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }, on = !!(document.getElementById('fw_on') || {}).checked;
+    try { await gs('faturaWaSet', PIN, g('fw_ph'), g('fw_key'), on); Object.assign(WA, await gs('faturaWaGet', PIN)); WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
+    catch (e) { WA.msg = (e && e.message) || 'Kaydedilemedi'; WA.ok = false; }
+    drawWa();
+  };
+  window.faturaWaTest = async () => {
+    try { await gs('faturaWaTest', PIN); WA.msg = 'Test isteği gönderildi. 1-2 dakika içinde WhatsApp\'a düşmezse numarayı ve anahtarı kontrol et.'; WA.ok = true; }
+    catch (e) { WA.msg = (e && e.message) || 'Gönderilemedi'; WA.ok = false; }
+    drawWa();
+  };
 })();
