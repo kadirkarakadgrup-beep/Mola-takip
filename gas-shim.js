@@ -2457,7 +2457,7 @@ async function renderPg(cache,vv0,ret){
       body=repTabs()+(sel?cayKota(sel,T,adm,wc):'<p class="sub" style="padding:10px">Çay satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'&&PS()=='icek'){
       const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;await window.iceLoad();
-      const z=ICE.find(u=>u.k==window.__icK)||ICE[0];window.__icK=z.k;const T=window.__icT[z.k]||0,wc=Lr.filter(r=>(r.cols||[]).indexOf(z.col)>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
+      const z=ICE.find(u=>u.k==window.__icK)||ICE[0];window.__icK=z.k;const T=window.__icT[z.k]||0,wc=Lr.filter(r=>iceIdx(z,r.cols).length>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('"+z.k+"')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+iceSeg()+(sel?grpKota(sel,T,adm,wc,z):'<p class="sub" style="padding:10px">'+z.nm+' satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'&&PS()=='bira'){
@@ -3633,7 +3633,7 @@ document.head.appendChild(sty3);
 // ===== Liderlik tabloları (Ciro / Bira) + hedef kotası =====
 const fmt=n=>Number(n).toLocaleString('tr-TR');
 const tgt=async()=>{try{const x=await gs('getTargets');return +x[B+'_bira']||620;}catch(e){return 620;}};
-window.setTgt=async(kind)=>{kind=typeof kind=='string'?kind:'bira';const cur=await tgtK(kind),nm={bira:'Bira',cay:'Çay',baslangic:'Başlangıç',tatli:'Tatlı',meyve:'Taze meyve suyu',cikolata:'Sıcak çikolata',sahlep:'Sahlep'}[kind];ask('🎯 '+nm+' hedef kotası · '+BR[B]+(kind=='bira'?'\nKotanın üstündeki her bira için 12 TL prim':(ICE.some(u=>u.k==kind)?'\nKotanın üstündeki her adet için 12 TL prim\n0 yazarsan kota kapanır':kind=='cay'?'\nKotanın üstündeki her çay için 3 TL prim\n0 yazarsan kota kapanır':'\n0 yazarsan hedef kapanır')),[{label:'Hedef (miktar)',type:'number',val:String(cur)}],async v=>{try{await gs('setTarget',B,kind,num(v[0]),PIN);window.__T=0;PSIG='';pgSync();}catch(e){msg(emsg(e));}},'Kaydet');};
+window.setTgt=async(kind)=>{kind=typeof kind=='string'?kind:'bira';const cur=await tgtK(kind),nm={bira:'Bira',cay:'Çay',baslangic:'Başlangıç',tatli:'Tatlı',meyve:'Taze meyve suyu',cikolata:'Sıcak çikolata + Sahlep (tek kota)',sahlep:'Sahlep'}[kind];ask('🎯 '+nm+' hedef kotası · '+BR[B]+(kind=='bira'?'\nKotanın üstündeki her bira için 12 TL prim':(ICE.some(u=>u.k==kind)?'\nKotanın üstündeki her adet için 12 TL prim\n0 yazarsan kota kapanır':kind=='cay'?'\nKotanın üstündeki her çay için 3 TL prim\n0 yazarsan kota kapanır':'\n0 yazarsan hedef kapanır')),[{label:'Hedef (miktar)',type:'number',val:String(cur)}],async v=>{try{await gs('setTarget',B,kind,num(v[0]),PIN);window.__T=0;PSIG='';pgSync();}catch(e){msg(emsg(e));}},'Kaydet');};
 window.movPer=k=>{const g=selG(k);if(!g)return;ask('“'+g.k+'” dönemindeki '+g.rows.length+' kayıt hangi döneme taşınsın?\nBaşka bir dönemin adını yazarsan ikisi birleşir.',[{label:'Yeni dönem',val:g.k}],async v=>{try{const n=await gs('movePeriod',k,B,g.k,v[0].trim(),PIN);PSEL[k]=nR(v[0]);msg(n+' kayıt taşındı ✅');rptLoad();}catch(e){msg(emsg(e));}},'Taşı');};
 function podium(it,bolt){
   const o=it.length>=3?[1,0,2]:it.length==2?[1,0]:[0],h=[112,86,68],mk=['🥇','🥈','🥉'];
@@ -3654,8 +3654,11 @@ function lbCiro(L,adm,sub){
   return h;
 }
 (function(){const st=document.createElement('style');st.textContent='.ctw{overflow-x:auto;border-radius:12px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.18)}table.ct{width:100%;border-collapse:collapse;font-size:13px;color:#e2e8f0}table.ct th,table.ct td{padding:9px 6px;text-align:right;border-bottom:1px solid rgba(148,163,184,.12);white-space:nowrap}table.ct th{font-size:11px;color:#94a3b8;font-weight:700}table.ct th.l,table.ct td.l{text-align:left}table.ct td.l{font-weight:700;white-space:normal}table.ct th:first-child,table.ct td:first-child{text-align:center;color:#94a3b8;width:24px}table.ct .on{color:#fbbf24;font-weight:800}.seg button{font-size:12px;padding-left:4px;padding-right:4px}table.ct th[onclick]{cursor:pointer}table.ct tr.me td{background:rgba(251,191,36,.08)}table.ct tr.tot td{font-weight:800;border-bottom:0;background:rgba(148,163,184,.08)}table.ct td.ac{white-space:nowrap}table.ct td.ac .x2{margin-left:2px}';document.head.appendChild(st);})();
-// ===== Kotalı içecekler: Taze Meyve Suyu · Sıcak Çikolata · Sahlep (her biri ayrı kota, kotayı geçince sattığı TÜM adet × 12 TL) =====
-window.ICE=[{k:'meyve',col:'Taze Meyve Suyu',ico:'🍊',nm:'Taze meyve suyu'},{k:'cikolata',col:'Sıcak Çikolata',ico:'🍫',nm:'Sıcak çikolata'},{k:'sahlep',col:'Sahlep',ico:'🥛',nm:'Sahlep'}];
+// ===== Kotalı içecekler: Taze Meyve Suyu · Sıcak Çikolata + Sahlep (tek kalem, ortak kota; her biri ayrı kota, kotayı geçince sattığı TÜM adet × 12 TL) =====
+window.ICE=[{k:'meyve',col:'Taze Meyve Suyu',ico:'🍊',nm:'Taze meyve suyu'},{k:'cikolata',col:'Sıcak Çikolata',cols:['Sıcak Çikolata','Sahlep'],ico:'🍫',nm:'Sıcak çikolata + Sahlep'}];
+// Birleşik kalem: z.cols içindeki sütunların adedi toplanır (tek kota, tek prim)
+window.iceIdx=(z,cols)=>(z.cols||[z.col]).map(n=>(cols||[]).findIndex(c=>String(c).toLocaleLowerCase('tr')==n.toLocaleLowerCase('tr'))).filter(i=>i>0);
+window.iceQ=(z,cols,row)=>iceIdx(z,cols).reduce((a,i)=>a+(Number(row[i])||0),0);
 window.ICE_TL=12;window.__icT=window.__icT||{};window.__icK=window.__icK||'meyve';
 window.icePrim=(k,q)=>{const T=+((window.__icT||{})[k])||0;return T>0&&q>T?q*window.ICE_TL:0;};
 window.iceLoad=async()=>{try{const x=await gs('getTargets');ICE.forEach(z=>{window.__icT[z.k]=+x[B+'_'+z.k]||0;});}catch(e){}};
@@ -3663,9 +3666,9 @@ window.iceSel=k=>{window.__icK=k;PSIG='';pgSync();};
 const iceSeg=()=>'<div class="pers">'+ICE.map(u=>'<button class="'+(u.k==window.__icK?'on':'')+'" onclick="iceSel(\''+u.k+'\')">'+u.ico+' '+u.nm+'</button>').join('')+'</div>';
 function grpKota(r,T,adm,all,z){
   let cols,rows;try{cols=r.cols||[];rows=JSON.parse(r.rj||'[]').filter(x=>String(x[0]).toUpperCase()!='TOPLAM');}catch(e){return '';}
-  const ci=cols.indexOf(z.col);if(ci<1)return '';
+  if(!iceIdx(z,cols).length)return '';
   const me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||''),CT=window.ICE_TL,tlf=x=>(Math.round(x*100)/100).toLocaleString('tr-TR');
-  const L=rows.map(x=>({name:String(x[0]),q:Number(x[ci])||0})).filter(x=>x.q>0).sort((a,b)=>b.q-a.q),tq=L.reduce((a,x)=>a+x.q,0);
+  const L=rows.map(x=>({name:String(x[0]),q:iceQ(z,cols,x)})).filter(x=>x.q>0).sort((a,b)=>b.q-a.q),tq=L.reduce((a,x)=>a+x.q,0);
   const pr=q=>T>0&&q>T?q*CT:0,tp=L.reduce((a,x)=>a+pr(x.q),0);
   const rem=q=>T>0?(q>=T?'<span style="color:#6ee7b7;font-weight:800">✓ kota doldu'+(q>T?' (+'+fmt(q-T)+')':'')+'</span>':'<b>'+fmt(T-q)+'</b>'):'—';
   let h='<div class="simgh" style="padding:2px 2px 8px"><b>'+z.ico+' '+z.nm+' kotası</b><span>'+esc(r.title)+' · '+new Date(r.t).toLocaleDateString('tr-TR')+'</span></div>';
@@ -5973,7 +5976,7 @@ window.primHak=function(){
   const L=rows.map(x=>{let q=0,tl=0;const d=[];gs2.forEach(i=>{const v=Number(x[i])||0;if(v>0){q+=v;tl+=v*primOf(cols[i]);d.push({g:cols[i],v:v});}});d.sort((a,b)=>b.v-a.v);
     const cq=ci>0?Number(x[ci])||0:0,cp=cayPrim(cq),bq=bi>0?Number(x[bi])||0:0,bp=biraPrim(bq);
     if(cp>0)d.push({g:'Çay (kotayı geçti)',v:cq});if(bp>0)d.push({g:'Bira (kotayı geçti)',v:bq});
-    let iq=0,ip=0;ICE.forEach(z=>{const zi=cols.indexOf(z.col),zq=zi>0?Number(x[zi])||0:0,zp=icePrim(z.k,zq);if(zp>0){d.push({g:z.col+' (kotayı geçti)',v:zq});iq+=zq;ip+=zp;}});
+    let iq=0,ip=0;ICE.forEach(z=>{const zq=iceQ(z,cols,x),zp=icePrim(z.k,zq);if(zp>0){d.push({g:(z.cols||[z.col]).join(' + ')+' (kotayı geçti)',v:zq});iq+=zq;ip+=zp;}});
     return {name:String(x[0]),q:q+(cp>0?cq:0)+(bp>0?bq:0)+iq,tl:tl+cp+bp+ip,d:d};}).filter(x=>x.tl>0).sort((a,b)=>b.tl-a.tl);
   const TQ=L.reduce((a,x)=>a+x.q,0),TT=L.reduce((a,x)=>a+x.tl,0),hi=cols.indexOf('Sıcak Kahve'),HK=hi>0?rows.reduce((a,x)=>a+(Number(x[hi])||0),0):0;
   let h='<p class=\"sub\" style=\"margin:0 0 10px;line-height:1.5\">'+esc(r.title)+'<br>Adet başı: Başlangıç, Menemen &amp; Omlet, Tatlı, Sıcak Kahve, Alkollü Kokteyl, Kadeh Şarap <b>12 TL</b> · Şişe Şarap <b>50 TL</b><br>Kotayı geçenler, sattığı tüm: Çay '+(T>0?'(kota '+fmt(T)+')':'(kota yazılmamış)')+' <b>'+CAY_TL+' TL</b> · Bira '+(TB>0?'(kota '+fmt(TB)+')':'(kota yazılmamış)')+' <b>'+BIRA_TL+' TL</b> · Taze Meyve Suyu / Sıcak Çikolata / Sahlep (kotayı geçenler) <b>'+ICE_TL+' TL</b></p>';
@@ -6035,7 +6038,7 @@ function repList(r){
     pc.forEach(i=>{const v=Number(x[i])||0;if(v>0){const t=v*primOf(cols[i]);items.push({g:cols[i],v:v,t:t});tl+=t;q+=v;}});
     items.sort((a,b)=>b.t-a.t);
     const cq=ci>0?Number(x[ci])||0:0,bq=bi>0?Number(x[bi])||0:0,cp=cayPrim(cq),bp=biraPrim(bq);
-    const ic=ICE.map(z=>{const zi=cols.indexOf(z.col),zq=zi>0?Number(x[zi])||0:0;return {z:z,q:zq,p:icePrim(z.k,zq)};}),iq=ic.reduce((a,c)=>a+c.q,0),ip=ic.reduce((a,c)=>a+c.p,0);
+    const ic=ICE.map(z=>{const zq=iceQ(z,cols,x);return {z:z,q:zq,p:icePrim(z.k,zq)};}),iq=ic.reduce((a,c)=>a+c.q,0),ip=ic.reduce((a,c)=>a+c.p,0);
     return {name:String(x[0]),items:items,cq:cq,bq:bq,cp:cp,bp:bp,ic:ic,iq:iq,q:q+cq+bq+iq,tl:tl+cp+bp+ip};
   }).filter(p=>p.items.length||p.cq>0||p.bq>0||p.iq>0).sort((a,b)=>b.tl-a.tl);
   const dt=new Date(r.t).toLocaleDateString('tr-TR'),TQ=P.reduce((a,p)=>a+p.q,0),TT=P.reduce((a,p)=>a+p.tl,0);
@@ -6091,7 +6094,7 @@ window.repMine=function(r){
   if(best)h+='<div class="hot">⭐ En güçlü olduğun grup: '+gIco(best.g)+' <b>'+esc(best.g)+'</b> ('+best.rank+'. sıradasın)</div>';
   const ciM=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')=='çay'),biM=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')=='bira');
   const cqM=ciM>0?Number(mine[ciM])||0:0,bqM=biM>0?Number(mine[biM])||0:0,kpr=cayPrim(cqM)+biraPrim(bqM);
-  let icP=0,icQ=0;ICE.forEach(z=>{const zi=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')==z.col.toLocaleLowerCase('tr')),q=zi>0?Number(mine[zi])||0:0;icQ+=q;icP+=icePrim(z.k,q);});
+  let icP=0,icQ=0;ICE.forEach(z=>{const q=iceQ(z,cols,mine);icQ+=q;icP+=icePrim(z.k,q);});
   cards.sort((a,b)=>b.pr-a.pr);
   h+='<div style="background:#111827;color:#f1f5f9;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px;margin:0 0 10px"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0;font-weight:800;font-size:15px">💎 Sattığın primli ürünler</div><div style="text-align:right"><div style="color:#6ee7b7;font-weight:800;font-size:22px">'+tlf(ptot+kpr+icP)+' TL</div><div style="font-size:11px;opacity:.7">toplam '+fmt(tot+cqM+bqM+icQ)+' satış</div></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">'+cards.map(c=>'<span data-g="'+esc(c.g)+'" onclick="repGrpDet(this.dataset.g)" style="cursor:pointer;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 11px;font-size:13px">'+gIco(c.g)+' '+esc(c.g)+' <b>'+fmt(c.v)+'</b> <span style="opacity:.6">· '+tlf(c.pr)+' TL</span> <span style="opacity:.7">›</span></span>').join('')+'</div></div>';
   const kd=[];cols.forEach((c,i)=>{if(repKD(c)){const v=Number(mine[i])||0;if(v>0)kd.push({n:String(c).slice(8),v:v});}});
