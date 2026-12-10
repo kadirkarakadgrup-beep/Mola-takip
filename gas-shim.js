@@ -11333,7 +11333,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   let LST = [], CUR = null;
   const drawList = () => {
     const m = mf(); if (!m) return;
-    m.innerHTML = (LST.length ? LST.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><button type="button" class="a" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button></div>').join('')
+    m.innerHTML = (LST.length ? LST.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a" style="flex:1" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button><button type="button" class="a x" style="flex:0 0 auto;padding-left:16px;padding-right:16px" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('')
       : '<p class="sub">Bekleyen fatura talebi yok.</p>')
       + ((window.__ADM && window.__ADM.role === 'owner') ? '<button type="button" class="a off" style="width:100%;margin-top:12px" onclick="faturaWaUI()">📲 Otomatik WhatsApp ayarı</button>' : '');
   };
@@ -11357,7 +11357,8 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       + (CUR.err ? '<div style="' + BOX + 'background:#fee2e2;color:#991b1b">' + E(CUR.err) + '</div>' : '')
       + '<button type="button" class="a" style="width:100%;margin-bottom:8px;background:#16a34a" onclick="faturaShare()">📲 WhatsApp\'tan paylaş</button>'
       + '<button type="button" class="a off" style="width:100%;margin-bottom:8px"' + (CUR.busy ? ' disabled' : '') + ' onclick="faturaRead()">' + (CUR.busy ? '⏳ Okunuyor…' : '🔍 Bilgileri oku (ünvan · VKN · tutar)') + '</button>'
-      + '<div style="display:flex;gap:8px"><button type="button" class="a off" style="flex:1" onclick="faturaAdminUI()">← Liste</button><button type="button" class="a x" style="flex:1" onclick="faturaDone()">✅ Fatura kesildi</button></div>';
+      + '<div style="display:flex;gap:8px"><button type="button" class="a off" style="flex:1" onclick="faturaAdminUI()">← Liste</button><button type="button" class="a x" style="flex:1" onclick="faturaDone()">✅ Fatura kesildi</button></div>'
+      + '<button type="button" class="a off" style="width:100%;margin-top:8px;color:#b91c1c" onclick="faturaDel(\'' + E(CUR.id) + '\')">🗑 Yanlış / deneme — sil</button>';
   };
   const FP = 'Bu fotoğraf bir müşterinin FATURA talebi için çekildi: müşterinin firma/kişi bilgisi (ünvan, vergi dairesi, vergi no / TCKN, adres, telefon, e-posta) ve/veya adisyon / POS fişi. Fotoğraf eğri, yan, bulanık veya ekran fotoğrafı olabilir. SADECE JSON döndür: {"unvan":null,"vkn":null,"vergiDairesi":null,"adres":null,"tel":null,"mail":null,"tutar":null,"fisNo":null,"tarih":null}. '
     + 'MÜŞTERİNİN bilgilerini yaz: fişteki "Müşteri VKN/TCKN" veya müşteri bilgi ekranındaki vergi numarası vkn olsun; restoranın kendi bilgilerini (başlıktaki KAD GRUP GIDA, Beyoğlu VD vb.) ALMA. tutar: fişteki toplam ödenecek tutar, nokta ondalıklı sayı (3916.00). tarih: GG.AA.YYYY. VKN ve telefon rakamlarını harfi harfine aynen yaz. Fotoğrafta olmayan alanı null bırak.';
@@ -11385,6 +11386,11 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       if (files.length && navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, text, title: 'Fatura talebi' }); return; }
     } catch (e) { if (e && e.name === 'AbortError') return; }
     window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n(Fotoğraflar bu cihazdan paylaşılamadı, ekran görüntüsü alıp ekleyebilirsin)'), '_blank');
+  };
+  window.faturaDel = async id => {   // yanlış ya da deneme yüklemeyi listeden ve veritabanından sil
+    id = String(id || (CUR && CUR.id) || ''); if (!id) return;
+    if (!confirm('Bu fatura talebi (fotoğraflarıyla) silinsin mi?\n\nGruba daha önce giden WhatsApp mesajı silinmez.')) return;
+    try { await gs('faturaDone', B, id, PIN); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Silinemedi'); }
   };
   window.faturaDone = async () => {
     if (!CUR || !confirm('Bu fatura talebi listeden kaldırılsın mı?')) return;
