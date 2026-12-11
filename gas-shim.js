@@ -295,12 +295,27 @@ async function waGroupFile_(c, blob, name, caption) {
     return { ok: false, err: 'Green API: ' + ((j && (j.message || j.error)) || r.status) };
   } catch (e) { return { ok: true, unknown: true }; }    // tarayıcı yanıtı okutmadı (CORS); istek gitmiş olabilir, grubu kontrol et
 }
-async function waGroupSend_(imgs, caption) {
+async function combineImgs_(imgs, stamp) {   // birden çok fotoğrafı (+ üstte ad/tarih bandı) tek JPEG yapar; base64 döner
+  if (typeof document === 'undefined' || !imgs || !imgs.length) return null;
+  const load = b => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'data:image/jpeg;base64,' + String(b).replace(/^data:[^,]*,/, ''); });
+  const im = await Promise.all(imgs.map(load)), cols = im.length > 1 ? 2 : 1, rows = Math.ceil(im.length / cols);
+  const W = Math.min(cols === 1 ? 1200 : 800, Math.max.apply(null, im.map(i => i.width))), hs = im.map(i => Math.round(i.height * W / i.width));
+  const rowH = []; for (let r = 0; r < rows; r++) rowH.push(Math.max.apply(null, hs.slice(r * cols, r * cols + cols)));
+  const head = stamp ? 64 : 0, gap = 6, cv = document.createElement('canvas');
+  cv.width = W * cols + gap * (cols - 1); cv.height = head + rowH.reduce((a, b) => a + b, 0) + gap * (rows - 1);
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
+  if (stamp) { x.fillStyle = '#111827'; x.fillRect(0, 0, cv.width, head); x.fillStyle = '#fff'; x.font = 'bold 28px sans-serif'; x.textBaseline = 'middle'; x.fillText(stamp, 16, head / 2, cv.width - 32); }
+  let y = head;
+  for (let r = 0; r < rows; r++) { for (let q = 0; q < cols; q++) { const k = r * cols + q; if (k >= im.length) break; x.drawImage(im[k], q * (W + gap), y, W, hs[k]); } y += rowH[r] + gap; }
+  return cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+async function waGroupSend_(imgs, caption, stamp) {
   const c = await gaCfg_();
   if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Grup ayarlı değil' };
+  let list = imgs; try { const one = await combineImgs_(imgs, stamp); if (one) list = [one]; } catch (e) {}   // olmazsa ayrı ayrı gider
   let res = { ok: true };
-  for (let i = 0; i < imgs.length; i++) {
-    const r = await waGroupFile_(c, b64Blob_(imgs[i]), 'fatura' + (i + 1) + '.jpg', i === 0 ? caption : (i + 1) + '/' + imgs.length);
+  for (let i = 0; i < list.length; i++) {
+    const r = await waGroupFile_(c, b64Blob_(list[i]), 'fatura' + (i + 1) + '.jpg', i === 0 ? caption : (i + 1) + '/' + list.length);
     if (!r.ok) return r; if (r.unknown) res = r;
   }
   return res;
@@ -318,10 +333,12 @@ async function waGroupText_(chatId, text) {
     try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e2) { return { ok: false, err: 'Gönderilemedi' }; }
   }
 }
-async function waWcSend_(text) {
-  const c = await gaCfg_(); if (!c.gWcOn || !c.gWc || !c.gId || !c.gTok) return { ok: false, err: 'Tuvalet grubu ayarlı değil' };
-  return await waGroupText_(c.gWc, text);
+async function waWcSend_(text, branch) {
+  const c = await gaCfg_(), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
+  if (!c.gWcOn || !gid || !c.gId || !c.gTok) return { ok: false, err: 'Tuvalet grubu ayarlı değil' };
+  return await waGroupText_(gid, text);
 }
+const waWcB_ = (b, t) => waWcSend_(t, b);
 async function waGroupTest_() {
   const c = await gaCfg_();
   if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Grup ayarlı değil' };
@@ -445,8 +462,7 @@ const API = {
     const drop = items.splice(60); for (const x of drop) { try { await col('cfg').doc('fatura_' + branch + '_' + x.id).delete(); } catch (e) {} }
     await ix.set({ items });
     try { await post_(topicOf_('yonetici'), '🧾 Fatura talebi', nice_(up.name) + ' fatura için fotoğraf yükledi' + (note ? ' · ' + note : '')); } catch (e) {}
-    try { await waSend_('🧾 Fatura talebi · ' + branchName_(branch) + '\n' + nice_(up.name) + ' fatura için fotoğraf yükledi' + (note ? '\nNot: ' + note : '') + '\nYönetici panelinden Fatura bölümüne bak.'); } catch (e) {}
-    try { await Promise.race([waGroupSend_(imgs, '🧾 Fatura talebi · ' + branchName_(branch) + '\n' + nice_(up.name) + (note ? '\nNot: ' + note : '')), new Promise(r => setTimeout(r, 25000))]); } catch (e) {}
+    try { const dt = new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); await Promise.race([waGroupSend_(imgs, '🧾 Fatura talebi · ' + branchName_(branch) + '\n👤 ' + nice_(up.name) + '\n📅 ' + dt + (note ? '\nNot: ' + note : ''), nice_(up.name) + ' · ' + dt + ' · ' + branchName_(branch)), new Promise(r => setTimeout(r, 30000))]); } catch (e) {}
     return 'ok';
   },
   async faturaList(branch, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const d = await col('cfg').doc('fatura_idx_' + branch).get(); return d.exists ? (d.data().items || []) : []; },
@@ -457,37 +473,18 @@ const API = {
     const ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(); if (d.exists) await ix.set({ items: (d.data().items || []).filter(x => x.id !== id) });
     return 'ok';
   },
-  async faturaKesildi(branch, id, pin, info) {      // fatura kesildi: fotoğrafları sil, firma bilgisiyle geçmişe yaz
-    auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; id = String(id || '').slice(0, 30);
-    const ref = col('cfg').doc('fatura_' + branch + '_' + id), dd = await ref.get();
-    if (!dd.exists) throw new Error('Kayıt bulunamadı');
-    const r = dd.data(); info = info && typeof info === 'object' ? info : {};
-    const c = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
-    const tt = info.tutar != null && info.tutar !== '' ? Number(info.tutar) : null;
-    const it = { id, name: r.name, note: r.note || '', t: r.t, k: Date.now(), n: (r.imgs || []).length, firma: c(info.firma, 120), vkn: c(info.vkn, 20), fisNo: c(info.fisNo, 30), tarih: c(info.tarih, 20), tutar: tt != null && isFinite(tt) ? tt : null };
-    const kx = col('cfg').doc('fatura_kesilen_' + branch), kd = await kx.get(), L = kd.exists ? (kd.data().items || []) : [];
-    L.unshift(it); await kx.set({ items: L.slice(0, 300) });
-    try { await ref.delete(); } catch (e) {}
-    const ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(); if (d.exists) await ix.set({ items: (d.data().items || []).filter(x => x.id !== id) });
-    return 'ok';
-  },
-  async faturaKesilenList(branch, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const d = await col('cfg').doc('fatura_kesilen_' + branch).get(); return d.exists ? (d.data().items || []) : []; },
-  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key, gOn: !!c.gOn, gId: c.gId || '', gChat: c.gChat || '', gHost: c.gHost || '', gMedia: c.gMedia || '', gWc: c.gWc || '', gWcOn: !!c.gWcOn, hasGTok: !!c.gTok }; },
-  async faturaWaSet(pin, phone, key, on, gid, gtok, gchat, ghost, gon, gmedia, gwc, gwon) {
-    own_(pin); phone = String(phone || '').replace(/[^\d+]/g, '').slice(0, 20);
-    if (phone && !/^\+\d{10,15}$/.test(phone)) throw new Error('Numarayı +905xxxxxxxxx biçiminde yaz');
-    const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
-    key = String(key || '').trim().slice(0, 40) || c.key || '';
-    if (on && (!phone || !key)) throw new Error('Açmak için numara ve API anahtarı gerekli');
+  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key, gOn: !!c.gOn, gId: c.gId || '', gChat: c.gChat || '', gHost: c.gHost || '', gMedia: c.gMedia || '', gWcB: Object.assign({ opt: c.gWc || '' }, c.gWcB || {}), gWcOn: !!c.gWcOn, hasGTok: !!c.gTok }; },
+  async faturaWaSet(pin, gid, gtok, gchat, ghost, gon, gmedia, gwo, gwm, gwon) {
+    own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
     gid = String(gid || '').replace(/[^\d]/g, '').slice(0, 20) || c.gId || '';
     gtok = String(gtok || '').trim().slice(0, 100) || c.gTok || '';
-    gchat = String(gchat || '').trim().slice(0, 60); if (gchat && !/^[\d-]+@(g|c)\.us$/.test(gchat)) throw new Error('Grup kimliği 1203…@g.us biçiminde olmalı');
+    const chk = (x, n) => { x = String(x || '').trim().slice(0, 60); if (x && !/^[\d-]+@g\.us$/.test(x)) throw new Error(n + ' grup kimliği 1203…@g.us biçiminde olmalı'); return x; };
+    gchat = chk(gchat, 'Fatura'); gwo = chk(gwo, 'Optimum tuvalet'); gwm = chk(gwm, 'Mavi Bahçe tuvalet');
     ghost = String(ghost || '').trim().replace(/\/+$/, '').slice(0, 80); if (ghost && !/^https:\/\/[\w.-]+$/.test(ghost)) throw new Error('API adresi https://… biçiminde olmalı');
     gmedia = String(gmedia || '').trim().replace(/\/+$/, '').slice(0, 80); if (gmedia && !/^https:\/\/[\w.-]+$/.test(gmedia)) throw new Error('Dosya adresi https://… biçiminde olmalı');
-    gwc = String(gwc || '').trim().slice(0, 60); if (gwc && !/^[\d-]+@g\.us$/.test(gwc)) throw new Error('Tuvalet grup kimliği 1203…@g.us biçiminde olmalı');
-    if (gwon && (!gid || !gtok || !gwc)) throw new Error('Tuvalet grubu için instance, token ve grup kimliği gerekli');
-    if (gon && (!gid || !gtok || !gchat)) throw new Error('Grup gönderimi için instance no, token ve grup kimliği gerekli');
-    await col('cfg').doc('fatura_wa').set({ phone, key, on: !!on, gId: gid, gTok: gtok, gChat: gchat, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: gwc, gWcOn: !!gwon }); return 'ok';
+    if (gon && (!gid || !gtok || !gchat)) throw new Error('Fatura grubu için instance no, token ve grup kimliği gerekli');
+    if (gwon && (!gid || !gtok || !(gwo || gwm))) throw new Error('Tuvalet mesajı için instance no, token ve en az bir tuvalet grubu gerekli');
+    await col('cfg').doc('fatura_wa').set({ phone: '', key: '', on: false, gId: gid, gTok: gtok, gChat: gchat, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: '', gWcB: { opt: gwo, mavi: gwm }, gWcOn: !!gwon }); return 'ok';
   },
   async faturaWaGroups(pin, gid, gtok, ghost) {   // Green API'deki gruplarını listele (ayar ekranında seçmek için)
     own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
@@ -498,11 +495,13 @@ const API = {
     return L.filter(x => x && /@g\.us$/.test(String(x.id || ''))).slice(0, 60).map(x => ({ id: x.id, name: String(x.name || x.id).slice(0, 60) }));
   },
   async faturaWaTest(pin) {
-    own_(pin); const out = [];
-    const r = await waSend_('✅ Test: Mola Takip fatura bildirimi çalışıyor.'); if (r.ok) out.push('Metin gönderildi'); else if (r.err !== 'WhatsApp ayarlı değil') out.push('Metin: ' + r.err);
-    const wt = await waWcSend_('✅ Test: tuvalet kontrol mesajları bu gruba gelecek.'); if (wt.ok) out.push('Tuvalet grubu: ' + (wt.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); else if (wt.err !== 'Tuvalet grubu ayarlı değil') out.push('Tuvalet grubu: ' + wt.err);
-    const g = await waGroupTest_(); if (g.ok) out.push(g.unknown ? 'Grup: istek gitti (yanıt okunamadı, gruba bak)' : 'Grup: gönderildi'); else if (g.err !== 'Grup ayarlı değil') out.push('Grup: ' + g.err);
-    if (!r.ok && !g.ok && !wt.ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
+    own_(pin); const out = []; let ok = false;
+    for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
+      const w = await waWcSend_('✅ Test: ' + nm + ' tuvalet kontrol mesajları bu gruba gelecek.', b);
+      if (w.ok) { ok = true; out.push(nm + ' tuvalet: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (w.err !== 'Tuvalet grubu ayarlı değil') out.push(nm + ' tuvalet: ' + w.err);
+    }
+    const g = await waGroupTest_(); if (g.ok) { ok = true; out.push(g.unknown ? 'Fatura grubu: istek gitti (yanıt okunamadı, gruba bak)' : 'Fatura grubu: gönderildi'); } else if (g.err !== 'Grup ayarlı değil') out.push('Fatura grubu: ' + g.err);
+    if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
     return out.join(' · ');
   },
   async yorumPending(branch) { branch = String(branch || 'opt'); const d = await col('cfg').doc('yorum_pending_' + branch).get(); const data = d.exists ? d.data() : {}; const items = data.items || []; const st = await allStaff_(branch); const nm = {}; st.forEach(s => nm[s.id] = s.name); return items.map(x => Object.assign({}, x, { name: nm[x.target || x.me] || x.target || x.me, by: x.target ? (nm[x.me] || '') : '' })).sort((a, b) => b.t - a.t); },
@@ -1850,7 +1849,7 @@ const API = {
       data.t = Date.now();
       tx.set(ref, data);
     });
-    try { await waWcSend_('✅ Tuvalet kontrolü · ' + slot + ':00\n' + branchName_(branch) + '\nKontrol eden: ' + name + (who.name && nice_(who.name) !== name ? ' (kaydeden: ' + who.name + ')' : '')); } catch (e) {}
+    try { await waWcB_(branch, '👍 Tuvalet kontrolü · ' + slot + ':00\n' + branchName_(branch) + '\nKontrol eden: ' + name + (who.name && nice_(who.name) !== name ? ' (kaydeden: ' + who.name + ')' : '')); } catch (e) {}
     return 'ok';
   },
   async tuvaletClear(branch, slot, pin, me) {
@@ -1879,7 +1878,7 @@ const API = {
     if (!/^\d{1,2}$/.test(slot) || +slot < 0 || +slot > 23) throw new Error('Saat dilimi geçersiz (0-23)');
     const br = branchName_(branch);
     const r = await post_(topicOf_('yonetici'), '🚽 Tuvalet kontrol · ' + slot + ':00', br + ' · ' + slot + ':00 WC kontrol zamanı.\nSadece yöneticilere gönderilir.\nUygulamadan kontrol eden yöneticiyi kaydedin.');
-    try { await waWcSend_('🚽 Tuvalet kontrol · ' + slot + ':00\n' + br + ' · WC kontrol zamanı!\nKontrol edip uygulamadan kendi adınla işaretle.'); } catch (e) {}
+    try { await waWcB_(branch, '🚽 Tuvalet kontrol · ' + slot + ':00\n' + br + ' · WC kontrol zamanı!\nKontrol edip uygulamadan kendi adınla işaretle.'); } catch (e) {}
     if (!r.ok) throw new Error(r.err || 'Bildirim gönderilemedi');
     const id = 'tuvalet_' + branch + '_' + today_();
     const ref = col('cfg').doc(id);
@@ -1928,7 +1927,7 @@ const API = {
           try { await post_(topicOf_(st.id), '🚽 Tuvalet kontrol · ' + k + ':00', br + ' · ' + k + ':00 WC kontrol zamanı! Kontrol edip uygulamadan kendi adınla işaretle.'); } catch (e) {}
         }
         if (!(data.wa && data.wa[k])) {
-          try { const w = await waWcSend_('🚽 Tuvalet kontrol · ' + k + ':00\n' + br + ' · WC kontrol zamanı!\nKontrol edip uygulamadan kendi adınla işaretle.'); if (w.ok) await col('cfg').doc(id).set({ wa: Object.assign({}, data.wa || {}, { [k]: Date.now() }), t: Date.now() }, { merge: true }); } catch (e) {}
+          try { const w = await waWcB_(branch, '🚽 Tuvalet kontrol · ' + k + ':00\n' + br + ' · WC kontrol zamanı!\nKontrol edip uygulamadan kendi adınla işaretle.'); if (w.ok) await col('cfg').doc(id).set({ wa: Object.assign({}, data.wa || {}, { [k]: Date.now() }), t: Date.now() }, { merge: true }); } catch (e) {}
         }
         if (r.ok) {
           sent++;
@@ -2472,7 +2471,7 @@ async function renderPg(cache,vv0,ret){
       body=repTabs()+(sel?cayKota(sel,T,adm,wc):'<p class="sub" style="padding:10px">Çay satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'&&PS()=='icek'){
       const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;await window.iceLoad();
-      const z=ICE.find(u=>u.k==window.__icK)||ICE[0];window.__icK=z.k;const T=window.__icT[z.k]||0,wc=Lr.filter(r=>iceIdx(z,r.cols).length>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
+      const z=ICE.find(u=>u.k==window.__icK)||ICE[0];window.__icK=z.k;const T=window.__icT[z.k]||0,wc=Lr.filter(r=>(r.cols||[]).indexOf(z.col)>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('"+z.k+"')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+iceSeg()+(sel?grpKota(sel,T,adm,wc,z):'<p class="sub" style="padding:10px">'+z.nm+' satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'&&PS()=='bira'){
@@ -3648,7 +3647,7 @@ document.head.appendChild(sty3);
 // ===== Liderlik tabloları (Ciro / Bira) + hedef kotası =====
 const fmt=n=>Number(n).toLocaleString('tr-TR');
 const tgt=async()=>{try{const x=await gs('getTargets');return +x[B+'_bira']||620;}catch(e){return 620;}};
-window.setTgt=async(kind)=>{kind=typeof kind=='string'?kind:'bira';const cur=await tgtK(kind),nm={bira:'Bira',cay:'Çay',baslangic:'Başlangıç',tatli:'Tatlı',meyve:'Taze meyve suyu',cikolata:'Sıcak çikolata + Sahlep (tek kota)',sahlep:'Sahlep'}[kind];ask('🎯 '+nm+' hedef kotası · '+BR[B]+(kind=='bira'?'\nKotanın üstündeki her bira için 12 TL prim':(ICE.some(u=>u.k==kind)?'\nKotanın üstündeki her adet için 12 TL prim\n0 yazarsan kota kapanır':kind=='cay'?'\nKotanın üstündeki her çay için 3 TL prim\n0 yazarsan kota kapanır':'\n0 yazarsan hedef kapanır')),[{label:'Hedef (miktar)',type:'number',val:String(cur)}],async v=>{try{await gs('setTarget',B,kind,num(v[0]),PIN);window.__T=0;PSIG='';pgSync();}catch(e){msg(emsg(e));}},'Kaydet');};
+window.setTgt=async(kind)=>{kind=typeof kind=='string'?kind:'bira';const cur=await tgtK(kind),nm={bira:'Bira',cay:'Çay',baslangic:'Başlangıç',tatli:'Tatlı',meyve:'Taze meyve suyu',cikolata:'Sıcak çikolata',sahlep:'Sahlep'}[kind];ask('🎯 '+nm+' hedef kotası · '+BR[B]+(kind=='bira'?'\nKotanın üstündeki her bira için 12 TL prim':(ICE.some(u=>u.k==kind)?'\nKotanın üstündeki her adet için 12 TL prim\n0 yazarsan kota kapanır':kind=='cay'?'\nKotanın üstündeki her çay için 3 TL prim\n0 yazarsan kota kapanır':'\n0 yazarsan hedef kapanır')),[{label:'Hedef (miktar)',type:'number',val:String(cur)}],async v=>{try{await gs('setTarget',B,kind,num(v[0]),PIN);window.__T=0;PSIG='';pgSync();}catch(e){msg(emsg(e));}},'Kaydet');};
 window.movPer=k=>{const g=selG(k);if(!g)return;ask('“'+g.k+'” dönemindeki '+g.rows.length+' kayıt hangi döneme taşınsın?\nBaşka bir dönemin adını yazarsan ikisi birleşir.',[{label:'Yeni dönem',val:g.k}],async v=>{try{const n=await gs('movePeriod',k,B,g.k,v[0].trim(),PIN);PSEL[k]=nR(v[0]);msg(n+' kayıt taşındı ✅');rptLoad();}catch(e){msg(emsg(e));}},'Taşı');};
 function podium(it,bolt){
   const o=it.length>=3?[1,0,2]:it.length==2?[1,0]:[0],h=[112,86,68],mk=['🥇','🥈','🥉'];
@@ -3669,11 +3668,8 @@ function lbCiro(L,adm,sub){
   return h;
 }
 (function(){const st=document.createElement('style');st.textContent='.ctw{overflow-x:auto;border-radius:12px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.18)}table.ct{width:100%;border-collapse:collapse;font-size:13px;color:#e2e8f0}table.ct th,table.ct td{padding:9px 6px;text-align:right;border-bottom:1px solid rgba(148,163,184,.12);white-space:nowrap}table.ct th{font-size:11px;color:#94a3b8;font-weight:700}table.ct th.l,table.ct td.l{text-align:left}table.ct td.l{font-weight:700;white-space:normal}table.ct th:first-child,table.ct td:first-child{text-align:center;color:#94a3b8;width:24px}table.ct .on{color:#fbbf24;font-weight:800}.seg button{font-size:12px;padding-left:4px;padding-right:4px}table.ct th[onclick]{cursor:pointer}table.ct tr.me td{background:rgba(251,191,36,.08)}table.ct tr.tot td{font-weight:800;border-bottom:0;background:rgba(148,163,184,.08)}table.ct td.ac{white-space:nowrap}table.ct td.ac .x2{margin-left:2px}';document.head.appendChild(st);})();
-// ===== Kotalı içecekler: Taze Meyve Suyu · Sıcak Çikolata + Sahlep (tek kalem, ortak kota; her biri ayrı kota, kotayı geçince sattığı TÜM adet × 12 TL) =====
-window.ICE=[{k:'meyve',col:'Taze Meyve Suyu',ico:'🍊',nm:'Taze meyve suyu'},{k:'cikolata',col:'Sıcak Çikolata',cols:['Sıcak Çikolata','Sahlep'],ico:'🍫',nm:'Sıcak çikolata + Sahlep'}];
-// Birleşik kalem: z.cols içindeki sütunların adedi toplanır (tek kota, tek prim)
-window.iceIdx=(z,cols)=>(z.cols||[z.col]).map(n=>(cols||[]).findIndex(c=>String(c).toLocaleLowerCase('tr')==n.toLocaleLowerCase('tr'))).filter(i=>i>0);
-window.iceQ=(z,cols,row)=>iceIdx(z,cols).reduce((a,i)=>a+(Number(row[i])||0),0);
+// ===== Kotalı içecekler: Taze Meyve Suyu · Sıcak Çikolata · Sahlep (her biri ayrı kota, kotayı geçince sattığı TÜM adet × 12 TL) =====
+window.ICE=[{k:'meyve',col:'Taze Meyve Suyu',ico:'🍊',nm:'Taze meyve suyu'},{k:'cikolata',col:'Sıcak Çikolata',ico:'🍫',nm:'Sıcak çikolata'},{k:'sahlep',col:'Sahlep',ico:'🥛',nm:'Sahlep'}];
 window.ICE_TL=12;window.__icT=window.__icT||{};window.__icK=window.__icK||'meyve';
 window.icePrim=(k,q)=>{const T=+((window.__icT||{})[k])||0;return T>0&&q>T?q*window.ICE_TL:0;};
 window.iceLoad=async()=>{try{const x=await gs('getTargets');ICE.forEach(z=>{window.__icT[z.k]=+x[B+'_'+z.k]||0;});}catch(e){}};
@@ -3681,9 +3677,9 @@ window.iceSel=k=>{window.__icK=k;PSIG='';pgSync();};
 const iceSeg=()=>'<div class="pers">'+ICE.map(u=>'<button class="'+(u.k==window.__icK?'on':'')+'" onclick="iceSel(\''+u.k+'\')">'+u.ico+' '+u.nm+'</button>').join('')+'</div>';
 function grpKota(r,T,adm,all,z){
   let cols,rows;try{cols=r.cols||[];rows=JSON.parse(r.rj||'[]').filter(x=>String(x[0]).toUpperCase()!='TOPLAM');}catch(e){return '';}
-  if(!iceIdx(z,cols).length)return '';
+  const ci=cols.indexOf(z.col);if(ci<1)return '';
   const me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||''),CT=window.ICE_TL,tlf=x=>(Math.round(x*100)/100).toLocaleString('tr-TR');
-  const L=rows.map(x=>({name:String(x[0]),q:iceQ(z,cols,x)})).filter(x=>x.q>0).sort((a,b)=>b.q-a.q),tq=L.reduce((a,x)=>a+x.q,0);
+  const L=rows.map(x=>({name:String(x[0]),q:Number(x[ci])||0})).filter(x=>x.q>0).sort((a,b)=>b.q-a.q),tq=L.reduce((a,x)=>a+x.q,0);
   const pr=q=>T>0&&q>T?q*CT:0,tp=L.reduce((a,x)=>a+pr(x.q),0);
   const rem=q=>T>0?(q>=T?'<span style="color:#6ee7b7;font-weight:800">✓ kota doldu'+(q>T?' (+'+fmt(q-T)+')':'')+'</span>':'<b>'+fmt(T-q)+'</b>'):'—';
   let h='<div class="simgh" style="padding:2px 2px 8px"><b>'+z.ico+' '+z.nm+' kotası</b><span>'+esc(r.title)+' · '+new Date(r.t).toLocaleDateString('tr-TR')+'</span></div>';
@@ -4720,7 +4716,7 @@ function zPosRender() {
     ga: { bg: '#bbf7d0', c: '#15803d' },       // Garanti - yeşil
     zi: { bg: '#fde047', c: '#854d0e' }        // Ziraat - sarı
   };
-  const camCell = (t, id, v, bg, c) => '<div style="min-width:0"><div style="display:flex;align-items:center;gap:3px;margin:0 0 2px"><div style="flex:1;min-width:0;font-size:9px;font-weight:800;color:' + (c || '#64748b') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div><button type="button" onclick="zBkAdd(\'' + id + '\')" style="margin:0;padding:0 4px;border:1px solid #2563eb;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;line-height:18px">➕ Ekle</button></div>' + zPosInp(id, v, bg || '#fff') + window.zBkNote(id, t) + '</div>';
+  const camCell = (t, id, v, bg, c) => '<div style="min-width:0"><div style="display:flex;align-items:center;gap:3px;margin:0 0 2px"><div style="flex:1;min-width:0;font-size:9px;font-weight:800;color:' + (c || '#64748b') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div><button type="button" onclick="zNetPick(\'' + id + '\')" style="margin:0;padding:0 4px;border:1px solid #94a3b8;border-radius:6px;background:#fff;font-size:12px;line-height:18px">📸</button><button type="button" onclick="zNetPick(\'' + id + '\',1)" style="margin:0;padding:0 4px;border:1px solid #94a3b8;border-radius:6px;background:#fff;font-size:12px;line-height:18px">🖼</button><button type="button" onclick="zBkAdd(\'' + id + '\')" style="margin:0;padding:0 4px;border:1px solid #2563eb;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;line-height:18px">+2</button></div>' + zPosInp(id, v, bg || '#fff') + window.zBkNote(id, t) + '</div>';
   const exCell = (l, b) => camCell(l, 'zex_' + l.replace(/[^a-zA-Z0-9]/g, '_'), extra[l], b.bg, b.c);
   // Her POS kendi Z raporunun altında: POS KREDİ (İş mavi) + Garanti (yeşil) + Ziraat (sarı)
   const mainCards = ZPOS_MAIN.map((p, zi) => {
@@ -4756,11 +4752,11 @@ function zPosRender() {
   const kdPos = zkdPos().map((p, i) => { const k = zkdKey(p), v = kdAll[p.id] || {};
     return '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px">'
       + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="flex:1;min-width:0;font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span>'
-      + '<button onclick="zKdvCam(' + i + ')" style="' + kdBtn + ';border-color:#2563eb;color:#1d4ed8">📷</button><button onclick="zKdvGal(' + i + ')" style="' + kdBtn + '">🖼</button>'
       + '<button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
       + grid(cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%10 KDV (oto)', 'zkd_' + k + '_k10', v.k10) + box('POS TOPLAM', 'zkd_' + k + '_tt')
         + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + cell('%20 KDV (oto)', 'zkd_' + k + '_k20', v.k20) + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '<div id="zkd_' + k + '_zl">' + window.zZnoChips((ddata.zno || {})[p.id], i) + '</div></div>'; }).join('');
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her cihazın kartındaki 📷 (kamera) ya da 🖼 (galeri) ile o cihazın fişini çek: fotoğraftaki KDV bölümü (%10 / %20 KDV ve TOPLAM) okunur, terminal numarası aranmaz. Aynı cihazın ikinci Z’si ya da fişin ikinci parçası varsa tekrar çek, KDV’ler toplanır (yanlışı kartın altındaki ✕ ile sil). Z nakit, Z kredi, e-fatura ve banka tutarları fotoğrafla okunmaz: Z Raporları sekmesinde ➕ Z ekle, banka kutularında ➕ Ekle ile elle gir. Elle yazarsan sadece KDV DAHİL TOPLAM’ı yaz: %10 KDV (÷11) ve %20 KDV (÷6) otomatik hesaplanır.</div>'
+  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Yukarıdaki 📸 ile her POS’un X/Z fişini sırayla çek (en fazla 6). Cihaz, fişin altındaki terminal no’dan (örn. 2D 10043049) otomatik bulunur. Aynı cihazdan birden çok Z çekersen Z NO’ya göre toplanır (aynı Z iki kez çekilirse çift sayılmaz; yanlışı kartın altındaki ✕ ile sil). SABİT’te terminal no olmadığı için elle yazılır. Okunanlar: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “karekod kart” Z KREDİ’ye dahildir, QR FAST’a yazılmaz. Elle yazarsan sadece KDV DAHİL TOPLAM’ı yaz: %10 KDV (÷11) ve %20 KDV (÷6) otomatik hesaplanır.</div>'
+    + '<div style="display:flex;gap:6px;margin:0 0 8px"><button onclick="zKdvCam()" style="flex:1;margin:0;padding:12px 8px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:14px;font-weight:800">📸 Fişleri çek (en fazla 6)</button><button onclick="zKdvGal()" style="margin:0;padding:12px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:13px;font-weight:800;color:#334155">🖼</button></div>'
     + '<input type="file" id="zkd_gal" accept="image/*" multiple hidden onchange="zKdvFiles(this)">'
     + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
     + '<button onclick="zKdvRecalc()" style="width:100%;margin:0 0 8px;padding:9px 6px;border:1px dashed #2563eb;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:800">🔄 Bu günün KDV’lerini toplamdan yeniden hesapla (%10 ÷11 · %20 ÷6)</button>'
@@ -4807,7 +4803,6 @@ function zPosRender() {
 window.zPosClose = async () => {
   clearTimeout(ZPOS._t);
   if (ZPOS.dirty) { try { await zPosSave(true); } catch (e) {} }
-  if (ZPOS.dirty && !confirm('Son değişiklikler kaydedilemedi (bağlantı sorunu olabilir).\n\nTamam = yine de kapat (bu değişiklikler kaybolur)\nİptal = açık kalsın, tekrar denensin')) return;
   $('ov').hidden = true;
 };
 window.zPosTab = k => {
@@ -4899,17 +4894,6 @@ if (document.visibilityState !== 'visible' || Date.now() - (window.__zpAct || 0)
     try { const ko = await gs('getKasaOpen', B); const v = !!(ko && ko.open); if (v !== ZPOS.kopen) { ZPOS.kopen = v; zPosKopenBtn(); } } catch (e) {}
     const d = days[String(ZPOS.day)] || {}, sg = Array.isArray(d.garson) ? d.garson : [];
     if (d.closed && !(ZPOS.days[String(ZPOS.day)] || {}).closed) { ZPOS.days[String(ZPOS.day)] = Object.assign({}, ZPOS.days[String(ZPOS.day)] || {}, { closed: true }); }
-    try {   // başka cihazdan (telefon) girilen Z / KDV / banka / yemek değerleri: ben yazmıyorsam ekrana al
-      const dk = String(ZPOS.day), act2 = document.activeElement;
-      if (!ZPOS.dirty && !(act2 && act2.closest && act2.closest('#zpw') && /INPUT|SELECT|TEXTAREA/.test(act2.tagName))
-        && (ZPOS.needRender || JSON.stringify(zCore(days[dk])) !== JSON.stringify(zCore(ZPOS.days[dk])))) {
-        const nd = Object.assign({}, ZPOS.days[dk] || {}), sd = days[dk] || {};
-        ZSEC.forEach(k => { if (sd[k] === undefined) delete nd[k]; else nd[k] = sd[k]; });
-        ZPOS.days[dk] = nd; ZPOS.needRender = false;
-        const mf2 = $('mf'), top2 = mf2 ? mf2.scrollTop : 0; zPosRender(); if (mf2) mf2.scrollTop = top2;
-        const st2 = document.getElementById('zs_st'); if (st2) { st2.textContent = '⬇ başka cihazdan güncellendi'; st2.style.color = '#2563eb'; }
-      }
-    } catch (e) {}
     ZPOS.rt = ZPOS.rt || {};
     const names = []; for (let i = 0; i < 20; i++) { const e = document.getElementById('zg_' + i + '_name'); if (!e) break; names.push(e); }
     let needRender = false, changed = false;
@@ -4947,32 +4931,6 @@ window.zPosAddG = async () => {
     if (el) { const d = el.closest('details'); if (d) d.open = true; el.scrollIntoView({ block: 'center' }); el.focus(); }
   } catch (e) {}
 };
-const ZSEC = ['main', 'extra', 'yemek', 'topkasa', 'kdv', 'zno', 'bk'];
-const zCore = d => {   // günün garson dışı bölümleri: 2 ondalığa yuvarlı, boşlar atılmış (karşılaştırma için)
-  const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
-  const cl = o => {
-    if (Array.isArray(o)) { const a = o.map(cl).filter(x => x != null); return a.length ? a : null; }
-    if (o && typeof o === 'object') { const q = {}; Object.keys(o).sort().forEach(k => { const v = cl(o[k]); if (v != null) q[k] = v; }); return Object.keys(q).length ? q : null; }
-    if (typeof o === 'number') { const n = r2(o); return n ? n : null; }
-    return o ? o : null;
-  };
-  const q = {}; d = d || {}; ZSEC.forEach(k => { const v = cl(d[k]); if (v != null) q[k] = v; }); return q;
-};
-const zMerge = (base, mine, theirs) => {   // her anahtar için: ben değiştirdiysem benimki, değiştirmediysem diğer cihazınki
-  const out = {}, js = v => JSON.stringify(v === undefined ? null : v);
-  ZSEC.forEach(S => {
-    const b = base[S], m = mine[S], t = theirs[S];
-    if (S === 'topkasa') { const v = js(m) === js(b) ? t : m; if (v != null) out[S] = v; return; }
-    const keys = {}; [b, m, t].forEach(o => { if (o && typeof o === 'object') Object.keys(o).forEach(k => { keys[k] = 1; }); });
-    const o = {};
-    Object.keys(keys).forEach(k => {
-      const bv = b && b[k], mv = m && m[k], tv = t && t[k], v = js(mv) === js(bv) ? tv : mv;
-      if (v != null) o[k] = v;
-    });
-    if (Object.keys(o).length) out[S] = o;
-  });
-  return out;
-};
 window.zPosSave = async (silent) => {
   if (!document.getElementById('z_ym')) return;
   clearTimeout(ZPOS._t); const v0 = ZPOS.ver || 0;
@@ -5007,56 +4965,21 @@ window.zPosSave = async (silent) => {
     row.bt = (ZPOS.rt || {})[_ng(name)] || 0;
     if (name || ZG_COLS.some(c => row[c]) || row.ciro || row.check) garson.push(row);
   }
-  const P = { main, extra, yemek, topkasa, kdv, zno, bk };
   try {
-    // bu günü ben açtıktan sonra başka cihaz (ör. telefon) değiştirdiyse onun girdiklerini ezme: anahtar bazında birleştir
-    try {
-      const dk = String(ZPOS.day), srv = (await gs('getZPos', B, ZPOS.ym, PIN)) || {}, baseC = zCore(ZPOS.days[dk]), srvC = zCore(srv[dk]), mineC = zCore(P);
-      if (JSON.stringify(srvC) !== JSON.stringify(baseC) && JSON.stringify(srvC) !== JSON.stringify(mineC)) {
-        const mg = zMerge(baseC, mineC, srvC);
-        ZSEC.forEach(k => { P[k] = mg[k] || {}; });
-        if (JSON.stringify(zCore(P)) !== JSON.stringify(mineC)) ZPOS.needRender = true;
-      }
-    } catch (e) {}
-    const rs = await gs('setZPos', B, ZPOS.ym, ZPOS.day, { main: P.main, extra: P.extra, yemek: P.yemek, topkasa: P.topkasa, kdv: P.kdv, zno: P.zno, bk: P.bk, garson, syncT: ZPOS.syncT || 0 }, PIN);
+    const rs = await gs('setZPos', B, ZPOS.ym, ZPOS.day, { main, extra, yemek, topkasa, kdv, zno, bk, garson, syncT: ZPOS.syncT || 0 }, PIN);
     const fg = (rs && rs.garson) || garson;
     ZPOS.rt = ZPOS.rt || {}; fg.forEach(x => { ZPOS.rt[_ng(x.name)] = x.t || 0; });
     ZPOS.syncT = Date.now() - 4000;
-    ZPOS.days[String(ZPOS.day)] = Object.assign({}, ZPOS.days[String(ZPOS.day)] || {}, { main: P.main, extra: P.extra, yemek: P.yemek, topkasa: P.topkasa, kdv: P.kdv, zno: P.zno, bk: P.bk, garson: fg });
+    ZPOS.days[String(ZPOS.day)] = Object.assign({}, ZPOS.days[String(ZPOS.day)] || {}, { main, extra, yemek, topkasa, kdv, zno, bk, garson: fg });
     if ((ZPOS.ver || 0) === v0) ZPOS.dirty = false;
-    ZPOS._fails = 0;
-    if (ZPOS.needRender && (ZPOS.ver || 0) === v0) {   // birleştirmede başka cihazın değerleri geldiyse ekranı yenile (yazıyorsan dokunma)
-      const act = document.activeElement;
-      if (!(act && act.closest && act.closest('#zpw') && /INPUT|SELECT|TEXTAREA/.test(act.tagName))) { ZPOS.needRender = false; const mf0 = $('mf'), top0 = mf0 ? mf0.scrollTop : 0; zPosRender(); if (mf0) mf0.scrollTop = top0; }
-    }
     const st = document.getElementById('zs_st');
     if (st) { st.textContent = '✓ kaydedildi ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); st.style.color = '#16a34a'; }
     if (!silent) msg('✓ Gün ' + ZPOS.day + ' kaydedildi');
   } catch (e) {
     const st = document.getElementById('zs_st');
-    if (silent) {
-      if (st) { st.textContent = '⚠ kaydedilemedi — tekrar deneniyor'; st.style.color = '#dc2626'; }
-      ZPOS._fails = (ZPOS._fails || 0) + 1;
-      if (ZPOS._fails <= 8) { clearTimeout(ZPOS._t); ZPOS._t = setTimeout(() => { if (ZPOS.dirty) zPosSave(true); }, 6000); }
-    } else msg(emsg(e));
+    if (silent && st) { st.textContent = '⚠ kaydedilemedi'; st.style.color = '#dc2626'; } else msg(emsg(e));
   }
 };
-// --- Aynı anda iki kaydı sıraya diz; arka plana alınınca / bağlantı gelince hemen kaydet
-{
-  const _zs0 = window.zPosSave;
-  window.zPosSave = async function (silent) {
-    while (ZPOS._svp) { try { await ZPOS._svp; } catch (e) {} }
-    const pr = _zs0(silent); ZPOS._svp = pr;
-    try { return await pr; } finally { if (ZPOS._svp === pr) ZPOS._svp = null; }
-  };
-  const flush = () => { try { if (ZPOS.dirty && document.getElementById('z_ym')) { clearTimeout(ZPOS._t); window.zPosSave(true); } } catch (e) {} };
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flush();
-    else { window.__zpAct = Date.now(); setTimeout(() => { try { window.zPosPoll(); } catch (e) {} }, 400); }
-  });
-  window.addEventListener('pagehide', flush);
-  window.addEventListener('online', flush);
-}
 // ===== KDV bilgileri: POS sicil numarasına göre (her cihazın kendi X/Z raporu) =====
 const zkdPos = () => ZPOS_MAIN.slice();   // 4 POS + SABİT (Excel'deki KDV tablosu sol POS tablosuyla aynı satırlara hizalı)
 const zkdRow = p => p.id === 'SABİT' ? 40 : 35 + ZPOS_MAIN.indexOf(p);   // Excel satırı (sol POS tablosuyla aynı)
@@ -5154,12 +5077,15 @@ window.zNetPhoto = async inp => {
     zNetNote('✓ Net satış ' + zPosFmt(n) + (out.terminal ? ' · terminal ' + out.terminal : '') + ' yazıldı', 'ok', 4000);
   } catch (e) { zNetNote('⚠ Fiş okunamadı: ' + ((e && e.message) || 'bağlantı hatası'), 'err', 6000); } finally { clearInterval(tm); }
 };
-const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğrafı; fişin tamamı ya da sadece "KDV BİLGİLERİ" kısmı görünebilir. Fotoğraf yan, ters, eğri veya çok yakından çekilmiş olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
-  + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null,"zno":"metin"|null}\n'
-  + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki *’lı tutar kdv10; hemen altındaki "TOPLAM" satırının sağındaki tutar toplam10 (KDV DAHİL satış). "KDV %20.00" için aynı şekilde kdv20 ve toplam20. Fişte o oran yoksa null. Sıra değişik olabilir (önce %20 sonra %10): her oranın KDV ve TOPLAM satırını kendi tutarlarıyla eşleştir. '
-  + 'Kontrol: kdv10 yaklaşık toplam10 ÷ 11, kdv20 yaklaşık toplam20 ÷ 6 olmalı; uyuşmuyorsa satırları yeniden oku. '
-  + '"GÜNLÜK FİŞ DÖKÜMÜ" altındaki TOPLAM = toplam, TOPKDV = topkdv (görünüyorsa, yoksa null). MALİ BELLEK satırlarını KULLANMA. DEPARTMAN, ÖDEME, BELGE TİPLERİ gibi diğer bölümleri OKUMA. '
-  + 'ZNO: fişin altında "Z NO:0188" yazıyorsa numarayı zno alanına yaz (baştaki sıfırlar kalsın), yoksa null. '
+const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğrafı. Fotoğraf yan, ters veya eğri çekilmiş olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
+  + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null,"nakit":sayı|null,"kredi":sayı|null,"karekod":sayı|null,"efaturaNakit":sayı|null,"efaturaKredi":sayı|null,"sicil":"metin"|null,"zno":"metin"|null}\n'
+  + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki tutar kdv10, altındaki "TOPLAM" satırı toplam10 (KDV dahil satış). "KDV %20.00" varsa aynı şekilde kdv20 ve toplam20; fişte yoksa null. '
+  + '"GÜNLÜK FİŞ DÖKÜMÜ" altındaki TOPLAM = toplam, TOPKDV = topkdv. MALİ BELLEK satırlarını KULLANMA. '
+  + '"ÖDEME BİLGİLERİ" bölümünde: NAKİT satırının altındaki TOPLAM tutarı = nakit; KREDİ satırının altındaki TOPLAM tutarı = kredi (kredi kartı); KAREKOD KART satırının altındaki TOPLAM tutarı = karekod. Satır sonundaki küçük tam sayılar ADETTİR, tutar olarak alma; her zaman *’lı TUTARI al. '
+  + 'E-FATURA / efaturaNakit / efaturaKredi: SADECE fişte açıkça "E-FATURA" veya "E FATURA" başlıklı bir bölüm varsa o bölümdeki "-NAKİT" = efaturaNakit, "-KREDİ" = efaturaKredi. '
+  + 'ÖNEMLİ: "BELGE TİPLERİ", "OKC FİŞLERİ", "-KREDİ KARTI", "-SATIŞ TOPLAMI", "-NAKİT", "-DİĞER" satırları E-FATURA DEĞİLDİR — bunları efaturaNakit/efaturaKredi olarak YAZMA, null bırak. Fişte E-FATURA bölümü yoksa her iki alan da null olsun. '
+  + 'SİCİL: fişin EN ALTINDA, "EKÜ NO" ve "Z NO" satırlarının altında yazan terminal/cihaz numarasını (örn. "2D 10043049") boşluksuz sicil alanına yaz: "2D10043049". Okuyamazsan null. '
+  + 'ZNO: fişin altındaki "Z NO:0188" satırındaki numarayı zno alanına yaz ("0188", baştaki sıfırlar kalsın). X raporunda ya da okunamıyorsa null. '
   + 'Sayılar Türk biçimindedir (1.158,67 = 1158.67); JSON\'da nokta ondalıklı düz sayı yaz, baştaki * işaretini yok say. Fişte yazmayan veya okuyamadığın alan null olsun; fişte 0,00 yazıyorsa 0 yaz.';
 window.zKdvPhoto = async inp => {
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
@@ -5240,11 +5166,7 @@ window.zKdvApply = (out, pos, ctx) => {   // AI çıktısını o POS'un Z defter
   ctx = ctx || {}; ctx.asked = ctx.asked || {};
   const num = zkdNum, fmt = zPosFmt;
   const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
-  if (ctx.kdvOnly) {   // KDV satırı okunamadıysa KDV dahil toplamdan hesapla (%10 ÷11, %20 ÷6)
-    if (r.k10 == null && r.t10 != null) r.k10 = Math.round(r.t10 / 11 * 100) / 100;
-    if (r.k20 == null && r.t20 != null) r.k20 = Math.round(r.t20 / 6 * 100) / 100;
-  }
-  const o = ctx.kdvOnly ? { n: null, kr: null, qr: null, fn: null, fk: null } : { n: num(out.nakit), kr: num(out.kredi), qr: num(out.karekod), fn: num(out.efaturaNakit), fk: num(out.efaturaKredi) };
+  const o = { n: num(out.nakit), kr: num(out.kredi), qr: num(out.karekod), fn: num(out.efaturaNakit), fk: num(out.efaturaKredi) };
   if (!ctx.manual) { const pay = (o.kr || 0) + (o.qr || 0), tot = num(out.toplam);
     if (o.fk != null && (Math.abs(o.fk - pay) < 0.05 || (tot != null && Math.abs(o.fk - tot) < 0.05))) o.fk = null;
     if (o.fn != null && ((o.n != null && Math.abs(o.fn - o.n) < 0.05) || (tot != null && Math.abs(o.fn - tot) < 0.05 && (o.n == null || o.n === 0)))) o.fn = null; }
@@ -5253,15 +5175,7 @@ window.zKdvApply = (out, pos, ctx) => {   // AI çıktısını o POS'un Z defter
   const ent = { k10: r.k10 || 0, t10: r.t10 || 0, k20: r.k20 || 0, t20: r.t20 || 0, n: o.n || 0, k: (o.kr || 0) + (o.qr || 0), fk: o.fk || 0, fn: o.fn || 0 };
   let zno = String(out.zno == null ? '' : out.zno).replace(/[^0-9A-Za-z]/g, '').slice(0, 12);
   const led = window.zZnoLed(pos.id), notes = [], cur = zZnoRead(pos), has = ZF.some(f => Math.abs(cur[f]) > 0.004);
-  if (!Object.keys(led).length && ctx.kdvOnly) {   // sadece KDV okunur: elle girilen Z nakit/kredi/fatura rakamları korunur
-    const KF = ['k10', 't10', 'k20', 't20'], keep = Object.assign({}, cur);
-    if (KF.some(f => Math.abs(cur[f]) > 0.004)) {
-      if (!(pos.id in ctx.asked)) ctx.asked[pos.id] = confirm(pos.c + ': bu cihazda KDV rakamları zaten var.\n\nTamam = bu fişi mevcut KDV\'ye EKLE (ikinci Z)\nİptal = mevcut KDV\'nin ÜSTÜNE YAZ');
-      if (ctx.asked[pos.id]) notes.push('mevcut KDV\'ye eklendi'); else { KF.forEach(f => { keep[f] = 0; }); notes.push('mevcut KDV\'nin üstüne yazıldı'); }
-    }
-    if (ZF.some(f => Math.abs(keep[f]) > 0.004)) led.ELLE = keep;
-  }
-  else if (!Object.keys(led).length) {
+  if (!Object.keys(led).length) {
     if (has) {   // bu cihazda önceden girilmiş rakam var ama Z kaydı yok: ekle mi, üstüne mi yaz
       if (!(pos.id in ctx.asked)) ctx.asked[pos.id] = confirm(pos.c + ': bu cihazda zaten rakamlar var (Z kaydı yok).\n\nTamam = bu fişi mevcut rakamlara EKLE (ikinci Z)\nİptal = mevcut rakamların ÜSTÜNE YAZ');
       if (ctx.asked[pos.id]) { led.ELLE = cur; notes.push('mevcut rakamlara eklendi'); } else notes.push('mevcut rakamların üstüne yazıldı');
@@ -5271,20 +5185,9 @@ window.zKdvApply = (out, pos, ctx) => {   // AI çıktısını o POS'un Z defter
     ZF.forEach(f => { const d = zr2(cur[f] - sum[f]); if (Math.abs(d) > 0.004) diff = true; ne[f] = zr2((Number(e0[f]) || 0) + d); });
     if (diff) { led.ELLE = ne; notes.push('elle düzeltmeleriniz korundu'); }
   }
-  if (ctx.kdvOnly && Object.keys(led).length && !(pos.id in ctx.asked) && !(zno && led[zno])) {   // önceki fotoğraflardan KDV varsa: ekle mi, üstüne mi yaz
-    const KF = ['k10', 't10', 'k20', 't20'];
-    if (Object.keys(led).some(k => KF.some(f => Math.abs(Number((led[k] || {})[f]) || 0) > 0.004))) {
-      ctx.asked[pos.id] = confirm(pos.c + ': bu cihazda KDV zaten var.\n\nTamam = bu fişi mevcut KDV\'ye EKLE (ikinci Z)\nİptal = mevcut KDV\'nin ÜSTÜNE YAZ');
-      if (ctx.asked[pos.id]) notes.push('mevcut KDV\'ye eklendi');
-      else {
-        Object.keys(led).forEach(k => { KF.forEach(f => { if (led[k]) led[k][f] = 0; }); if (ZF.every(f => !Number((led[k] || {})[f]))) delete led[k]; });
-        notes.push('mevcut KDV\'nin üstüne yazıldı');
-      }
-    }
-  }
-  if (!zno) { const _u = Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4); if (ctx.manual) zno = 'M' + _u; else { zno = 'X' + _u; if (!ctx.kdvOnly) notes.push('Z NO okunamadı, ayrı Z sayıldı (çiftse ✕ ile sil)'); } }
+  if (!zno) { if (ctx.manual) zno = 'M' + Date.now().toString(36).slice(-6); else { zno = 'X' + Date.now().toString(36).slice(-6); notes.push('Z NO okunamadı, ayrı Z sayıldı (çiftse ✕ ile sil)'); } }
   if (led[zno]) notes.push('Z ' + zno + ' zaten vardı: çift sayılmadı, güncellendi');
-  led[zno] = ent; if (ctx.kdvOnly) ctx.asked[pos.id] = true;   // aynı seferdeki sonraki fotoğraflar hep eklenir
+  led[zno] = ent;
   window.zZnoSet(pos.id, led); const sum = window.zZnoSum(led); zZnoWrite(pos, sum); window.zZnoDraw(pos);
   const got = [];
   if (hasK) got.push('KDV');
@@ -5296,31 +5199,29 @@ window.zKdvApply = (out, pos, ctx) => {   // AI çıktısını o POS'un Z defter
   if (hasK && tt != null && Math.abs(tt - ((r.t10 || 0) + (r.t20 || 0))) > 1) w.push('fiş toplamı ' + fmt(tt) + ' ile %10+%20 uyuşmuyor');
   if (hasK && tk != null && Math.abs(tk - ((r.k10 || 0) + (r.k20 || 0))) > 1) w.push('TOPKDV uyuşmuyor');
   if (tt != null && (o.n != null || o.kr != null || o.qr != null) && Math.abs(tt - ((o.n || 0) + (o.kr || 0) + (o.qr || 0))) > 1) w.push('nakit+kredi ≠ fiş toplamı');
-  if (hasK && r.t10 != null && r.k10 != null && Math.abs(r.k10 - r.t10 / 11) > 1) w.push('%10 KDV, toplamın ÷11’i ile uyuşmuyor');
-  if (hasK && r.t20 != null && r.k20 != null && Math.abs(r.k20 - r.t20 / 6) > 1) w.push('%20 KDV, toplamın ÷6’sı ile uyuşmuyor');
   return { got, w, notes, zno, cnt: Object.keys(led).filter(k => k !== 'ELLE').length, sum };
 };
-window.zKdvBatch = async (srcs, setStatus, fixPos) => {   // srcs: base64 JPEG (ya da onu veren Promise) listesi; sırayla okur
+window.zKdvBatch = async (srcs, setStatus) => {   // srcs: base64 JPEG (ya da onu veren Promise) listesi; sırayla okur
   const note = t => { const e = document.getElementById('zkd_note'); if (e) e.textContent = t; };
-  const lines = [], ctx = { asked: {}, kdvOnly: true }; let okN = 0;
+  const lines = [], ctx = { asked: {} }; let okN = 0;
   for (let i = 0; i < srcs.length; i++) {
     const tag = (i + 1) + '. fiş', fmt = zPosFmt;
     setStatus && setStatus(i, '⏳');
     try {
       const b64 = await srcs[i], ask = await skAI(), out = await ask(ZKDV_PROMPT, b64);
-      const pos = fixPos || zKdvMatch(out.sicil);
+      const pos = zKdvMatch(out.sicil);
       if (!pos) { lines.push('⚠ ' + tag + ': terminal no okunamadı' + (out.sicil ? ' / tanınmadı (' + out.sicil + ')' : '') + ' → tekrar çek'); setStatus && setStatus(i, '⚠'); continue; }
       const res = zKdvApply(out, pos, ctx);
       if (!res) { lines.push('⚠ ' + tag + ' (' + pos.c + '): okunabilir bilgi yok → tekrar çek'); setStatus && setStatus(i, '⚠'); continue; }
       okN++; const bad = res.w.length || res.notes.some(x => /çift|okunamadı/.test(x)); setStatus && setStatus(i, bad ? '⚠' : '✓');
-      lines.push((bad ? '⚠ ' : '✓ ') + pos.c + (/^X/.test(res.zno) ? '' : ' · Z ' + res.zno) + ': ' + res.got.join(' · ')
-        + (res.cnt > 1 ? '\n   → cihaz toplamı (' + res.cnt + ' Z): KDV dahil ' + fmt(res.sum.t10 + res.sum.t20) : '')
+      lines.push((bad ? '⚠ ' : '✓ ') + pos.c + ' · Z ' + (/^X/.test(res.zno) ? '?' : res.zno) + ': ' + res.got.join(' · ')
+        + (res.cnt > 1 ? '\n   → cihaz toplamı (' + res.cnt + ' Z): KDV dahil ' + fmt(res.sum.t10 + res.sum.t20) + ' · nakit ' + fmt(res.sum.n) + ' · kredi ' + fmt(res.sum.k) : '')
         + (res.notes.length ? '\n   ' + res.notes.join(' · ') : '') + (res.w.length ? '\n   kontrol et: ' + res.w.join(', ') : ''));
     } catch (e) { lines.push('⚠ ' + tag + ': okunamadı (' + (e.message || e) + ')'); setStatus && setStatus(i, '⚠'); }
     note('⏳ ' + (i + 1) + '/' + srcs.length + ' işlendi…\n' + lines.join('\n'));
   }
   if (okN) { zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true); }
-  note((okN ? okN + ' fiş işlendi (sadece KDV okundu), kaydedildi.\n' : '') + lines.join('\n'));
+  note((okN ? okN + ' fiş işlendi, kaydedildi (Z Raporları sekmesine de yazıldı).\n' : '') + lines.join('\n'));
 };
 
 // ===== Günsonu: elle "➕ Z ekle" — cihazın bir Z'sini daha ekler (mevcut toplama eklenir) =====
@@ -5354,7 +5255,7 @@ window.zZnoAdd = i => {
   setTimeout(() => { const e = ov.querySelector('#zza_zn'); if (e) e.focus(); }, 50);
 };
 
-// ===== Banka POS (İş / Garanti / Ziraat) günsonu: 2. (3. ...) günsonunu mevcut tutara ELLE ekle (fotoğraf okuma yok) =====
+// ===== Banka POS (İş / Garanti / Ziraat) günsonu: 2. (3. ...) günsonunu mevcut tutara ekle; kamera + galeri =====
 window.ZBK_LBL = window.ZBK_LBL || {};
 window.zBkLed = id => (((((ZPOS.days || {})[String(ZPOS.day)] || {}).bk) || {})[id] || []).slice();
 window.zBkSet = (id, led) => {
@@ -5388,35 +5289,46 @@ window.zBkAdd = id => {
   const b = 'margin:0;padding:11px 8px;border:1px solid #94a3b8;border-radius:10px;background:#fff;font-size:13px;font-weight:800;color:#334155';
   ov.innerHTML = '<div style="width:100%;max-width:480px;background:#fff;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))">'
     + '<div style="font-size:14px;font-weight:800;color:#111">➕ Yeni günsonu · ' + lbl + '</div>'
-    + '<div style="font-size:11px;color:#64748b;margin:2px 0 8px">Şu an: ' + zPosFmt(cur) + ' · Yazdığın tutar mevcut tutara eklenir.</div>'
-    + '<div style="font-size:10px;font-weight:800;color:#64748b">EKLENECEK TUTAR (₺)</div>'
+    + '<div style="font-size:11px;color:#64748b;margin:2px 0 8px">Şu an: ' + zPosFmt(cur) + ' · Okuttuğun/yazdığın tutar buna eklenir.</div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:8px"><button id="zbk_cam" style="flex:1;' + b + '">📸 Fiş çek</button><button id="zbk_gal" style="flex:1;' + b + '">🖼 Galeriden seç</button></div>'
+    + '<div style="font-size:10px;font-weight:800;color:#64748b">NET SATIŞ (günsonu fişi)</div>'
     + '<input id="zbk_amt" inputmode="decimal" style="width:100%;box-sizing:border-box;margin:0;padding:10px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;background:#fff;color:#111">'
     + '<div id="zbk_st" style="font-size:11px;font-weight:700;color:#64748b;min-height:16px;margin-top:4px"></div>'
     + '<div style="display:flex;gap:8px;margin-top:8px"><button id="zbk_x" style="flex:1;' + b + '">İptal</button><button id="zbk_ok" style="flex:2;margin:0;padding:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:14px;font-weight:800">Ekle</button></div></div>';
   document.body.appendChild(ov);
+  try { skAI().catch(() => {}); } catch (e) {}
   const st = t => { const e = ov.querySelector('#zbk_st'); if (e) e.textContent = t; };
+  const mk = cap => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (cap) i.setAttribute('capture', 'environment'); i.hidden = true;
+    i.onchange = async () => {
+      const fl = i.files && i.files[0]; i.value = ''; if (!fl) return;
+      st('⏳ Fiş okunuyor…');
+      try {
+        const jp = skJpeg(fl, 1024), ask = await skAI(), out = await ask(ZNET_PROMPT, await jp, { lite: true, ms: 15000 }), v = zNetNum(out && out.netSatis);
+        if (v == null || !isFinite(v) || v <= 0) { st('⚠ Net satış okunamadı, daha yakından çek ya da elle yaz.'); return; }
+        ov.querySelector('#zbk_amt').value = String(Math.round(v * 100) / 100); st('✓ Okundu' + (out.terminal ? ' · terminal ' + out.terminal : '') + ' — kontrol edip Ekle’ye bas');
+      } catch (e) { st('⚠ Okunamadı: ' + ((e && e.message) || 'bağlantı hatası')); }
+    }; ov.appendChild(i); return i; };
+  const ic = mk(true), ig = mk(false);
+  ov.querySelector('#zbk_cam').onclick = () => ic.click(); ov.querySelector('#zbk_gal').onclick = () => ig.click();
   ov.querySelector('#zbk_x').onclick = () => ov.remove();
   ov.querySelector('#zbk_ok').onclick = () => {
     const a = Math.round((zNum(ov.querySelector('#zbk_amt').value || 0) || 0) * 100) / 100;
-    if (!(a > 0)) { st('⚠ Tutar yaz'); return; }
+    if (!(a > 0)) { st('⚠ Tutar yaz ya da fiş oku'); return; }
     if (window.zBkApply(id, a)) { ov.remove(); try { zNetNote('✓ ' + lbl + ': ' + zPosFmt(a) + ' eklendi · toplam ' + zPosFmt(zNum(document.getElementById(id).value || 0)), 'ok', 4000); } catch (e) {} }
   };
-  setTimeout(() => { const e = ov.querySelector('#zbk_amt'); if (e) e.focus(); }, 50);
 };
-window.zKdvGal = i => { ZPOS.kdvI = i; const e = document.getElementById('zkd_gal'); if (e) e.click(); };
+window.zKdvGal = () => { const e = document.getElementById('zkd_gal'); if (e) e.click(); };
 window.zKdvFiles = inp => {   // galeriden çoklu seçim (en fazla 6)
   const fs = Array.from(inp.files || []).slice(0, 6); inp.value = ''; if (!fs.length) return;
-  const pos = zkdPos()[ZPOS.kdvI]; if (!pos) return;
   try { skAI().catch(() => {}); } catch (e) {}
-  zKdvBatch(fs.map(f => skJpeg(f, 1600)), null, pos);
+  zKdvBatch(fs.map(f => skJpeg(f, 1600)));
 };
-window.zKdvCam = async i => {   // canlı kamera (seçilen cihaz için): Çek ile 6 kare; her kare arka planda okunur
-  const pos = zkdPos()[i]; if (!pos) return; ZPOS.kdvI = i;
+window.zKdvCam = async () => {   // canlı kamera: Çek ile 6 kare; her kare arka planda okunur
   const note = t => { const e = document.getElementById('zkd_note'); if (e) e.textContent = t; };
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { note('Kamera açılamadı, galeriden seçebilirsin.'); zKdvGal(i); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { note('Kamera açılamadı, galeriden seçebilirsin.'); zKdvGal(); return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
-  catch (e) { note('⚠ Kamera izni verilmedi, galeriden seçebilirsin.'); zKdvGal(i); return; }
+  catch (e) { note('⚠ Kamera izni verilmedi, galeriden seçebilirsin.'); zKdvGal(); return; }
   try { skAI().catch(() => {}); } catch (e) {}
   const MAX = 6, shots = [], st = [];
   const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#000;display:flex;flex-direction:column';
@@ -5428,11 +5340,11 @@ window.zKdvCam = async i => {   // canlı kamera (seçilen cihaz için): Çek il
     + '<button id="zkc_d" style="margin:0;padding:12px 14px;border:0;border-radius:10px;background:#16a34a;color:#fff;font-size:14px;font-weight:800">✓ Bitti</button></div>';
   document.body.appendChild(ov);
   const v = ov.querySelector('video'), bar = ov.querySelector('#zkc_s'); v.srcObject = stream; v.play().catch(() => {});
-  const draw = () => { bar.textContent = pos.c + ' · ' + shots.length + '/' + MAX + ' fiş  ' + st.map(x => x || '·').join(' '); };
+  const draw = () => { bar.textContent = shots.length + '/' + MAX + ' fiş  ' + st.map(x => x || '·').join(' '); };
   const stop = () => { try { stream.getTracks().forEach(t => t.stop()); } catch (e) {} ov.remove(); };
   draw();
   ov.querySelector('#zkc_x').onclick = stop;
-  const finish = () => { stop(); if (shots.length) zKdvBatch(shots, null, pos); };
+  const finish = () => { stop(); if (shots.length) zKdvBatch(shots); };
   ov.querySelector('#zkc_d').onclick = finish;
   ov.querySelector('#zkc_c').onclick = () => {
     if (shots.length >= MAX || !v.videoWidth) return;
@@ -5589,7 +5501,6 @@ window.zPosImportFile = async file => {
 };
 window.zPosXls = async () => {
   zSyncGarson();
-  try { if (ZPOS.dirty) await zPosSave(true); const fr = await gs('getZPos', B, ZPOS.ym, PIN); if (fr) ZPOS.days = fr; } catch (e) {}   // telefondan/başka cihazdan girilenler de rapora girsin
   // TEK GÜN: seçili günün sayfası · şablonla aynı hücre adresleri; sadece girilen değerler yazılır, formül/toplam/fark hücreleri boş
   const ym = ZPOS.ym, y = ym.slice(0, 4), m = ym.slice(4);
   const maxD = new Date(+y, +m, 0).getDate();
@@ -6076,7 +5987,7 @@ window.primHak=function(){
   const L=rows.map(x=>{let q=0,tl=0;const d=[];gs2.forEach(i=>{const v=Number(x[i])||0;if(v>0){q+=v;tl+=v*primOf(cols[i]);d.push({g:cols[i],v:v});}});d.sort((a,b)=>b.v-a.v);
     const cq=ci>0?Number(x[ci])||0:0,cp=cayPrim(cq),bq=bi>0?Number(x[bi])||0:0,bp=biraPrim(bq);
     if(cp>0)d.push({g:'Çay (kotayı geçti)',v:cq});if(bp>0)d.push({g:'Bira (kotayı geçti)',v:bq});
-    let iq=0,ip=0;ICE.forEach(z=>{const zq=iceQ(z,cols,x),zp=icePrim(z.k,zq);if(zp>0){d.push({g:(z.cols||[z.col]).join(' + ')+' (kotayı geçti)',v:zq});iq+=zq;ip+=zp;}});
+    let iq=0,ip=0;ICE.forEach(z=>{const zi=cols.indexOf(z.col),zq=zi>0?Number(x[zi])||0:0,zp=icePrim(z.k,zq);if(zp>0){d.push({g:z.col+' (kotayı geçti)',v:zq});iq+=zq;ip+=zp;}});
     return {name:String(x[0]),q:q+(cp>0?cq:0)+(bp>0?bq:0)+iq,tl:tl+cp+bp+ip,d:d};}).filter(x=>x.tl>0).sort((a,b)=>b.tl-a.tl);
   const TQ=L.reduce((a,x)=>a+x.q,0),TT=L.reduce((a,x)=>a+x.tl,0),hi=cols.indexOf('Sıcak Kahve'),HK=hi>0?rows.reduce((a,x)=>a+(Number(x[hi])||0),0):0;
   let h='<p class=\"sub\" style=\"margin:0 0 10px;line-height:1.5\">'+esc(r.title)+'<br>Adet başı: Başlangıç, Menemen &amp; Omlet, Tatlı, Sıcak Kahve, Alkollü Kokteyl, Kadeh Şarap <b>12 TL</b> · Şişe Şarap <b>50 TL</b><br>Kotayı geçenler, sattığı tüm: Çay '+(T>0?'(kota '+fmt(T)+')':'(kota yazılmamış)')+' <b>'+CAY_TL+' TL</b> · Bira '+(TB>0?'(kota '+fmt(TB)+')':'(kota yazılmamış)')+' <b>'+BIRA_TL+' TL</b> · Taze Meyve Suyu / Sıcak Çikolata / Sahlep (kotayı geçenler) <b>'+ICE_TL+' TL</b></p>';
@@ -6138,7 +6049,7 @@ function repList(r){
     pc.forEach(i=>{const v=Number(x[i])||0;if(v>0){const t=v*primOf(cols[i]);items.push({g:cols[i],v:v,t:t});tl+=t;q+=v;}});
     items.sort((a,b)=>b.t-a.t);
     const cq=ci>0?Number(x[ci])||0:0,bq=bi>0?Number(x[bi])||0:0,cp=cayPrim(cq),bp=biraPrim(bq);
-    const ic=ICE.map(z=>{const zq=iceQ(z,cols,x);return {z:z,q:zq,p:icePrim(z.k,zq)};}),iq=ic.reduce((a,c)=>a+c.q,0),ip=ic.reduce((a,c)=>a+c.p,0);
+    const ic=ICE.map(z=>{const zi=cols.indexOf(z.col),zq=zi>0?Number(x[zi])||0:0;return {z:z,q:zq,p:icePrim(z.k,zq)};}),iq=ic.reduce((a,c)=>a+c.q,0),ip=ic.reduce((a,c)=>a+c.p,0);
     return {name:String(x[0]),items:items,cq:cq,bq:bq,cp:cp,bp:bp,ic:ic,iq:iq,q:q+cq+bq+iq,tl:tl+cp+bp+ip};
   }).filter(p=>p.items.length||p.cq>0||p.bq>0||p.iq>0).sort((a,b)=>b.tl-a.tl);
   const dt=new Date(r.t).toLocaleDateString('tr-TR'),TQ=P.reduce((a,p)=>a+p.q,0),TT=P.reduce((a,p)=>a+p.tl,0);
@@ -6194,7 +6105,7 @@ window.repMine=function(r){
   if(best)h+='<div class="hot">⭐ En güçlü olduğun grup: '+gIco(best.g)+' <b>'+esc(best.g)+'</b> ('+best.rank+'. sıradasın)</div>';
   const ciM=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')=='çay'),biM=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')=='bira');
   const cqM=ciM>0?Number(mine[ciM])||0:0,bqM=biM>0?Number(mine[biM])||0:0,kpr=cayPrim(cqM)+biraPrim(bqM);
-  let icP=0,icQ=0;ICE.forEach(z=>{const q=iceQ(z,cols,mine);icQ+=q;icP+=icePrim(z.k,q);});
+  let icP=0,icQ=0;ICE.forEach(z=>{const zi=cols.findIndex(c=>String(c).toLocaleLowerCase('tr')==z.col.toLocaleLowerCase('tr')),q=zi>0?Number(mine[zi])||0:0;icQ+=q;icP+=icePrim(z.k,q);});
   cards.sort((a,b)=>b.pr-a.pr);
   h+='<div style="background:#111827;color:#f1f5f9;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px;margin:0 0 10px"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0;font-weight:800;font-size:15px">💎 Sattığın primli ürünler</div><div style="text-align:right"><div style="color:#6ee7b7;font-weight:800;font-size:22px">'+tlf(ptot+kpr+icP)+' TL</div><div style="font-size:11px;opacity:.7">toplam '+fmt(tot+cqM+bqM+icQ)+' satış</div></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">'+cards.map(c=>'<span data-g="'+esc(c.g)+'" onclick="repGrpDet(this.dataset.g)" style="cursor:pointer;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 11px;font-size:13px">'+gIco(c.g)+' '+esc(c.g)+' <b>'+fmt(c.v)+'</b> <span style="opacity:.6">· '+tlf(c.pr)+' TL</span> <span style="opacity:.7">›</span></span>').join('')+'</div></div>';
   const kd=[];cols.forEach((c,i)=>{if(repKD(c)){const v=Number(mine[i])||0;if(v>0)kd.push({n:String(c).slice(8),v:v});}});
@@ -11458,34 +11369,15 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   };
 
   // ---------- Yönetici: liste · detay · WhatsApp ----------
-  let LST = [], CUR = null, TAB = 'bek', KES = [], QF = '';
-  const kesRows = L => L.length ? L.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:2px"><b>' + E(x.firma || '(Firma adı yok)') + '</b>'
-    + '<div class="sub">' + (x.tutar != null ? E(tlS(x.tutar)) : '') + (x.tutar != null && x.vkn ? ' · ' : '') + (x.vkn ? 'VKN ' + E(x.vkn) : '') + '</div>'
-    + '<div class="sub">✅ Kesildi: ' + E(whenS(x.k)) + '</div><div class="sub">Yükleyen: ' + E(NZ(x.name)) + ' · ' + E(whenS(x.t)) + '</div>'
-    + (x.note ? '<div class="sub">📝 ' + E(x.note) + '</div>' : '') + '</div>').join('') : '<p class="sub">Kesilen fatura bulunamadı.</p>';
-  const kesFilt = () => { const q = QF.trim().toLocaleLowerCase('tr'); return q ? KES.filter(x => ((x.firma || '') + ' ' + (x.vkn || '') + ' ' + (x.name || '') + ' ' + (x.note || '')).toLocaleLowerCase('tr').indexOf(q) >= 0) : KES; };
+  let LST = [], CUR = null;
   const drawList = () => {
     const m = mf(); if (!m) return;
-    const tabs = '<div style="display:flex;gap:8px;margin-bottom:10px"><button type="button" class="a' + (TAB === 'bek' ? '' : ' off') + '" style="flex:1" onclick="faturaTab(\'bek\')">⏳ Bekleyen (' + LST.length + ')</button><button type="button" class="a' + (TAB === 'kes' ? '' : ' off') + '" style="flex:1" onclick="faturaTab(\'kes\')">✅ Kesilen</button></div>';
-    const body = TAB === 'kes'
-      ? '<input id="fat_q" placeholder="🔎 Firma / VKN / personel ara" value="' + E(QF) + '" oninput="faturaQ(this.value)" style="width:100%;box-sizing:border-box;margin-bottom:10px"><div id="fat_kl">' + kesRows(kesFilt()) + '</div>'
-      : (LST.length ? LST.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a" style="flex:1" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button><button type="button" class="a x" style="flex:0 0 auto;padding-left:16px;padding-right:16px" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('')
-        : '<p class="sub">Bekleyen fatura talebi yok.</p>');
-    m.innerHTML = tabs + body
+    m.innerHTML = (LST.length ? LST.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a" style="flex:1" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button><button type="button" class="a x" style="flex:0 0 auto;padding-left:16px;padding-right:16px" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('')
+      : '<p class="sub">Bekleyen fatura talebi yok.</p>')
       + ((window.__ADM && window.__ADM.role === 'owner') ? '<button type="button" class="a off" style="width:100%;margin-top:12px" onclick="faturaWaUI()">📲 Otomatik WhatsApp ayarı</button>' : '');
   };
-  window.faturaTab = async t => {
-    TAB = t === 'kes' ? 'kes' : 'bek';
-    if (TAB === 'kes') {
-      const m = mf(); if (m) m.innerHTML = '<p class="sub">Yükleniyor…</p>';
-      try { KES = (await gs('faturaKesilenList', B, PIN)) || []; }
-      catch (e) { const m2 = mf(); if (m2) m2.innerHTML = '<div class="err">' + E((e && e.message) || 'Yüklenemedi') + '</div><button type="button" class="a off" style="width:100%;margin-top:8px" onclick="faturaAdminUI()">← Liste</button>'; return; }
-    }
-    drawList();
-  };
-  window.faturaQ = v => { QF = String(v || ''); const e = document.getElementById('fat_kl'); if (e) e.innerHTML = kesRows(kesFilt()); };
   window.faturaAdminUI = async () => {
-    TAB = 'bek'; shell('🧾 Fatura talepleri', '<p class="sub">Yükleniyor…</p>');
+    shell('🧾 Fatura talepleri', '<p class="sub">Yükleniyor…</p>');
     try { LST = (await gs('faturaList', B, PIN)) || []; drawList(); }
     catch (e) { const m = mf(); if (m) m.innerHTML = '<div class="err">' + E((e && e.message) || 'Yüklenemedi') + '</div>'; }
   };
@@ -11502,7 +11394,6 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       + (CUR.imgs || []).map(b => '<img src="data:image/jpeg;base64,' + b + '" style="width:100%;border-radius:12px;margin-bottom:8px;border:1px solid #e5e7eb">').join('')
       + (CUR.info ? (rows.length ? '<div style="' + BOX + 'background:#eff6ff;color:#1e3a8a;font-weight:600;line-height:1.5">' + rows.map(r => '<div><b>' + E(r[0]) + ':</b> ' + E(r[1]) + '</div>').join('') + '</div>' : '<div style="' + BOX + 'background:#fef9c3;color:#854d0e">Fotoğraflardan bilgi okunamadı.</div>') : '')
       + (CUR.err ? '<div style="' + BOX + 'background:#fee2e2;color:#991b1b">' + E(CUR.err) + '</div>' : '')
-      + '<input id="fat_firma" placeholder="Firma adı (kesilen faturalarda görünür)" value="' + E(CUR.firma != null ? CUR.firma : ((CUR.info && CUR.info.unvan) || '')) + '" oninput="faturaFirma(this.value)" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
       + '<button type="button" class="a" style="width:100%;margin-bottom:8px;background:#16a34a" onclick="faturaShare()">📲 WhatsApp\'tan paylaş</button>'
       + '<button type="button" class="a off" style="width:100%;margin-bottom:8px"' + (CUR.busy ? ' disabled' : '') + ' onclick="faturaRead()">' + (CUR.busy ? '⏳ Okunuyor…' : '🔍 Bilgileri oku (ünvan · VKN · tutar)') + '</button>'
       + '<div style="display:flex;gap:8px"><button type="button" class="a off" style="flex:1" onclick="faturaAdminUI()">← Liste</button><button type="button" class="a x" style="flex:1" onclick="faturaDone()">✅ Fatura kesildi</button></div>'
@@ -11540,21 +11431,11 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     if (!confirm('Bu fatura talebi (fotoğraflarıyla) silinsin mi?\n\nGruba daha önce giden WhatsApp mesajı silinmez.')) return;
     try { await gs('faturaDone', B, id, PIN); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Silinemedi'); }
   };
-  window.faturaFirma = v => { if (CUR) CUR.firma = String(v || '').slice(0, 120); };
   window.faturaDone = async () => {
-    if (!CUR || CUR.busy) return;
-    const fe = document.getElementById('fat_firma'); if (fe) CUR.firma = fe.value;
-    if (!CUR.info && !String(CUR.firma || '').trim()) {        // firma adı yoksa fotoğraflardan okumayı dene
-      await window.faturaRead(); if (!CUR) return;
-      if (!String(CUR.firma || '').trim() && CUR.info && CUR.info.unvan) CUR.firma = String(CUR.info.unvan);
-      drawDetail();
-    }
-    const inf = CUR.info || {}, firma = String(CUR.firma != null ? CUR.firma : (inf.unvan || '')).trim();
-    if (!confirm(firma ? '«' + firma + '» faturası kesildi olarak kaydedilsin mi?' : 'Firma adı okunamadı / yazılmadı.\n\nYine de kesildi olarak kaydedilsin mi?')) return;
-    try { await gs('faturaKesildi', B, CUR.id, PIN, { firma, vkn: inf.vkn, tutar: inf.tutar, fisNo: inf.fisNo, tarih: inf.tarih }); CUR = null; await window.faturaAdminUI(); }
-    catch (e) { alert((e && e.message) || 'Kaydedilemedi'); }
+    if (!CUR || !confirm('Bu fatura talebi listeden kaldırılsın mı?')) return;
+    try { await gs('faturaDone', B, CUR.id, PIN); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Silinemedi'); }
   };
-  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v110'; } catch (e) {} }, 1800);
+  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v107'; } catch (e) {} }, 1800);
 })();
 
 // ===== v107: 🧾 Fatura — yönetici ekranında anlık bildirim (rozet + üst uyarı) · otomatik WhatsApp ayarı =====
@@ -11621,29 +11502,22 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   window.faturaAdminUI = function () { markSeen(); return o.apply(this, arguments); };
 
   // ---------- Ana yönetici: otomatik WhatsApp ayarı ----------
-  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gHost: '', gMedia: '', gWc: '', gWcOn: false, pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
+  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gHost: '', gMedia: '', gWcB: {}, gWcOn: false, pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
   const drawWa = () => {
     const m = mf(); if (!m) return;
-    m.innerHTML = '<p class="sub" style="margin:0 0 10px;line-height:1.5">Fatura yüklenince bu numaraya otomatik WhatsApp mesajı gider (yazı olarak; fotoğrafı panelden açarsın). Ücretsiz CallMeBot servisi kullanılır. Fotoğrafın gruba gitmesi için aşağıdaki grup bölümünü doldur.</p>'
-      + '<ol class="sub" style="padding-left:20px;line-height:1.6;margin:0 0 12px"><li>Mesaj alacak telefon, callmebot.com sitesindeki güncel WhatsApp numarasını rehbere eklesin.</li><li>O numaraya WhatsApp\'tan şunu yazsın: <b>I allow callmebot to send me messages</b></li><li>Birkaç dakika içinde gelen API anahtarını aşağıya yaz.</li></ol>'
-      + '<input id="fw_ph" type="tel" placeholder="+905xxxxxxxxx" value="' + E(WA.phone) + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
-      + '<input id="fw_key" placeholder="' + (WA.hasKey ? 'Anahtar kayıtlı (değiştirmek için yaz)' : 'CallMeBot API anahtarı') + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
-      + '<label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-weight:700"><input id="fw_on" type="checkbox"' + (WA.on ? ' checked' : '') + '> Otomatik gönderim açık</label>'
-      + '<div style="border-top:1px dashed #cbd5e1;margin:4px 0 10px;padding-top:10px"><div style="font-weight:800;margin-bottom:4px">📷 WhatsApp grubuna fotoğraflı gönderim</div>'
-      + '<p class="sub" style="margin:0 0 8px;line-height:1.5">Personel fatura fotoğrafı yükleyince fotoğraflar seçtiğin gruba kendiliğinden gider. Green API (green-api.com) hesabı gerekir: bir instance aç, grupta üye olan ayrı bir WhatsApp numarasını QR ile bağla, aşağıya yaz.</p>'
-      + '<input id="fw_gh" placeholder="API adresi (apiUrl, konsolda yazar)" value="' + E(WA.t.gh != null ? WA.t.gh : WA.gHost) + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
-      + '<input id="fw_gm" placeholder="Dosya adresi (mediaUrl, konsolda yazar)" value="' + E(WA.t.gm != null ? WA.t.gm : WA.gMedia) + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
-      + '<input id="fw_gid" inputmode="numeric" placeholder="Instance no (idInstance)" value="' + E(WA.t.gid != null ? WA.t.gid : WA.gId) + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
-      + '<input id="fw_gtok" placeholder="' + (WA.hasGTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance)') + '" value="' + E(WA.t.gtok || '') + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
-      + '<input id="fw_gc" placeholder="Grup kimliği (1203…@g.us)" value="' + E(WA.t.gc != null ? WA.t.gc : WA.gChat) + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
-      + '<button type="button" class="a off" style="width:100%;margin-bottom:8px" onclick="faturaWaGroups()">🔎 Gruplarımı bul</button>'
-      + (WA.groups.length ? '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
-      + '<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-weight:700"><input id="fw_gon" type="checkbox"' + (WA.gOn ? ' checked' : '') + '> Fotoğrafları gruba gönder</label>'
-      + '<div style="border-top:1px dashed #cbd5e1;margin:8px 0 8px;padding-top:8px"><div style="font-weight:800;margin-bottom:4px">🚽 Tuvalet kontrol grubu</div>'
-      + '<p class="sub" style="margin:0 0 8px;line-height:1.5">Tuvalet kontrol saati gelince bu gruba da mesaj düşer. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
-      + '<input id="fw_gw" placeholder="Tuvalet grubu kimliği (1203…@g.us)" value="' + E(WA.t.gw != null ? WA.t.gw : WA.gWc) + '" style="width:100%;box-sizing:border-box;margin-bottom:8px">'
-      + '<button type="button" class="a off" style="width:100%;margin-bottom:8px" onclick="faturaWaGroups(\'wc\')">🔎 Tuvalet grubunu seç</button>'
-      + '<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-weight:700"><input id="fw_gwon" type="checkbox"' + (WA.gWcOn ? ' checked' : '') + '> Tuvalet mesajını gruba gönder</label></div></div>'
+    const T = (k, d) => WA.t[k] != null ? WA.t[k] : d, S = 'width:100%;box-sizing:border-box;margin-bottom:8px';
+    const I = (id, ph, v) => '<input id="' + id + '" placeholder="' + ph + '" value="' + E(v || '') + '" style="' + S + '">';
+    const B = (mode, t) => '<button type="button" class="a off" style="width:100%;margin-bottom:8px" onclick="faturaWaGroups(\'' + mode + '\')">' + t + '</button>';
+    const CK = (id, on, t) => '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:700"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '> ' + t + '</label>';
+    const wc = (id, title, v, mode) => '<div style="border-top:1px dashed #cbd5e1;margin:8px 0;padding-top:8px"><div style="font-weight:800;margin-bottom:4px">' + title + '</div>' + I(id, 'Grup kimliği (1203…@g.us)', v) + B(mode, '🔎 Grubu listeden seç') + '</div>';
+    m.innerHTML = '<p class="sub" style="margin:0 0 10px;line-height:1.5">WhatsApp gönderimi Green API (green-api.com) ile yapılır. Green API\'ye bağlı numara, mesaj atılacak gruplara üye olmalı.</p>'
+      + '<div style="font-weight:800;margin-bottom:4px">📷 Fatura fotoğrafları</div>'
+      + I('fw_gh', 'API adresi (apiUrl, konsolda yazar)', T('gh', WA.gHost)) + I('fw_gm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('gm', WA.gMedia))
+      + I('fw_gid', 'Instance no (idInstance)', T('gid', WA.gId)) + I('fw_gtok', WA.hasGTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance)', WA.t.gtok || '')
+      + I('fw_gc', 'Fatura grubu kimliği (1203…@g.us)', T('gc', WA.gChat)) + B('main', '🔎 Grubu listeden seç') + CK('fw_gon', WA.gOn, 'Fotoğrafları gruba gönder')
+      + '<div style="font-weight:800;margin:14px 0 2px">🚽 Tuvalet kontrol grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her şubenin kendi grubu olur. Grubu boş olan şubeye mesaj gitmez. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
+      + wc('fw_gwo', '📍 Optimum', T('gwo', (WA.gWcB || {}).opt), 'wc_opt') + wc('fw_gwm', '📍 Mavi Bahçe', T('gwm', (WA.gWcB || {}).mavi), 'wc_mavi') + CK('fw_gwon', WA.gWcOn, 'Tuvalet mesajlarını gruplara gönder')
+      + (WA.groups.length ? '<div style="font-weight:800;margin:10px 0 6px">Grubunu seç:</div><div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
       + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
       + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
       + '<button type="button" class="a off" style="width:100%" onclick="faturaAdminUI()">← Liste</button>';
@@ -11654,25 +11528,21 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     try { Object.assign(WA, await gs('faturaWaGet', PIN)); } catch (e) { WA.msg = (e && e.message) || 'Yüklenemedi'; }
     drawWa();
   };
+  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm') }; };
   window.faturaWaSave = async () => {
-    const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }, on = !!(document.getElementById('fw_on') || {}).checked;
-    const gon = !!(document.getElementById('fw_gon') || {}).checked;
-    WA.t = { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gc: g('fw_gc'), gw: g('fw_gw') };
-    try { await gs('faturaWaSet', PIN, g('fw_ph'), g('fw_key'), on, g('fw_gid'), g('fw_gtok'), g('fw_gc'), g('fw_gh'), gon, g('fw_gm'), g('fw_gw'), !!(document.getElementById('fw_gwon') || {}).checked); Object.assign(WA, await gs('faturaWaGet', PIN)); WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
+    const ck = id => !!(document.getElementById(id) || {}).checked, v = waRead(); WA.t = v;
+    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, v.gc, v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon')); Object.assign(WA, await gs('faturaWaGet', PIN)); WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Kaydedilemedi'; WA.ok = false; }
     drawWa();
   };
-
   window.faturaWaGroups = async mode => {
-    WA.pick = mode === 'wc' ? 'wc' : 'main';
-    const g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
-    WA.t = { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gw: g('fw_gw') };
+    WA.pick = mode || 'main'; WA.t = waRead();
     WA.msg = '⏳ Gruplar aranıyor…'; WA.ok = true; drawWa();
-    try { WA.groups = (await gs('faturaWaGroups', PIN, WA.t.gid, WA.t.gtok, WA.t.gh)) || []; WA.msg = WA.groups.length ? 'Gruplarından birini seç.' : 'Grup bulunamadı (numara grupta mı?).'; WA.ok = !!WA.groups.length; }
+    try { WA.groups = (await gs('faturaWaGroups', PIN, WA.t.gid, WA.t.gtok, WA.t.gh)) || []; WA.msg = WA.groups.length ? 'Aşağıdan grubunu seç.' : 'Grup bulunamadı (numara grupta mı?).'; WA.ok = !!WA.groups.length; }
     catch (e) { WA.msg = (e && e.message) || 'Gruplar alınamadı'; WA.ok = false; }
     drawWa();
   };
-  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; WA.t = Object.assign({}, WA.t, WA.pick === 'wc' ? { gw: x.id } : { gc: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
+  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; const k = WA.pick === 'wc_opt' ? 'gwo' : WA.pick === 'wc_mavi' ? 'gwm' : 'gc'; WA.t = Object.assign({}, WA.t, { [k]: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
   window.faturaWaTest = async () => {
     try { const r = await gs('faturaWaTest', PIN); WA.msg = (r && r !== 'ok' ? r + '. ' : '') + 'Test isteği gönderildi. 1-2 dakika içinde WhatsApp\'a düşmezse ayarları kontrol et. (Önce Kaydet’e bas.)'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Gönderilemedi'; WA.ok = false; }
