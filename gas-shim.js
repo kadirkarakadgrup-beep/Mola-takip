@@ -11549,3 +11549,27 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     drawWa();
   };
 })();
+
+// ===== ⚪ Beyaz giriş ekranı + logo yazısı gibi "Happy Moon's" başlığı =====
+(function () {
+  try { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Anton&display=swap'; document.head.appendChild(l); } catch (e) {}
+  const st = document.createElement('style');
+  st.textContent = [
+    'html #lgn{background:#fff!important;color:#17181a}',
+    'html #lgn::before{opacity:.05;background:conic-gradient(#c81e3a 25%,transparent 0 50%,#c81e3a 0 75%,transparent 0) 0 0/60px 60px}',
+    '#lgn .lgx img{box-shadow:0 8px 22px rgba(0,0,0,.18)}',
+    /* logodaki kurdele yazısı: kalın, dar, büyük harf, hafif eğik; krem kurdele + siyah çizgi */
+    "#lgn .lgx h1{display:inline-block;font:400 34px/1 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.03em;color:#17181a;margin:18px 0 0;padding:9px 22px 7px;background:#f3e6c4;border:2px solid #17181a;border-radius:6px;transform:rotate(-2deg) skewX(-4deg);box-shadow:3px 3px 0 #b3121b}",
+    '#lgn .lgx p{color:#b3121b;font-weight:800;letter-spacing:.2em;margin:14px 0 16px}',
+    '#lgn .lgb{background:#f1f2f4}#lgn .lgb button{color:#555}#lgn .lgb button.on{background:#b3121b;color:#fff}',
+    '#lgn .lgcard{background:#fff;border:1px solid #e5e7eb;color:#17181a;box-shadow:0 6px 18px rgba(0,0,0,.08);backdrop-filter:none}#lgn .lgcard small{color:#6b7280;opacity:1}#lgn .lgcard em{color:#9ca3af;opacity:1}#lgn .lgcard i{background:#e8f1ff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05)}#lgn .lgcard.lgadm i{background:#fde68a}',
+    '#lgn .lgf2 button{background:#fff;border:1px solid #d1d5db;color:#17181a}',
+    '#lgn .lgback{background:#f1f2f4;color:#333}#lgn .lgh h1{color:#17181a}',
+    '#lgn .pks{background:#f4f5f7;border:1px solid #d1d5db;color:#17181a}#lgn .pks::placeholder{color:#9ca3af}',
+    '#lgn .pkc{background:#fff;border:1px solid #e5e7eb;color:#17181a;box-shadow:0 2px 8px rgba(0,0,0,.06);backdrop-filter:none}#lgn .pkc:active{background:#f4f5f7}#lgn .pkc span{color:#17181a}#lgn .pkc b{background-color:#fde8ec;color:#b3121b}',
+    '#lgn .lga button{background:#fff;border:1px solid #d1d5db;color:#17181a}'
+  ].join('');
+  document.head.appendChild(st);
+  // durum çubuğu rengi: giriş açıkken beyaz, sonra eski kırmızı
+  setInterval(() => { try { const l = document.getElementById('lgn'), lv = !!l && l.style.display !== 'none'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', lv ? '#ffffff' : '#B3121B')); } catch (e) {} }, 600);
+})();
