@@ -6334,6 +6334,16 @@ function shiftTwo(s){
   };
   const meStaff = () => { try { const id = localStorage.getItem('mola_me_' + B); return ((D && D.staff) || []).find(s => s.id == id) || null; } catch (e) { return null; } };
   const dm = k => k.slice(8) + '.' + k.slice(5, 7);
+  const tipChip_ = () => {
+    const v = window.__tipMine; if (!v || !(v.a > 0)) return '';
+    const pay = v.r == 'pay', paid = !!v.p, ib = pay && !paid;
+    return '<div class=\"tpx\"' + (ib ? ' onclick=\"try{navigator.clipboard.writeText(`TR660006200141900006679424`);this.querySelector(`.tpc`).textContent=`✓ IBAN kopyalandı`}catch(e){}\"' : '') + '>'
+      + '<span class=\"hm3d\" style=\"font-size:22px;line-height:30px;text-align:center;display:block\">💰</span>'
+      + 'Tip Box · ' + (paid ? (pay ? 'Ödedin ✓' : 'Ödendi ✓') : (pay ? 'Ödeyeceğin' : 'Alacağın'))
+      + '<span class=\"sv2\">' + tl2(v.a) + ' TL</span>'
+      + (ib ? '<span class=\"tpib\">Bu IBAN’a yolla:<br>TR66 0006 2001 4190 0006 6794 24<br>Teoman Nezir<br><b class=\"tpc\">📋 Dokun, kopyala</b></span>' : '')
+      + '</div>';
+  };
   function paint() {
     const h2 = document.querySelector('.hi2'); if (!h2 || M == 'y') return;
     const s = meStaff(); if (!s) return;
@@ -6341,7 +6351,7 @@ function shiftTwo(s){
        const o0 = document.getElementById('himy'); if (o0) o0.remove(); return; }
     let e = document.getElementById('himy'); if (!e) { e = document.createElement('div'); e.id = 'himy'; e.className = 'sv2l'; h2.appendChild(e); }
     const r = (GO && GO.d && GO.b == B) ? goMy(s.name) : null;
-    const hh = r ? '<div>📊 Ciro <span class="sv2">' + Math.round(r.s).toLocaleString('tr-TR') + ' TL</span></div><div>Ortalama <span class="sv2">' + tl2(r.ort) + ' TL</span></div>' : ''; if (e.dataset.h !== hh) { e.dataset.h = hh; e.innerHTML = hh; }
+    let hh = r ? '<div>📊 Ciro <span class="sv2">' + Math.round(r.s).toLocaleString('tr-TR') + ' TL</span></div><div>Ortalama <span class="sv2">' + tl2(r.ort) + ' TL</span></div>' : ''; hh += tipChip_(); if (e.dataset.h !== hh) { e.dataset.h = hh; e.innerHTML = hh; }
   }
   let raf = 0;
   new MutationObserver(() => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (document.querySelector('.hi2')) { paint(); goLoad(false).then(paint).catch(() => {}); } }); }).observe(document.body, { childList: true, subtree: true });
@@ -8004,14 +8014,14 @@ setInterval(() => { if (document.visibilityState === 'visible') fetchPh(); }, 45
     if (!e) { e = document.createElement('div'); e.className = 'sv2l'; e.id = 'hitip'; h2.appendChild(e); }
     const h = '💰 Tip Box · ' + (TC.v.r == 'pay' ? 'Ödeyeceğin' : 'Alacağın') + ' <span class="sv2">' + money(TC.v.a) + ' TL</span>';
     if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } };
-  const tipPut = () => { const o = document.getElementById('tipcard'); if (o) o.remove(); const h = document.querySelector('.hi'); if (h && TC.v) h.insertAdjacentHTML('afterend', tipCard(TC.v)); tipHi(); };
+  const tipPut = () => { window.__tipMine = TC.v; const o = document.getElementById('tipcard'); if (o) o.remove(); const h = document.querySelector('.hi'); if (h && TC.v) h.insertAdjacentHTML('afterend', tipCard(TC.v)); tipHi(); };
   let annDone = false;
   const showAnn = (v, tries) => {
     if (annDone || document.getElementById('tipannov')) return;
     if (document.getElementById('vadov') && (tries || 0) < 10) { setTimeout(() => showAnn(v, (tries || 0) + 1), 3000); return; }   // reklam videosu açıksa bitmesini bekle
     annDone = true; const pay = v.r == 'pay', o = document.createElement('div'); o.id = 'tipannov';
     o.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(10,3,5,.88);display:flex;align-items:center;justify-content:center;padding:18px';
-    o.innerHTML = '<div style="width:100%;max-width:420px;border-radius:22px;padding:22px 20px;text-align:center;color:#fff;background:' + (pay ? 'linear-gradient(135deg,#92400e,#451a03)' : 'linear-gradient(135deg,#047857,#022c22)') + ';border:1px solid rgba(255,255,255,.2)"><div style="font-size:42px">💰</div><div style="font-size:13px;letter-spacing:.1em;opacity:.8;margin-top:4px">HAFTALIK TİP BOX</div><div style="font-size:16px;font-weight:700;margin-top:10px">' + (pay ? 'Bu hafta ödeyeceğin tutar' : 'Bu hafta alacağın tutar') + '</div><div style="font-size:38px;font-weight:800;margin:6px 0">' + money(v.a) + ' <span style="font-size:18px">TL</span></div><div style="font-size:13px;opacity:.8">' + (v.d % 1 ? v.d : Math.round(v.d)) + ' gün çalışma üzerinden</div><button onclick="document.getElementById(\'tipannov\').remove()" style="margin-top:16px;width:100%;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;background:#fff;color:#111">Tamam</button></div>';
+    o.innerHTML = '<div style="width:100%;max-width:420px;border-radius:22px;padding:22px 20px;text-align:center;color:#fff;background:' + (pay ? 'linear-gradient(135deg,#92400e,#451a03)' : 'linear-gradient(135deg,#047857,#022c22)') + ';border:1px solid rgba(255,255,255,.2)"><div style="font-size:42px">💰</div><div style="font-size:13px;letter-spacing:.1em;opacity:.8;margin-top:4px">HAFTALIK TİP BOX</div><div style="font-size:16px;font-weight:700;margin-top:10px">' + (pay ? 'Bu hafta ödeyeceğin tutar' : 'Bu hafta alacağın tutar') + '</div><div style="font-size:38px;font-weight:800;margin:6px 0">' + money(v.a) + ' <span style="font-size:18px">TL</span></div><div style="font-size:13px;opacity:.8">' + (v.d % 1 ? v.d : Math.round(v.d)) + ' gün çalışma üzerinden</div>' + (pay ? '<div style="margin-top:14px;padding:12px 10px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.18)"><div style="font-size:12px;letter-spacing:.08em;opacity:.8">BU IBAN’A YOLLA</div><div style="font-size:17px;font-weight:800;margin-top:6px;letter-spacing:.02em">TR66 0006 2001 4190 0006 6794 24</div><div style="font-size:14px;font-weight:700;margin-top:4px">Teoman Nezir</div><button data-i="TR660006200141900006679424" onclick="try{navigator.clipboard.writeText(this.dataset.i);this.textContent=`Kopyalandı ✓`}catch(e){}" style="margin-top:10px;border:0;border-radius:10px;padding:8px 14px;font-weight:800;font-size:13px;background:rgba(255,255,255,.18);color:#fff">📋 IBAN’ı kopyala</button></div>' : '') + '<button onclick="document.getElementById(\'tipannov\').remove()" style="margin-top:16px;width:100%;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;background:#fff;color:#111">Tamam</button></div>';
     document.body.appendChild(o);
   };
   window.tipFill = s0 => {
@@ -10467,6 +10477,10 @@ ${PX} #list .hi #hipost .hp3d{width:26px;height:26px;object-fit:contain;flex:non
 ${PX} #list .hi #hipost .sv2{color:#fcd34d!important;font-weight:800!important;font-size:13px!important}
 `;
   const st = document.createElement('style'); st.id = 'v80hero'; st.textContent = css; document.head.appendChild(st);
+const tpxSt = document.createElement('style'); tpxSt.id = 'tpxcss';
+tpxSt.textContent = 'html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy>div.tpx{cursor:pointer}html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy .tpib{display:block!important;grid-column:1 / span 2;white-space:normal!important;font-size:9.5px!important;line-height:1.3!important;font-weight:700!important;color:#fde68a!important;margin-top:4px!important;text-align:left!important;letter-spacing:.01em}html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy .tpib b{color:#fff!important;font-weight:800!important}';
+document.head.appendChild(tpxSt);
+
   const mk = (cls, key) => { const im = new Image(); im.className = cls; im.alt = ''; im.draggable = false; im.src = IC[key]; return im; };
   const fix = () => {
     try {
@@ -11556,27 +11570,39 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const P = 'html:root:root:root:root:root:root:root body #lgn';   // "Happy Group teması" (html:root body.hg.hg.hg …!important) ve yeşil tema kurallarından daha güçlü
   const F = "Anton,Impact,'Arial Narrow',sans-serif";
   const css = [
-    P + '{background:#fff!important;color:#17181a!important}',
-    P + '::before{opacity:.05!important;background:conic-gradient(#c81e3a 25%,transparent 0 50%,#c81e3a 0 75%,transparent 0) 0 0/60px 60px!important}',
-    P + ' .lgx img{display:block!important;margin:0 auto!important;box-shadow:0 8px 22px rgba(0,0,0,.18)!important}',
+    P + '{background:#000!important;color:#f5f5f5!important}',
+    P + '::before{opacity:.12!important;background:conic-gradient(#c81e3a 25%,transparent 0 50%,#c81e3a 0 75%,transparent 0) 0 0/60px 60px!important}',
+    P + ' .lgx img{display:block!important;margin:0 auto!important;box-shadow:0 8px 22px rgba(0,0,0,.6)!important}',
     /* logodaki kurdele yazısı */
     P + ' .lgx h1{display:inline-block!important;font:400 34px/1 ' + F + '!important;text-transform:uppercase;letter-spacing:.03em;color:#17181a!important;margin:20px 0 0!important;padding:9px 22px 7px;background:#f3e6c4!important;border:2px solid #17181a;border-radius:6px;transform:rotate(-2deg) skewX(-4deg);box-shadow:3px 3px 0 #b3121b;text-shadow:none!important}',
-    P + ' .lgx p{color:#b3121b!important;font-weight:800;letter-spacing:.2em;margin:16px 0 14px!important}',
+    P + ' .lgx p{color:#ff3b47!important;font-weight:800;letter-spacing:.2em;margin:16px 0 14px!important}',
     /* şube seçici (kendi sınıfımız: eski kurallardan etkilenmez) */
     P + ' .lgx .lgb{display:none!important}',
-    P + ' .hmsw{display:inline-flex!important;margin:2px 0 6px;background:#eceef1;border-radius:16px;padding:4px;box-shadow:inset 0 1px 3px rgba(0,0,0,.14)}',
-    P + ' .hmsw button{border:0;background:transparent;color:#4b5563;padding:11px 22px;border-radius:12px;font-weight:800;font-size:15px}',
+    P + ' .hmsw{display:inline-flex!important;margin:2px 0 6px;background:#26272b;border-radius:16px;padding:4px;box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}',
+    P + ' .hmsw button{border:0;background:transparent;color:#cbd5e1;padding:11px 22px;border-radius:12px;font-weight:800;font-size:15px}',
     P + ' .hmsw button.on{background:#b3121b;color:#fff;box-shadow:0 4px 10px rgba(179,18,27,.4)}',
-    P + ' .lgr .lgb{background:#eceef1!important}' + P + ' .lgr .lgb button{color:#4b5563!important}' + P + ' .lgr .lgb button.on{background:#b3121b!important;color:#fff!important}',
+    P + ' .lgr .lgb{background:#26272b!important}' + P + ' .lgr .lgb button{color:#cbd5e1!important}' + P + ' .lgr .lgb button.on{background:#b3121b!important;color:#fff!important}',
     /* 3D "PERSONEL GİRİŞİ" başlığı: kalın, büyük harf, katmanlı gölge */
-    P + ' .lgh h1{font:400 36px/1.05 ' + F + '!important;text-transform:uppercase;letter-spacing:.04em;color:#b3121b!important;margin:16px 0 14px!important;text-shadow:1px 1px 0 #7f0d14,2px 2px 0 #7f0d14,3px 3px 0 #7f0d14,4px 4px 0 #5a0a10,5px 5px 0 #5a0a10,6px 8px 10px rgba(0,0,0,.35)!important}',
-    P + ' .lgcard{background:#fff!important;border:1px solid #e5e7eb!important;color:#17181a!important;box-shadow:0 6px 18px rgba(0,0,0,.08)!important;backdrop-filter:none!important}',
-    P + ' .lgcard small{color:#6b7280!important;opacity:1}' + P + ' .lgcard em{color:#9ca3af!important;opacity:1}',
-    P + ' .lgf2 button{background:#fff!important;border:1px solid #d1d5db!important;color:#17181a!important}',
-    P + ' .lgback{background:#eceef1!important;color:#333!important}',
-    P + ' .pks{background:#f4f5f7!important;border:1px solid #d1d5db!important;color:#17181a!important}' + P + ' .pks::placeholder{color:#9ca3af}',
-    P + ' .pkc{background:#fff!important;border:1px solid #e5e7eb!important;color:#17181a!important;box-shadow:0 2px 8px rgba(0,0,0,.06)!important;backdrop-filter:none!important}' + P + ' .pkc span{color:#17181a!important}',
-    P + ' .lga button{background:#fff!important;border:1px solid #d1d5db!important;color:#17181a!important}'
+    P + ' .lgh h1{font:400 36px/1.05 ' + F + '!important;text-transform:uppercase;letter-spacing:.04em;color:#ff3b47!important;margin:16px 0 14px!important;text-shadow:1px 1px 0 #7f0d14,2px 2px 0 #7f0d14,3px 3px 0 #7f0d14,4px 4px 0 #5a0a10,5px 5px 0 #5a0a10,6px 8px 10px rgba(0,0,0,.35)!important}',
+    P + ' .lgcard{background:#161618!important;border:1px solid #2e2f33!important;color:#f5f5f5!important;box-shadow:0 6px 18px rgba(0,0,0,.6)!important;backdrop-filter:none!important}',
+    P + ' .lgcard small{color:#9ca3af!important;opacity:1}' + P + ' .lgcard em{color:#6b7280!important;opacity:1}',
+    P + ' .lgf2 button{background:#161618!important;border:1px solid #2e2f33!important;color:#f5f5f5!important}',
+    P + ' .lgback{background:#26272b!important;color:#e5e7eb!important}',
+    P + ' .pks{background:#1c1d20!important;border:1px solid #2e2f33!important;color:#f5f5f5!important}' + P + ' .pks::placeholder{color:#6b7280}',
+    P + ' .pkc{background:#161618!important;border:1px solid #2e2f33!important;color:#f5f5f5!important;box-shadow:0 2px 8px rgba(0,0,0,.5)!important;backdrop-filter:none!important}' + P + ' .pkc span{color:#f5f5f5!important}',
+    P + ' .lga button{background:#161618!important;border:1px solid #2e2f33!important;color:#f5f5f5!important}',
+    /* 3D personel seçimi */
+    P + ' .lgh h1{font-size:40px!important;letter-spacing:.05em!important;background:linear-gradient(180deg,#ff6b74 0%,#e11d2e 55%,#b3121b 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent!important;text-shadow:none!important;filter:drop-shadow(1px 1px 0 #7f0d14) drop-shadow(2px 2px 0 #7f0d14) drop-shadow(3px 3px 0 #6a0b12) drop-shadow(4px 4px 0 #5a0a10) drop-shadow(5px 5px 0 #4a080d) drop-shadow(6px 10px 8px rgba(0,0,0,.7))}',
+    P + ' .pkc{position:relative;background:linear-gradient(180deg,#2c2d33 0%,#1b1c20 55%,#141518 100%)!important;border:1px solid #3a3b42!important;border-radius:20px!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -2px 0 rgba(0,0,0,.45),0 5px 0 #070708,0 9px 14px rgba(0,0,0,.65)!important;margin-bottom:12px!important;transition:transform .08s,box-shadow .08s}',
+    P + ' .pkc:active{transform:translateY(4px);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 -1px 0 rgba(0,0,0,.4),0 1px 0 #070708,0 3px 6px rgba(0,0,0,.6)!important}',
+    P + ' .pkc span{font-weight:800!important;letter-spacing:.01em;text-shadow:0 2px 3px rgba(0,0,0,.7)}',
+    P + ' .pkc b{background:linear-gradient(145deg,#ff4a55 0%,#b3121b 70%)!important;color:#fff!important;border:2px solid #4a4b53!important;box-shadow:0 3px 0 #5a0a10,0 6px 10px rgba(0,0,0,.6),inset 0 2px 3px rgba(255,255,255,.3)!important}',
+    P + ' .pkc b[data-p] img{box-shadow:none}',
+    P + ' .pks{background:#0d0d0f!important;border:1px solid #34353b!important;border-radius:16px!important;box-shadow:inset 0 3px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.1)!important}',
+    P + ' .lgback{background:linear-gradient(180deg,#34353c,#212227)!important;border:1px solid #3a3b42!important;box-shadow:0 4px 0 #070708,0 7px 10px rgba(0,0,0,.6)!important;color:#f5f5f5!important}',
+    P + ' .lgback:active{transform:translateY(3px);box-shadow:0 1px 0 #070708!important}',
+    P + ' .hmsw,' + P + ' .lgr .lgb{background:#0d0d0f!important;box-shadow:inset 0 3px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.1)!important}',
+    P + ' .hmsw button.on,' + P + ' .lgr .lgb button.on{background:linear-gradient(180deg,#e11d2e,#a30f18)!important;box-shadow:0 3px 0 #5a0a10,0 6px 10px rgba(179,18,27,.5),inset 0 1px 0 rgba(255,255,255,.3)!important}'
   ].join('');
   const st = document.createElement('style'); st.id = 'whiteLogin'; st.textContent = css; document.head.appendChild(st);
   // her zaman en sonda dursun (diğer temalar kendilerini sona taşıyor)
@@ -11598,6 +11624,6 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     } catch (e) {}
   };
   setInterval(sw, 400);
-  // durum çubuğu rengi: giriş açıkken beyaz, sonra eski kırmızı
-  setInterval(() => { try { const l = document.getElementById('lgn'), lv = !!l && l.style.display !== 'none'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', lv ? '#ffffff' : '#B3121B')); } catch (e) {} }, 600);
+  // durum çubuğu rengi: giriş açıkken siyah, sonra eski kırmızı
+  setInterval(() => { try { const l = document.getElementById('lgn'), lv = !!l && l.style.display !== 'none'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', lv ? '#000000' : '#B3121B')); } catch (e) {} }, 600);
 })();
