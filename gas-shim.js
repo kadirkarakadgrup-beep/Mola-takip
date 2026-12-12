@@ -10922,7 +10922,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); if (v && v.textContent !== 'v104') v.textContent = 'v104'; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); const V = window.__VER || 'v104'; if (v && v.textContent !== V) v.textContent = V; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -11634,6 +11634,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     if (!CUR.info || !infoRows(CUR.info).length) { if (!confirm('Fotoğraflardan bilgi okunamadı.\n\nYine de kesildi olarak işaretlensin mi? (Fotoğraflar silinir)')) return; }
     try { await gs('faturaDone', B, CUR.id, PIN, CUR.info || null); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Kaydedilemedi'); }
   };
+  window.__VER = 'v108';   // v104 bloğundaki keep() bu değeri sürekli yazar; buradan güncellenir
   setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v108'; } catch (e) {} }, 1800);
 })();
 
