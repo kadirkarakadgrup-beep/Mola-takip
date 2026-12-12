@@ -282,7 +282,7 @@ async function waSend_(text) {
 }
 
 // ---------- WhatsApp GRUBU (Green API; fotoğraflı) ----------
-const WA_PLAIN_TEST = true;   // true: Worker olmadan düz yazı denenir (gelmezse false yap, görselli yola döner)
+const WA_PLAIN_TEST = false;   // true: Worker olmadan düz yazı denenir (gelmezse false yap, görselli yola döner)
 const WA_PROXY = '';   // Cloudflare Worker adresi (https://....workers.dev). Boşsa tuvalet mesajı görselli gider.
 const gaUrl_ = (c, m) => String((m === 'sendFileByUpload' && c.gMedia) ? c.gMedia : (c.gHost || 'https://api.green-api.com')).replace(/\/+$/, '') + '/waInstance' + encodeURIComponent(c.gId) + '/' + m + '/' + encodeURIComponent(c.gTok);
 const b64Blob_ = (b64, type) => { const bin = atob(String(b64).replace(/^data:[^,]*,/, '')), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: type || 'image/jpeg' }); };
@@ -345,6 +345,15 @@ async function waGroupText_(chatId, text) {
     if (r.ok && j && j.idMessage) return { ok: true };
     return { ok: false, err: 'Green API: ' + ((j && (j.message || j.error)) || r.status) };
   } catch (e) { e1 = em(e); }
+  // 1a) dosya adresi (mediaUrl) sunucusu CORS'a izin veriyorsa metni oradan düz yazı olarak gönder
+  if (c.gMedia) {
+    try {
+      const u2 = String(c.gMedia).replace(/\/+$/, '') + '/waInstance' + encodeURIComponent(c.gId) + '/sendMessage/' + encodeURIComponent(c.gTok);
+      const r = await fetch(u2, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (r.ok && j && j.idMessage) return { ok: true };
+    } catch (e) {}
+  }
   // 1b) deneme: düz yazı olarak gönder (yanıt okunamaz, grubu kontrol et)
   if (WA_PLAIN_TEST) { try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e) { e2 = em(e); } }
   // 2) CORS'suz çalışan dosya yükleme yolu: küçük başlık görseli + mesaj açıklama olarak gider
@@ -529,7 +538,7 @@ const API = {
     own_(pin); const out = []; let ok = false;
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
       const w = await waWcSend_('✅ Test: ' + nm + ' tuvalet kontrol mesajları bu gruba gelecek.', b);
-      if (w.ok) { ok = true; out.push(nm + ' tuvalet [v3]: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (w.err !== 'Tuvalet grubu ayarlı değil') out.push(nm + ' tuvalet: ' + w.err);
+      if (w.ok) { ok = true; out.push(nm + ' tuvalet [v4]: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (w.err !== 'Tuvalet grubu ayarlı değil') out.push(nm + ' tuvalet: ' + w.err);
     }
     const g = await waGroupTest_(); if (g.ok) { ok = true; out.push(g.unknown ? 'Fatura grubu: istek gitti (yanıt okunamadı, gruba bak)' : 'Fatura grubu: gönderildi'); } else if (g.err !== 'Grup ayarlı değil') out.push('Fatura grubu: ' + g.err);
     if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
