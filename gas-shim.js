@@ -8826,19 +8826,24 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
   const tyOf = r => TY[r.type] || TY.yemekli;
   const thS = 'position:sticky;top:0;background:#1e293b;padding:8px;text-align:left;font-size:12px;border:1px solid rgba(255,255,255,.18);white-space:nowrap';
   const tdS = 'padding:7px 8px;border:1px solid rgba(255,255,255,.12);vertical-align:top;font-size:13px';
+  const xl = 'border:1px solid #bfbfbf;padding:3px 2px;vertical-align:top;font-size:10.5px;line-height:1.2;color:#000;word-break:break-word;overflow-wrap:anywhere';
+  const xh = 'border:1px solid #8c8c8c;padding:4px 1px;background:#d9d9d9;color:#000;font-size:10px;font-weight:800;text-align:center';
   const trow = (r, i) => {
-    const can = M == 'y' || (r.by && r.by == meId()), tel = String(r.phone || '').replace(/[^\d+]/g, ''), t = tyOf(r);
-    return '<tr style="' + (i % 2 ? 'background:rgba(255,255,255,.04)' : '') + '"><td style="' + tdS + ';opacity:.6;text-align:center">' + (i + 1) + '</td>'
-      + '<td style="' + tdS + ';white-space:nowrap">' + esc(dLbl(r.date)) + '</td>'
-      + '<td style="' + tdS + ';white-space:nowrap;font-weight:800;font-size:15px">' + esc(r.time) + '</td>'
-      + '<td style="' + tdS + ';white-space:nowrap"><span style="background:' + t[2] + ';border-radius:999px;padding:2px 8px;font-size:12px;font-weight:700;color:#fff">' + t[0] + ' ' + t[1] + '</span></td>'
-      + '<td style="' + tdS + ';font-weight:700;min-width:110px">' + esc(r.guest) + '</td>'
-      + '<td style="' + tdS + ';text-align:center;font-weight:800">' + (r.pax ? esc(r.pax) : '') + '</td><td style="' + tdS + ';white-space:nowrap">' + (r.area == 'teras' ? '🌿 Teras' : r.area == 'salon' ? '🏠 Salon' : '') + '</td>'
-      + '<td style="' + tdS + ';white-space:nowrap">' + (r.phone ? '<a href="tel:' + esc(tel) + '" style="color:#93c5fd;text-decoration:none">' + esc(r.phone) + '</a>' : '') + '</td>'
-      + '<td style="' + tdS + ';min-width:90px">' + esc(r.taker || '') + '</td>'
-      + '<td style="' + tdS + ';min-width:150px;max-width:230px">' + esc(r.note || '') + (r.sched === true ? '<div style="font-size:11px;color:#86efac">⏰ bildirim ayarlı</div>' : '') + '</td>'
-      + '<td style="' + tdS + ';white-space:nowrap;text-align:center"><button onclick="rezShare(\'' + esc(r.id) + '\')" style="border:0;background:rgba(34,197,94,.22);color:#86efac;border-radius:8px;padding:5px 8px;font-size:14px">📲</button>'
-      + (can ? ' <button onclick="rezDel(\'' + esc(r.id) + '\')" style="border:0;background:rgba(239,68,68,.2);color:#fca5a5;border-radius:8px;padding:5px 8px;font-size:14px">🗑</button>' : '') + '</td></tr>';
+    const can = M == 'y' || (r.by && r.by == meId()), tel = String(r.phone || '').replace(/[^\d+]/g, ''), t = tyOf(r), bg = i % 2 ? '#f2f2f2' : '#fff';
+    const dl = dLbl(r.date).split(' · '), dshort = String(dl[0] || '').replace(/^(\d{2})\.(\d{2})\.\d{2}(\d{2})$/, '$1.$2.$3');
+    const c = (extra, html) => '<td style="' + xl + ';background:' + bg + ';' + extra + '">' + html + '</td>';
+    return '<tr>'
+      + '<td style="' + xl + ';background:#e5e7eb;color:#555;text-align:center;font-weight:700">' + (i + 1) + '</td>'
+      + c('text-align:center;white-space:nowrap', esc(dshort) + '<br><span style="color:#666">' + esc(dl[1] || '') + '</span>')
+      + c('text-align:center;font-weight:800;font-size:12px', esc(r.time) + (r.sched === true ? '<br><span style="font-size:9px">⏰</span>' : ''))
+      + c('font-weight:700', esc(r.guest))
+      + c('text-align:center;font-weight:800;font-size:12px', r.pax ? esc(r.pax) : '')
+      + c('text-align:center;font-size:14px', r.area == 'teras' ? '🌿' : r.area == 'salon' ? '🏠' : '')
+      + c('text-align:center;font-size:14px', t[0])
+      + c('white-space:nowrap;font-size:10px', r.phone ? '<a href="tel:' + esc(tel) + '" style="color:#0645ad;text-decoration:none">' + esc(r.phone) + '</a>' : '')
+      + c('', esc(r.note || '') + (r.taker ? '<div style="color:#666;font-size:9px">✍ ' + esc(r.taker) + '</div>' : ''))
+      + '<td style="' + xl + ';background:' + bg + ';text-align:center;padding:1px"><button onclick="rezShare(\'' + esc(r.id) + '\')" style="border:0;background:none;font-size:14px;padding:1px;line-height:1">📲</button>'
+      + (can ? '<button onclick="rezDel(\'' + esc(r.id) + '\')" style="border:0;background:none;font-size:14px;padding:1px;line-height:1">🗑</button>' : '') + '</td></tr>';
   };
   const selS = 'background:#1e293b;color:#e5e7eb;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px;font-size:13px;flex:1;min-width:0';
   const visList = () => { const now = Date.now(), up = r => r.ts >= now - 3 * 3600000; return (R.past ? R.list.filter(r => !up(r)) : R.list.filter(up)).slice().sort((x, z) => x.ts - z.ts); };
@@ -8860,7 +8865,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
       + '<button onclick="rezSave()" style="width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#16a34a,#15803d)">💾 Kaydet</button><div id="rz_m" style="font-size:12px;margin-top:6px;opacity:.85"></div></div>' : '';
     const filt = '<div style="display:flex;gap:6px;margin:10px 0 6px"><select onchange="rezFilt(\'t\',this.value)" style="' + selS + '"><option value="">Tüm türler</option>' + Object.keys(TY).map(k => '<option value="' + k + '"' + (R.ft == k ? ' selected' : '') + '>' + TY[k][0] + ' ' + TY[k][1] + '</option>').join('') + '</select>'
       + '<select onchange="rezFilt(\'p\',this.value)" style="' + selS + '"><option value="">Tüm kişiler</option>' + takers.map(n => '<option value="' + esc(n) + '"' + (R.fp == n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>';
-    const table = vis.length ? '<div style="overflow:auto;max-height:55vh;border-radius:10px;border:1px solid rgba(255,255,255,.18)"><table style="border-collapse:collapse;width:100%;min-width:760px"><tr><th style="' + thS + '">#</th><th style="' + thS + '">Tarih</th><th style="' + thS + '">Saat</th><th style="' + thS + '">Tür</th><th style="' + thS + '">Misafir</th><th style="' + thS + '">Kişi</th><th style="' + thS + '">Alan</th><th style="' + thS + '">Telefon</th><th style="' + thS + '">Alan kişi</th><th style="' + thS + '">Not</th><th style="' + thS + '"></th></tr>' + vis.map(trow).join('') + '</table></div>' : '<div style="opacity:.6;font-size:13px;padding:14px 4px;text-align:center">Bu seçimde rezerve yok.</div>';
+    const table = vis.length ? '<div style="border:1px solid #8c8c8c;border-radius:4px;overflow:hidden;margin:0 -4px;background:#fff"><table style="border-collapse:collapse;width:100%;table-layout:fixed;background:#fff;color:#000"><colgroup>' + [3, 10, 8, 16, 6, 5, 5, 22, 17, 8].map(w => '<col style="width:' + w + '%">').join('') + '</colgroup><tr>' + ['#', 'Tarih', 'Saat', 'Misafir', 'Kişi', 'Alan', 'Tür', 'Telefon', 'Not', ''].map(h => '<th style="' + xh + '">' + h + '</th>').join('') + '</tr>' + vis.map(trow).join('') + '</table></div>' : '<div style="opacity:.6;font-size:13px;padding:14px 4px;text-align:center">Bu seçimde rezerve yok.</div>';
     $('mf').innerHTML = '<div style="background:#0f172a;color:#e5e7eb;border-radius:14px;padding:10px">'
       + '<button onclick="rezForm()" style="width:100%;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:' + (R.form ? '#475569' : 'linear-gradient(135deg,#6366f1,#4338ca)') + '">' + (R.form ? '✕ Formu kapat' : '➕ Yeni rezerve') + '</button>' + '<button onclick="rezBook()" style="width:100%;margin-top:8px;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#0d9488,#0f766e)">📒 Rezerve defteri (Excel gibi giriş)</button>' + form
       + (M == 'y' ? '<button onclick="rezPermUI()" style="width:100%;margin-top:8px;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px;font-weight:700;font-size:13px;color:#e5e7eb;background:rgba(255,255,255,.07)">👥 Rezerve yetkilileri</button>' : '')
