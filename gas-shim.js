@@ -339,6 +339,11 @@ async function waWcSend_(text, branch) {
   return await waGroupText_(gid, text);
 }
 const waWcB_ = (b, t) => waWcSend_(t, b);
+async function waRezSend_(text, branch) {
+  const c = await gaCfg_(), gid = (c.gRezB && c.gRezB[branch]) || '';
+  if (!c.gRezOn || !gid || !c.gId || !c.gTok) return { ok: false, off: true, err: 'Rezerve grubu ayarlı değil' };
+  return await waGroupText_(gid, text);
+}
 async function waGroupTest_() {
   const c = await gaCfg_();
   if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Grup ayarlı değil' };
@@ -473,18 +478,19 @@ const API = {
     const ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(); if (d.exists) await ix.set({ items: (d.data().items || []).filter(x => x.id !== id) });
     return 'ok';
   },
-  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key, gOn: !!c.gOn, gId: c.gId || '', gChat: c.gChat || '', gHost: c.gHost || '', gMedia: c.gMedia || '', gWcB: Object.assign({ opt: c.gWc || '' }, c.gWcB || {}), gWcOn: !!c.gWcOn, hasGTok: !!c.gTok }; },
-  async faturaWaSet(pin, gid, gtok, gchat, ghost, gon, gmedia, gwo, gwm, gwon) {
+  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key, gOn: !!c.gOn, gId: c.gId || '', gChat: c.gChat || '', gHost: c.gHost || '', gMedia: c.gMedia || '', gWcB: Object.assign({ opt: c.gWc || '' }, c.gWcB || {}), gWcOn: !!c.gWcOn, gRezB: Object.assign({}, c.gRezB || {}), gRezOn: !!c.gRezOn, hasGTok: !!c.gTok }; },
+  async faturaWaSet(pin, gid, gtok, gchat, ghost, gon, gmedia, gwo, gwm, gwon, gro, grm, gron) {
     own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
     gid = String(gid || '').replace(/[^\d]/g, '').slice(0, 20) || c.gId || '';
     gtok = String(gtok || '').trim().slice(0, 100) || c.gTok || '';
     const chk = (x, n) => { x = String(x || '').trim().slice(0, 60); if (x && !/^[\d-]+@g\.us$/.test(x)) throw new Error(n + ' grup kimliği 1203…@g.us biçiminde olmalı'); return x; };
-    gchat = chk(gchat, 'Fatura'); gwo = chk(gwo, 'Optimum tuvalet'); gwm = chk(gwm, 'Mavi Bahçe tuvalet');
+    gchat = chk(gchat, 'Fatura'); gwo = chk(gwo, 'Optimum tuvalet'); gwm = chk(gwm, 'Mavi Bahçe tuvalet'); gro = chk(gro, 'Optimum rezerve'); grm = chk(grm, 'Mavi Bahçe rezerve');
     ghost = String(ghost || '').trim().replace(/\/+$/, '').slice(0, 80); if (ghost && !/^https:\/\/[\w.-]+$/.test(ghost)) throw new Error('API adresi https://… biçiminde olmalı');
     gmedia = String(gmedia || '').trim().replace(/\/+$/, '').slice(0, 80); if (gmedia && !/^https:\/\/[\w.-]+$/.test(gmedia)) throw new Error('Dosya adresi https://… biçiminde olmalı');
     if (gon && (!gid || !gtok || !gchat)) throw new Error('Fatura grubu için instance no, token ve grup kimliği gerekli');
     if (gwon && (!gid || !gtok || !(gwo || gwm))) throw new Error('Tuvalet mesajı için instance no, token ve en az bir tuvalet grubu gerekli');
-    await col('cfg').doc('fatura_wa').set({ phone: '', key: '', on: false, gId: gid, gTok: gtok, gChat: gchat, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: '', gWcB: { opt: gwo, mavi: gwm }, gWcOn: !!gwon }); return 'ok';
+    if (gron && (!gid || !gtok || !(gro || grm))) throw new Error('Rezerve mesajı için instance no, token ve en az bir rezerve grubu gerekli');
+    await col('cfg').doc('fatura_wa').set({ phone: '', key: '', on: false, gId: gid, gTok: gtok, gChat: gchat, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: '', gWcB: { opt: gwo, mavi: gwm }, gWcOn: !!gwon, gRezB: { opt: gro, mavi: grm }, gRezOn: !!gron }); return 'ok';
   },
   async faturaWaGroups(pin, gid, gtok, ghost) {   // Green API'deki gruplarını listele (ayar ekranında seçmek için)
     own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
@@ -1053,7 +1059,35 @@ const API = {
     if (dup) return { ok: true, id: dup.id, sched: dup.sched === true, ts: ts, dup: true };   // aynı rezerve 3 dk içinde tekrar gelirse yeni kayıt açma
     const id = Math.random().toString(36).slice(2, 10);
     await col('rez').doc(id).set(clean_({ id: id, branch: branch, type: r.type === 'dogum' ? 'dogum' : r.type === 'kahvalti' ? 'kahvalti' : 'yemekli', date: clip(r.date, 10), time: clip(r.time, 5), ts: ts, guest: guest, phone: clip(r.phone, 20), taker: clip(r.taker, 60), note: clip(r.note, 300), by: me ? String(me).slice(0, 40) : '', t: Date.now(), sched: false }));
-    return { ok: true, id: id, sched: await rezSched_(id), ts: ts };
+    let wa = 0;
+    try {
+      const brn = branch === 'mavi' ? 'Mavi Bahçe' : 'Optimum', kd = r.type === 'dogum' ? '🎂 Doğum günü rezervesi' : r.type === 'kahvalti' ? '🥐 Kahvaltı rezervesi' : '🍽️ Yemekli rezerve';
+      const dt = clip(r.date, 10).split('-').reverse().join('.');
+      const wtxt = '📅 Yeni rezerve · ' + brn + '\n' + kd + '\n🗓️ ' + dt + ' · 🕐 ' + clip(r.time, 5) + '\n👤 ' + guest + (clip(r.phone, 20) ? '\n📞 ' + clip(r.phone, 20) : '') + (clip(r.note, 300) ? '\n📝 ' + clip(r.note, 300) : '') + (clip(r.taker, 60) ? '\nRezerveyi alan: ' + clip(r.taker, 60) : '');
+      const w = await waRezSend_(wtxt, branch); wa = w.off ? 0 : w.ok ? 1 : -1;
+    } catch (e) { wa = -1; }
+    return { ok: true, id: id, sched: await rezSched_(id), ts: ts, wa: wa };
+  },
+  async rezRemind() {   // rezerveye 2 saat kala WhatsApp grubuna hatırlatma (uygulama açık olan cihaz tetikler)
+    const now = Date.now(); let sent = 0;
+    const rows = (await col('rez').where('ts', '>=', now).get()).docs.map(d => d.data()).filter(x => x.ts - now <= 7200000 && !x.rm2);
+    for (const r of rows) {
+      const ref = col('rez').doc(r.id);
+      const x = await db.runTransaction(async tx => {
+        const sn = await tx.get(ref); if (!sn.exists) return null;
+        const d = sn.data(); if (d.rm2 || d.ts <= Date.now()) return null;
+        if (d.ts - (d.t || 0) < 7200000) { tx.update(ref, { rm2: 'skip' }); return null; }   // 2 saatten kısa sürede gelecekse (kayıt anında zaten mesaj gitti) hatırlatma yok
+        tx.update(ref, { rm2: 'pending', rmT: Date.now() }); return d;
+      });
+      if (!x) continue;
+      const brn = x.branch === 'mavi' ? 'Mavi Bahçe' : 'Optimum', kd = x.type === 'dogum' ? '🎂 Doğum günü rezervesi' : x.type === 'kahvalti' ? '🥐 Kahvaltı rezervesi' : '🍽️ Yemekli rezerve';
+      const left = x.ts - Date.now(), lt = left >= 6300000 ? '2 saat' : Math.max(1, Math.round(left / 60000)) + ' dk';
+      const txt = '⏰ Rezerve hatırlatma · ' + lt + ' kaldı\n' + brn + ' · ' + kd + '\n🕐 ' + x.time + ' · 👤 ' + x.guest + (x.phone ? '\n📞 ' + x.phone : '') + (x.note ? '\n📝 ' + x.note : '') + (x.taker ? '\nRezerveyi alan: ' + x.taker : '');
+      let w = { ok: false }; try { w = await waRezSend_(txt, x.branch); } catch (e) {}
+      try { await ref.update({ rm2: w.ok ? true : w.off ? 'off' : '', rmErr: w.ok ? '' : (w.err || '') }); } catch (e) {}
+      if (w.ok) sent++;
+    }
+    return sent;
   },
   async listRez(branch, pin, me) { await rezOk_(pin, me); const from = Date.now() - 3 * 86400000; return (await col('rez').where('ts', '>=', from).get()).docs.map(d => d.data()).filter(r => r.branch === branch).sort((a, b) => a.ts - b.ts); },
   async delRez(id, pin, me) {
@@ -4111,6 +4145,7 @@ if (!window.__tvTimer) {
     try {
       if (document.hidden) return;
       gs('tuvaletAutoCheck').catch(() => {});
+      gs('rezRemind').catch(() => {});
     } catch (e) {}
   }, 90000);
 }
@@ -6341,7 +6376,7 @@ function shiftTwo(s){
       + '<span class=\"hm3d\" style=\"font-size:22px;line-height:30px;text-align:center;display:block\">💰</span>'
       + 'Tip Box · ' + (paid ? (pay ? 'Ödedin ✓' : 'Ödendi ✓') : (pay ? 'Ödeyeceğin' : 'Alacağın'))
       + '<span class=\"sv2\">' + tl2(v.a) + ' TL</span>'
-      + (ib ? '<span class=\"tpib\">Bu IBAN’a yolla:<br>TR66 0006 2001 4190 0006 6794 24<br>Teoman Nezir<br><b class=\"tpc\">📋 Dokun, kopyala</b></span>' : '')
+      + (ib ? '<span class=\"tpib\"><span class=\"tpc\">Bu IBAN’a yolla (dokun, kopyala):</span><br>TR66 0006 2001 4190 0006 6794 24<br>Teoman Nezir</span>' : '')
       + '</div>';
   };
   function paint() {
@@ -8859,7 +8894,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
     try {
       const o = await gs('addRez', B, r, meId(), M == 'y' ? PIN : ''), left = o.ts - Date.now();
       const note = o.sched ? '⏰ 1 saat önce bildirim ayarlandı.' : left < 3600000 ? 'Misafir 1 saatten kısa sürede gelecek, bildirim ayarlanamadı.' : 'Bildirim, zamanı yaklaşınca otomatik ayarlanacak.';
-      R.form = false; await load(); msg('✓ Rezerve kaydedildi\n\n' + note);
+      R.form = false; await load(); msg('✓ Rezerve kaydedildi\n\n' + note + (o.wa == 1 ? '\n📲 WhatsApp grubuna mesaj gönderildi.' : o.wa == -1 ? '\n⚠ WhatsApp grubuna mesaj gönderilemedi.' : ''));
     } catch (e) { if (m) m.textContent = '⚠ ' + (e && e.message || 'Kaydedilemedi'); if (sb) { sb.disabled = false; sb.style.opacity = ''; } }
     finally { R.saving = false; }
   };
@@ -10478,7 +10513,7 @@ ${PX} #list .hi #hipost .sv2{color:#fcd34d!important;font-weight:800!important;f
 `;
   const st = document.createElement('style'); st.id = 'v80hero'; st.textContent = css; document.head.appendChild(st);
 const tpxSt = document.createElement('style'); tpxSt.id = 'tpxcss';
-tpxSt.textContent = 'html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy>div.tpx{cursor:pointer}html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy .tpib{display:block!important;grid-column:1 / span 2;white-space:normal!important;font-size:9.5px!important;line-height:1.3!important;font-weight:700!important;color:#fde68a!important;margin-top:4px!important;text-align:left!important;letter-spacing:.01em}html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy .tpib b{color:#fff!important;font-weight:800!important}';
+tpxSt.textContent = 'html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy>div.tpx{cursor:pointer}html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy .tpib{display:block!important;grid-column:1 / span 2;white-space:normal!important;font-size:9.5px!important;line-height:1.3!important;font-weight:700!important;color:#fde68a!important;margin-top:4px!important;text-align:left!important;letter-spacing:.01em}html:root body.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg.hg #list .hi #himy .tpib .tpc{display:inline!important;color:#fff!important;font-weight:800!important;font-size:9.5px!important;text-align:left!important}';
 document.head.appendChild(tpxSt);
 
   const mk = (cls, key) => { const im = new Image(); im.className = cls; im.alt = ''; im.draggable = false; im.src = IC[key]; return im; };
@@ -11516,7 +11551,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   window.faturaAdminUI = function () { markSeen(); return o.apply(this, arguments); };
 
   // ---------- Ana yönetici: otomatik WhatsApp ayarı ----------
-  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gHost: '', gMedia: '', gWcB: {}, gWcOn: false, pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
+  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gHost: '', gMedia: '', gWcB: {}, gWcOn: false, gRezB: {}, gRezOn: false, pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
   const drawWa = () => {
     const m = mf(); if (!m) return;
     const T = (k, d) => WA.t[k] != null ? WA.t[k] : d, S = 'width:100%;box-sizing:border-box;margin-bottom:8px';
@@ -11531,6 +11566,8 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       + I('fw_gc', 'Fatura grubu kimliği (1203…@g.us)', T('gc', WA.gChat)) + B('main', '🔎 Grubu listeden seç') + CK('fw_gon', WA.gOn, 'Fotoğrafları gruba gönder')
       + '<div style="font-weight:800;margin:14px 0 2px">🚽 Tuvalet kontrol grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her şubenin kendi grubu olur. Grubu boş olan şubeye mesaj gitmez. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
       + wc('fw_gwo', '📍 Optimum', T('gwo', (WA.gWcB || {}).opt), 'wc_opt') + wc('fw_gwm', '📍 Mavi Bahçe', T('gwm', (WA.gWcB || {}).mavi), 'wc_mavi') + CK('fw_gwon', WA.gWcOn, 'Tuvalet mesajlarını gruplara gönder')
+      + '<div style=\"font-weight:800;margin:14px 0 2px\">📅 Rezerve grupları</div><p class=\"sub\" style=\"margin:0 0 4px;line-height:1.5\">Yeni rezerve kaydedilince o şubenin grubuna mesaj gider. Grubu boş olan şubeye mesaj gitmez.</p>'
+      + wc('fw_gro', '📍 Optimum', T('gro', (WA.gRezB || {}).opt), 'rz_opt') + wc('fw_grm', '📍 Mavi Bahçe', T('grm', (WA.gRezB || {}).mavi), 'rz_mavi') + CK('fw_gron', WA.gRezOn, 'Rezerve mesajlarını gruplara gönder')
       + (WA.groups.length ? '<div style="font-weight:800;margin:10px 0 6px">Grubunu seç:</div><div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
       + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
       + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
@@ -11542,10 +11579,10 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     try { Object.assign(WA, await gs('faturaWaGet', PIN)); } catch (e) { WA.msg = (e && e.message) || 'Yüklenemedi'; }
     drawWa();
   };
-  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm') }; };
+  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm'), gro: g('fw_gro'), grm: g('fw_grm') }; };
   window.faturaWaSave = async () => {
     const ck = id => !!(document.getElementById(id) || {}).checked, v = waRead(); WA.t = v;
-    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, v.gc, v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon')); Object.assign(WA, await gs('faturaWaGet', PIN)); WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
+    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, v.gc, v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron')); Object.assign(WA, await gs('faturaWaGet', PIN)); WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Kaydedilemedi'; WA.ok = false; }
     drawWa();
   };
@@ -11556,7 +11593,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     catch (e) { WA.msg = (e && e.message) || 'Gruplar alınamadı'; WA.ok = false; }
     drawWa();
   };
-  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; const k = WA.pick === 'wc_opt' ? 'gwo' : WA.pick === 'wc_mavi' ? 'gwm' : 'gc'; WA.t = Object.assign({}, WA.t, { [k]: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
+  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; const k = WA.pick === 'wc_opt' ? 'gwo' : WA.pick === 'wc_mavi' ? 'gwm' : WA.pick === 'rz_opt' ? 'gro' : WA.pick === 'rz_mavi' ? 'grm' : 'gc'; WA.t = Object.assign({}, WA.t, { [k]: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
   window.faturaWaTest = async () => {
     try { const r = await gs('faturaWaTest', PIN); WA.msg = (r && r !== 'ok' ? r + '. ' : '') + 'Test isteği gönderildi. 1-2 dakika içinde WhatsApp\'a düşmezse ayarları kontrol et. (Önce Kaydet’e bas.)'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Gönderilemedi'; WA.ok = false; }
