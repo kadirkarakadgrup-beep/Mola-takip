@@ -1056,20 +1056,34 @@ const API = {
     const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clip(r.date, 10)), tm = /^(\d{2}):(\d{2})$/.exec(clip(r.time, 5));
     if (!dm || !tm) throw new Error('Tarih ve saat gerekli');
     const guest = clip(r.guest, 60); if (!guest) throw new Error('Misafir adı gerekli');
+    if (!clip(r.phone, 20)) throw new Error('İletişim (telefon) gerekli');
+    const pax = parseInt(r.pax, 10); if (!(pax >= 1 && pax <= 500)) throw new Error('Kaç kişi olduğu gerekli');
+    const area = r.area === 'teras' ? 'teras' : r.area === 'salon' ? 'salon' : ''; if (!area) throw new Error('Salon / Teras seçimi gerekli');
     const ts = Date.UTC(+dm[1], +dm[2] - 1, +dm[3], +tm[1] - 3, +tm[2]);
     if (!isFinite(ts)) throw new Error('Tarih geçersiz');
     const dup = (await col('rez').where('ts', '==', ts).get()).docs.map(d => d.data()).find(x => x.branch === branch && x.guest === guest && String(x.phone || '') === clip(r.phone, 20) && Date.now() - (x.t || 0) < 180000);
     if (dup) return { ok: true, id: dup.id, sched: dup.sched === true, ts: ts, dup: true };   // aynı rezerve 3 dk içinde tekrar gelirse yeni kayıt açma
     const id = Math.random().toString(36).slice(2, 10);
-    await col('rez').doc(id).set(clean_({ id: id, branch: branch, type: r.type === 'dogum' ? 'dogum' : r.type === 'kahvalti' ? 'kahvalti' : 'yemekli', date: clip(r.date, 10), time: clip(r.time, 5), ts: ts, guest: guest, phone: clip(r.phone, 20), taker: clip(r.taker, 60), note: clip(r.note, 300), by: me ? String(me).slice(0, 40) : '', t: Date.now(), sched: false }));
+    await col('rez').doc(id).set(clean_({ id: id, branch: branch, type: r.type === 'dogum' ? 'dogum' : r.type === 'kahvalti' ? 'kahvalti' : 'yemekli', date: clip(r.date, 10), time: clip(r.time, 5), ts: ts, guest: guest, pax: pax, area: area, phone: clip(r.phone, 20), taker: clip(r.taker, 60), note: clip(r.note, 300), by: me ? String(me).slice(0, 40) : '', t: Date.now(), sched: false }));
     let wa = 0;
-    try {
+    if (!r.nowa) try {
       const brn = branch === 'mavi' ? 'Mavi Bahçe' : 'Optimum', kd = r.type === 'dogum' ? '🎂 Doğum günü rezervesi' : r.type === 'kahvalti' ? '🥐 Kahvaltı rezervesi' : '🍽️ Yemekli rezerve';
       const dt = clip(r.date, 10).split('-').reverse().join('.');
-      const wtxt = '📅 Yeni rezerve · ' + brn + '\n' + kd + '\n🗓️ ' + dt + ' · 🕐 ' + clip(r.time, 5) + '\n👤 ' + guest + (clip(r.phone, 20) ? '\n📞 ' + clip(r.phone, 20) : '') + (clip(r.note, 300) ? '\n📝 ' + clip(r.note, 300) : '') + (clip(r.taker, 60) ? '\nRezerveyi alan: ' + clip(r.taker, 60) : '');
+      const wtxt = '📅 Yeni rezerve · ' + brn + '\n' + kd + '\n🗓️ ' + dt + ' · 🕐 ' + clip(r.time, 5) + '\n👤 ' + guest + ' · 👥 ' + pax + ' kişi · ' + (area === 'teras' ? '🌿 Teras' : '🏠 Salon') + (clip(r.phone, 20) ? '\n📞 ' + clip(r.phone, 20) : '') + (clip(r.note, 300) ? '\n📝 ' + clip(r.note, 300) : '') + (clip(r.taker, 60) ? '\nRezerveyi alan: ' + clip(r.taker, 60) : '');
       const w = await waRezSend_(wtxt, branch); wa = w.off ? 0 : w.ok ? 1 : -1;
     } catch (e) { wa = -1; }
     return { ok: true, id: id, sched: await rezSched_(id), ts: ts, wa: wa };
+  },
+  async rezBulkWa(branch, date, items, me, pin) {   // Rezerve defteri: toplu girişte tek özet mesaj
+    await rezOk_(pin, me);
+    if (branch !== 'opt' && branch !== 'mavi') throw new Error('Şube geçersiz');
+    const clip = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+    items = (Array.isArray(items) ? items : []).slice(0, 60);
+    if (!items.length) return { ok: true, wa: 0 };
+    let tot = 0;
+    const lines = items.map((x, i) => { const px = parseInt(x.pax, 10) || 0; tot += px; return (i + 1) + ') 🕐 ' + clip(x.time, 5) + ' · ' + clip(x.guest, 60) + ' · ' + px + ' kişi · ' + (x.area === 'teras' ? '🌿 Teras' : '🏠 Salon') + ' · ' + (x.type === 'dogum' ? '🎂' : x.type === 'kahvalti' ? '🥐' : '🍽️') + (clip(x.phone, 20) ? ' · 📞 ' + clip(x.phone, 20) : '') + (clip(x.note, 200) ? '\n     📝 ' + clip(x.note, 200) : ''); });
+    const w = await waRezSend_('📒 Rezerve defteri · ' + (branch === 'mavi' ? 'Mavi Bahçe' : 'Optimum') + ' · ' + clip(date, 10) + '\n' + lines.join('\n') + '\n\nToplam: ' + items.length + ' rezerve · ' + tot + ' kişi', branch);
+    return { ok: true, wa: w.off ? 0 : w.ok ? 1 : -1 };
   },
   async rezRemind() {   // rezerveye 2 saat kala WhatsApp grubuna hatırlatma (uygulama açık olan cihaz tetikler)
     const now = Date.now(); let sent = 0;
@@ -1085,7 +1099,7 @@ const API = {
       if (!x) continue;
       const brn = x.branch === 'mavi' ? 'Mavi Bahçe' : 'Optimum', kd = x.type === 'dogum' ? '🎂 Doğum günü rezervesi' : x.type === 'kahvalti' ? '🥐 Kahvaltı rezervesi' : '🍽️ Yemekli rezerve';
       const left = x.ts - Date.now(), lt = left >= 6300000 ? '2 saat' : Math.max(1, Math.round(left / 60000)) + ' dk';
-      const txt = '⏰ Rezerve hatırlatma · ' + lt + ' kaldı\n' + brn + ' · ' + kd + '\n🕐 ' + x.time + ' · 👤 ' + x.guest + (x.phone ? '\n📞 ' + x.phone : '') + (x.note ? '\n📝 ' + x.note : '') + (x.taker ? '\nRezerveyi alan: ' + x.taker : '');
+      const txt = '⏰ Rezerve hatırlatma · ' + lt + ' kaldı\n' + brn + ' · ' + kd + '\n🕐 ' + x.time + ' · 👤 ' + x.guest + (x.pax ? ' · 👥 ' + x.pax + ' kişi' : '') + (x.area ? ' · ' + (x.area === 'teras' ? '🌿 Teras' : '🏠 Salon') : '') + (x.phone ? '\n📞 ' + x.phone : '') + (x.note ? '\n📝 ' + x.note : '') + (x.taker ? '\nRezerveyi alan: ' + x.taker : '');
       let w = { ok: false }; try { w = await waRezSend_(txt, x.branch); } catch (e) {}
       try { await ref.update({ rm2: w.ok ? true : w.off ? 'off' : '', rmErr: w.ok ? '' : (w.err || '') }); } catch (e) {}
       if (w.ok) sent++;
@@ -8819,6 +8833,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
       + '<td style="' + tdS + ';white-space:nowrap;font-weight:800;font-size:15px">' + esc(r.time) + '</td>'
       + '<td style="' + tdS + ';white-space:nowrap"><span style="background:' + t[2] + ';border-radius:999px;padding:2px 8px;font-size:12px;font-weight:700;color:#fff">' + t[0] + ' ' + t[1] + '</span></td>'
       + '<td style="' + tdS + ';font-weight:700;min-width:110px">' + esc(r.guest) + '</td>'
+      + '<td style="' + tdS + ';text-align:center;font-weight:800">' + (r.pax ? esc(r.pax) : '') + '</td><td style="' + tdS + ';white-space:nowrap">' + (r.area == 'teras' ? '🌿 Teras' : r.area == 'salon' ? '🏠 Salon' : '') + '</td>'
       + '<td style="' + tdS + ';white-space:nowrap">' + (r.phone ? '<a href="tel:' + esc(tel) + '" style="color:#93c5fd;text-decoration:none">' + esc(r.phone) + '</a>' : '') + '</td>'
       + '<td style="' + tdS + ';min-width:90px">' + esc(r.taker || '') + '</td>'
       + '<td style="' + tdS + ';min-width:150px;max-width:230px">' + esc(r.note || '') + (r.sched === true ? '<div style="font-size:11px;color:#86efac">⏰ bildirim ayarlı</div>' : '') + '</td>'
@@ -8833,28 +8848,30 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
     const vis = base.filter(r => (!R.ft || (r.type || 'yemekli') == R.ft) && (!R.fp || r.taker == R.fp));
     R.rows = vis; R.vis = Object.keys(TY).map(k => [TY[k][0] + ' ' + TY[k][1], TY[k][2], vis.filter(r => (r.type || 'yemekli') == k)]);
     const tb = (t, txt) => '<button id="rt_' + t + '" onclick="rezType(\'' + t + '\')" style="flex:1;border:0;border-radius:10px;padding:9px 2px;font-size:13px;font-weight:700;color:#fff;background:' + (R.type == t ? '#6366f1' : '#334155') + '">' + txt + '</button>';
+    const ab = (a, txt) => '<button id="ra_' + a + '" onclick="rezArea(\'' + a + '\')" style="flex:1;border:0;border-radius:10px;padding:10px 2px;font-size:13px;font-weight:700;color:#fff;background:' + (R.area == a ? '#6366f1' : '#334155') + '">' + txt + '</button>';
     const names = ((D && D.staff) || []).filter(x => !x.off).map(x => nice(x.name)).filter((v, i, a) => a.indexOf(v) == i).sort((a, b) => a.localeCompare(b, 'tr'));
-    const form = R.form ? '<div style="background:rgba(255,255,255,.05);border-radius:12px;padding:10px;margin:8px 0"><button onclick="rezScan()" style="width:100%;margin-bottom:8px;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#0ea5e9,#0369a1)">📷 Kağıttan oku (kamera)</button><div id="rz_s" style="font-size:12px;margin:-2px 0 8px;opacity:.9"></div><div style="display:flex;gap:6px">' + tb('yemekli', '🍽️ Yemekli') + tb('dogum', '🎂 Doğum günü') + tb('kahvalti', '🥐 Kahvaltı') + '</div>'
-      + '<div style="display:flex;gap:8px"><div style="flex:1"><label style="' + lbl + '">Tarih</label><input id="rz_d" inputmode="numeric" maxlength="10" placeholder="GG.AA.YYYY" value="' + todayTR() + '" oninput="rezMask(this,\'d\')" style="' + inp + '"></div><div style="flex:1"><label style="' + lbl + '">Saat</label><input id="rz_t" inputmode="numeric" maxlength="5" placeholder="SS:DD" oninput="rezMask(this,\'t\')" style="' + inp + '"></div></div>'
-      + '<label style="' + lbl + '">Misafir adı</label><input id="rz_g" style="' + inp + '" placeholder="Ad soyad">'
-      + '<label style="' + lbl + '">Telefon</label><input id="rz_p" type="tel" inputmode="tel" style="' + inp + '" placeholder="05xx xxx xx xx">'
+    const form = R.form ? '<div style="background:rgba(255,255,255,.05);border-radius:12px;padding:10px;margin:8px 0"><div style="display:flex;gap:8px;margin-bottom:8px"><button onclick="rezScan(\'cam\')" style="flex:1;border:0;border-radius:12px;padding:12px 4px;font-weight:800;font-size:14px;color:#fff;background:linear-gradient(135deg,#0ea5e9,#0369a1)">📷 Kağıttan oku (kamera)</button><button onclick="rezScan(\'gal\')" style="flex:1;border:0;border-radius:12px;padding:12px 4px;font-weight:800;font-size:14px;color:#fff;background:linear-gradient(135deg,#8b5cf6,#6d28d9)">🖼️ Galeriden yükle</button></div><div id="rz_s" style="font-size:12px;margin:-2px 0 8px;opacity:.9"></div><div style="display:flex;gap:6px">' + tb('yemekli', '🍽️ Yemekli') + tb('dogum', '🎂 Doğum günü') + tb('kahvalti', '🥐 Kahvaltı') + '</div>'
+      + '<div style="display:flex;gap:8px"><div style="flex:1"><label style="' + lbl + '">Tarih</label><input id="rz_d" inputmode="numeric" maxlength="10" placeholder="GG.AA.YYYY" value="' + todayTR() + '" oninput="rezMask(this,\'d\')" style="' + inp + '"></div><div style="flex:1"><label style="' + lbl + '">Saat *</label><input id="rz_t" inputmode="numeric" maxlength="5" placeholder="SS:DD" oninput="rezMask(this,\'t\')" style="' + inp + '"></div></div>'
+      + '<label style="' + lbl + '">Misafir adı *</label><input id="rz_g" style="' + inp + '" placeholder="Ad soyad">'
+      + '<label style="' + lbl + '">İletişim (telefon) *</label><input id="rz_p" type="tel" inputmode="tel" style="' + inp + '" placeholder="05xx xxx xx xx">'
+      + '<div style="display:flex;gap:8px"><div style="flex:1"><label style="' + lbl + '">Kaç kişi *</label><input id="rz_c" type="number" inputmode="numeric" min="1" max="500" placeholder="Kişi sayısı" style="' + inp + '"></div><div style="flex:1"><label style="' + lbl + '">Alan *</label><div style="display:flex;gap:6px">' + ab('salon', '🏠 Salon') + ab('teras', '🌿 Teras') + '</div></div></div>'
       + '<label style="' + lbl + '">Rezerveyi alan kişi <span style="opacity:.6">(listeden seç ya da yaz)</span></label><input id="rz_k" list="rz_kl" style="' + inp + '" value="' + esc(meName()) + '" placeholder="Kişi seç / yaz"><datalist id="rz_kl">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>'
       + '<label style="' + lbl + '">📝 Not</label><textarea id="rz_n" rows="3" style="' + inp + ';resize:vertical" placeholder="Kişi sayısı, pasta, masa, özel istek…"></textarea>'
       + '<button onclick="rezSave()" style="width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#16a34a,#15803d)">💾 Kaydet</button><div id="rz_m" style="font-size:12px;margin-top:6px;opacity:.85"></div></div>' : '';
     const filt = '<div style="display:flex;gap:6px;margin:10px 0 6px"><select onchange="rezFilt(\'t\',this.value)" style="' + selS + '"><option value="">Tüm türler</option>' + Object.keys(TY).map(k => '<option value="' + k + '"' + (R.ft == k ? ' selected' : '') + '>' + TY[k][0] + ' ' + TY[k][1] + '</option>').join('') + '</select>'
       + '<select onchange="rezFilt(\'p\',this.value)" style="' + selS + '"><option value="">Tüm kişiler</option>' + takers.map(n => '<option value="' + esc(n) + '"' + (R.fp == n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>';
-    const table = vis.length ? '<div style="overflow:auto;max-height:55vh;border-radius:10px;border:1px solid rgba(255,255,255,.18)"><table style="border-collapse:collapse;width:100%;min-width:760px"><tr><th style="' + thS + '">#</th><th style="' + thS + '">Tarih</th><th style="' + thS + '">Saat</th><th style="' + thS + '">Tür</th><th style="' + thS + '">Misafir</th><th style="' + thS + '">Telefon</th><th style="' + thS + '">Alan kişi</th><th style="' + thS + '">Not</th><th style="' + thS + '"></th></tr>' + vis.map(trow).join('') + '</table></div>' : '<div style="opacity:.6;font-size:13px;padding:14px 4px;text-align:center">Bu seçimde rezerve yok.</div>';
+    const table = vis.length ? '<div style="overflow:auto;max-height:55vh;border-radius:10px;border:1px solid rgba(255,255,255,.18)"><table style="border-collapse:collapse;width:100%;min-width:760px"><tr><th style="' + thS + '">#</th><th style="' + thS + '">Tarih</th><th style="' + thS + '">Saat</th><th style="' + thS + '">Tür</th><th style="' + thS + '">Misafir</th><th style="' + thS + '">Kişi</th><th style="' + thS + '">Alan</th><th style="' + thS + '">Telefon</th><th style="' + thS + '">Alan kişi</th><th style="' + thS + '">Not</th><th style="' + thS + '"></th></tr>' + vis.map(trow).join('') + '</table></div>' : '<div style="opacity:.6;font-size:13px;padding:14px 4px;text-align:center">Bu seçimde rezerve yok.</div>';
     $('mf').innerHTML = '<div style="background:#0f172a;color:#e5e7eb;border-radius:14px;padding:10px">'
-      + '<button onclick="rezForm()" style="width:100%;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:' + (R.form ? '#475569' : 'linear-gradient(135deg,#6366f1,#4338ca)') + '">' + (R.form ? '✕ Formu kapat' : '➕ Yeni rezerve') + '</button>' + form
+      + '<button onclick="rezForm()" style="width:100%;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:' + (R.form ? '#475569' : 'linear-gradient(135deg,#6366f1,#4338ca)') + '">' + (R.form ? '✕ Formu kapat' : '➕ Yeni rezerve') + '</button>' + '<button onclick="rezBook()" style="width:100%;margin-top:8px;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#0d9488,#0f766e)">📒 Rezerve defteri (Excel gibi giriş)</button>' + form
       + (M == 'y' ? '<button onclick="rezPermUI()" style="width:100%;margin-top:8px;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px;font-weight:700;font-size:13px;color:#e5e7eb;background:rgba(255,255,255,.07)">👥 Rezerve yetkilileri</button>' : '')
       + '<div style="font-size:12px;opacity:.7;margin-top:8px">⏰ Misafirin gelmesinden 1 saat önce bildirim gider.</div>'
       + filt + '<div style="display:flex;gap:6px;margin:0 0 8px"><button onclick="rezShare()" style="flex:1;border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;color:#fff;background:linear-gradient(135deg,#16a34a,#15803d)">📲 WhatsApp görseli</button><button onclick="rezXls()" style="flex:1;border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;color:#fff;background:linear-gradient(135deg,#0369a1,#075985)">⬇ Excel</button></div>'
-      + '<div style="font-size:12px;opacity:.7;margin-bottom:6px">' + vis.length + ' rezerve · tarih ve saat sırasına göre</div>' + table
+      + '<div style="font-size:12px;opacity:.8;margin-bottom:6px">' + vis.length + ' rezerve · ' + vis.reduce((a, r) => a + (+r.pax || 0), 0) + ' kişi · 🏠 Salon ' + vis.filter(r => r.area == 'salon').length + ' · 🌿 Teras ' + vis.filter(r => r.area == 'teras').length + ' · saat sırasına göre</div>' + table
       + '<div style="text-align:center;margin-top:12px"><a href="#" onclick="rezPast();return false" style="color:#93c5fd;font-size:13px">' + (R.past ? '↩ Yaklaşanları göster' : '🕘 Geçmiş rezerveleri göster') + '</a></div></div>';
   };
   window.rezFilt = (k, v) => { if (k == 't') R.ft = v; else R.fp = v; render(); };
   window.rezXls = () => {
-    const rows = (R.rows || []).map(r => [dLbl(r.date).split(' · ')[0], r.time, tyOf(r)[1], r.guest, r.phone || '', r.taker || '', r.note || '']), cols = ['Tarih', 'Saat', 'Tür', 'Misafir', 'Telefon', 'Alan kişi', 'Not'];
+    const rows = (R.rows || []).map(r => [dLbl(r.date).split(' · ')[0], r.time, tyOf(r)[1], r.guest, r.pax || '', r.area == 'teras' ? 'Teras' : r.area == 'salon' ? 'Salon' : '', r.phone || '', r.taker || '', r.note || '']), cols = ['Tarih', 'Saat', 'Tür', 'Misafir', 'Kişi', 'Salon/Teras', 'Telefon', 'Rezerveyi alan', 'Not'];
     if (!rows.length) { msg('İndirilecek rezerve yok.'); return; }
     if (window.aiXlsx) { window.aiXlsx({ title: 'Rezerveler', columns: cols, rows: rows }); return; }
     const csv = '\ufeff' + [cols].concat(rows).map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\n');
@@ -8882,7 +8899,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
   window.rezUI = async () => { R.form = false; R.past = false; pop('📅 Rezerve', '<p class="sub">Yükleniyor…</p>', true); await load(); gs('rezSync', B).catch(() => {}); };
   // 📷 Kağıda yazılan rezerve notunu kameradan okut, formu doldur
   let scanIn = null;
-  window.rezScan = () => {
+  window.rezScan = mode => {
     if (!scanIn) {
       scanIn = document.createElement('input'); scanIn.type = 'file'; scanIn.accept = 'image/*'; scanIn.setAttribute('capture', 'environment'); scanIn.hidden = true; document.body.appendChild(scanIn);
       scanIn.addEventListener('change', async () => {
@@ -8893,8 +8910,8 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
         try {
           const b64 = await window.__skJpeg(f, 1600), ai = await window.__skAI();
           const prompt = 'Bu fotoğrafta bir restoran/kafe için KAĞIDA EL YAZISIYLA (ya da basılı) yazılmış bir REZERVE notu var. Yazıdan rezerve bilgilerini oku ve SADECE JSON döndür:\n'
-            + '{"type":"yemekli, dogum veya kahvalti (yazıdan anlaşılıyorsa; doğum günü/pasta/kutlama = dogum, kahvaltı = kahvalti, diğer = yemekli; anlaşılmıyorsa null)","date":"YYYY-MM-DD (yoksa null)","time":"SS:DD 24 saat (yoksa null)","guest":"misafir adı soyadı (yoksa null)","phone":"telefon numarası, sadece rakamlar (yoksa null)","taker":"rezerveyi alan kişi (yazıyorsa, yoksa null)","note":"kalan her bilgi: kişi sayısı, masa, pasta, özel istek vb. kısa ve düzgün Türkçe (yoksa null)"}\n'
-            + 'Kurallar: Tarihler gün/ay/yıl sırasıdır (14/11 = 14 Kasım). Yıl yazmıyorsa bugünden sonraki en yakın tarihi seç. Bugünün tarihi: ' + today() + '. Saat 20.30, 2030 ya da 20:30 biçiminde yazılmış olabilir; akşam rezervelerinde 8:30 gibi yazılmışsa 24 saat biçimine çevir. Kişi sayısını "4 kişi" gibi note alanına yaz. Birden fazla rezerve varsa SADECE ilkini oku. Okuyamadığını uydurma, null yaz.';
+            + '{"type":"yemekli, dogum veya kahvalti (yazıdan anlaşılıyorsa; doğum günü/pasta/kutlama = dogum, kahvaltı = kahvalti, diğer = yemekli; anlaşılmıyorsa null)","date":"YYYY-MM-DD (yoksa null)","time":"SS:DD 24 saat (yoksa null)","guest":"misafir adı soyadı (yoksa null)","phone":"telefon numarası, sadece rakamlar (yoksa null)","taker":"rezerveyi alan kişi (yazıyorsa, yoksa null)","pax":"kaç kişi (sadece sayı, yoksa null)","area":"salon veya teras (yazıyorsa, yoksa null)","note":"kalan her bilgi: masa, pasta, özel istek vb. kısa ve düzgün Türkçe (yoksa null)"}\n'
+            + 'Kurallar: Tarihler gün/ay/yıl sırasıdır (14/11 = 14 Kasım). Yıl yazmıyorsa bugünden sonraki en yakın tarihi seç. Bugünün tarihi: ' + today() + '. Saat 20.30, 2030 ya da 20:30 biçiminde yazılmış olabilir; akşam rezervelerinde 8:30 gibi yazılmışsa 24 saat biçimine çevir. Kişi sayısını pax alanına sayı olarak yaz. Birden fazla rezerve varsa SADECE ilkini oku. Okuyamadığını uydurma, null yaz.';
           const o = await ai(prompt, b64, { fast: false, ms: 45000 }) || {};
           const set = (id, v) => { const e = document.getElementById(id); if (e && v != null && String(v).trim() !== '') { e.value = String(v).trim(); e.style.boxShadow = '0 0 0 2px #22c55e'; return true; } return false; };
           const got = [];
@@ -8903,15 +8920,73 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
           const tm = /^(\d{1,2})[:.](\d{2})$/.exec(String(o.time || '')); if (tm && set('rz_t', ('0' + tm[1]).slice(-2) + ':' + tm[2])) got.push('saat');
           if (set('rz_g', o.guest)) got.push('misafir');
           const ph = String(o.phone || '').replace(/[^\d+]/g, ''); if (ph && set('rz_p', ph)) got.push('telefon');
+          if (o.pax && set('rz_c', parseInt(o.pax, 10) || '')) got.push('kişi');
+          if (o.area == 'salon' || o.area == 'teras') { window.rezArea(o.area); got.push('alan'); }
           if (set('rz_k', o.taker)) got.push('alan kişi');
           if (set('rz_n', o.note)) got.push('not');
           say(got.length ? '✓ Okundu: ' + got.join(', ') + '. Yeşil alanları kontrol edip Kaydet\'e bas.' : '⚠ Yazı okunamadı, daha net ve yakından çekmeyi dene.', !got.length);
         } catch (e) { say('⚠ ' + ((e && e.message) || 'Okunamadı') + ' — tekrar dene.', true); }
       });
     }
+    if (mode == 'gal') scanIn.removeAttribute('capture'); else scanIn.setAttribute('capture', 'environment');
     scanIn.click();
   };
   window.rezMask = (el, k) => { const d = el.value.replace(/[^\d]/g, ''); el.value = k == 'd' ? (d.length > 4 ? d.slice(0, 2) + '.' + d.slice(2, 4) + '.' + d.slice(4, 8) : d.length > 2 ? d.slice(0, 2) + '.' + d.slice(2) : d) : (d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2, 4) : d); };
+  // 📒 Rezerve defteri: Excel gibi satır satır toplu giriş
+  let BK = { date: '', rows: [] };
+  const bkEmpty = () => ({ time: '', guest: '', pax: '', phone: '', type: 'yemekli', area: '', note: '', done: false });
+  const bkIn = 'background:#fff;color:#111827;border:1px solid #cbd5e1;border-radius:6px;padding:8px 5px;font-size:14px;width:100%;box-sizing:border-box';
+  const bkDraw = (msgTxt, bad) => {
+    const th = 'position:sticky;top:0;background:#1e293b;padding:7px 6px;text-align:left;font-size:12px;border:1px solid rgba(255,255,255,.18);white-space:nowrap', td = 'padding:3px;border:1px solid rgba(255,255,255,.12)';
+    const row = (x, i) => {
+      const dis = x.done ? ' disabled' : '', bg = x.done ? 'background:#dcfce7;' : '';
+      return '<tr><td style="' + td + ';text-align:center;opacity:.7">' + (x.done ? '✓' : i + 1) + '</td>'
+        + '<td style="' + td + ';min-width:70px"><input style="' + bkIn + ';' + bg + '" inputmode="numeric" maxlength="5" placeholder="SS:DD" value="' + esc(x.time) + '"' + dis + ' oninput="rezMask(this,\'t\');bkSet(' + i + ',\'time\',this.value)"></td>'
+        + '<td style="' + td + ';min-width:130px"><input style="' + bkIn + ';' + bg + '" placeholder="İsim" value="' + esc(x.guest) + '"' + dis + ' oninput="bkSet(' + i + ',\'guest\',this.value)"></td>'
+        + '<td style="' + td + ';min-width:60px"><input style="' + bkIn + ';' + bg + '" type="number" inputmode="numeric" min="1" placeholder="Kişi" value="' + esc(x.pax) + '"' + dis + ' oninput="bkSet(' + i + ',\'pax\',this.value)"></td>'
+        + '<td style="' + td + ';min-width:120px"><input style="' + bkIn + ';' + bg + '" type="tel" inputmode="tel" placeholder="05xx…" value="' + esc(x.phone) + '"' + dis + ' oninput="bkSet(' + i + ',\'phone\',this.value)"></td>'
+        + '<td style="' + td + ';min-width:105px"><select style="' + bkIn + ';' + bg + '"' + dis + ' onchange="bkSet(' + i + ',\'type\',this.value)">' + Object.keys(TY).map(k => '<option value="' + k + '"' + (x.type == k ? ' selected' : '') + '>' + TY[k][0] + ' ' + TY[k][1] + '</option>').join('') + '</select></td>'
+        + '<td style="' + td + ';min-width:100px"><select style="' + bkIn + ';' + bg + '"' + dis + ' onchange="bkSet(' + i + ',\'area\',this.value)"><option value="">Seç</option><option value="salon"' + (x.area == 'salon' ? ' selected' : '') + '>🏠 Salon</option><option value="teras"' + (x.area == 'teras' ? ' selected' : '') + '>🌿 Teras</option></select></td>'
+        + '<td style="' + td + ';min-width:150px"><input style="' + bkIn + ';' + bg + '" placeholder="Not" value="' + esc(x.note) + '"' + dis + ' oninput="bkSet(' + i + ',\'note\',this.value)"></td></tr>';
+    };
+    $('mf').innerHTML = '<div style="background:#0f172a;color:#e5e7eb;border-radius:14px;padding:10px">'
+      + '<label style="' + lbl + '">📅 Tarih (hepsi bu güne kaydedilir)</label><input id="bk_d" inputmode="numeric" maxlength="10" placeholder="GG.AA.YYYY" value="' + esc(BK.date) + '" oninput="rezMask(this,\'d\');bkDate(this.value)" style="' + inp + '">'
+      + '<div style="font-size:12px;opacity:.75;margin:8px 0 6px">* Zorunlu: Saat, İsim, Kişi, Telefon, Salon/Teras (Tür boşsa Yemekli). Boş satırlar atlanır.</div>'
+      + '<div style="overflow:auto;max-height:52vh;border-radius:10px;border:1px solid rgba(255,255,255,.18)"><table style="border-collapse:collapse;width:100%;min-width:830px"><tr><th style="' + th + '">#</th><th style="' + th + '">Saat *</th><th style="' + th + '">İsim *</th><th style="' + th + '">Kişi *</th><th style="' + th + '">Telefon *</th><th style="' + th + '">Tür</th><th style="' + th + '">Alan *</th><th style="' + th + '">Not</th></tr>' + BK.rows.map(row).join('') + '</table></div>'
+      + '<div style="display:flex;gap:8px;margin-top:10px"><button onclick="bkAdd()" style="flex:1;border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:11px;font-weight:700;font-size:14px;color:#e5e7eb;background:rgba(255,255,255,.07)">➕ Satır ekle</button><button id="bk_sv" onclick="bkSave()" style="flex:1;border:0;border-radius:12px;padding:11px;font-weight:800;font-size:14px;color:#fff;background:linear-gradient(135deg,#16a34a,#15803d)">💾 Hepsini kaydet</button></div>'
+      + '<div id="bk_m" style="font-size:13px;margin-top:8px;line-height:1.5;' + (bad ? 'color:#fca5a5' : 'color:#86efac') + '">' + (msgTxt || '') + '</div>'
+      + '<button onclick="rezUI()" style="width:100%;margin-top:8px;border:0;border-radius:12px;padding:10px;font-size:13px;font-weight:800;color:#fff;background:linear-gradient(135deg,#6366f1,#4338ca)">← Rezerve listesine dön</button></div>';
+  };
+  window.rezBook = () => { if (BK.rows.length && BK.rows.every(x => x.done)) BK.rows = []; if (!BK.rows.length) { BK.date = todayTR(); for (let i = 0; i < 8; i++) BK.rows.push(bkEmpty()); } pop('📒 Rezerve defteri', '', true); bkDraw(); };
+  window.bkSet = (i, k, v) => { if (BK.rows[i]) BK.rows[i][k] = v; };
+  window.bkDate = v => { BK.date = v; };
+  window.bkAdd = () => { for (let i = 0; i < 3; i++) BK.rows.push(bkEmpty()); bkDraw(); const w = document.querySelector('#mf div[style*="overflow:auto"]'); if (w) w.scrollTop = w.scrollHeight; };
+  window.bkSave = async () => {
+    if (BK.busy) return;
+    const dd = String(BK.date).replace(/[^\d]/g, ''); let iso = '';
+    if (dd.length == 8 || dd.length == 6) { const D2 = dd.slice(0, 2), M2 = dd.slice(2, 4), Y2 = dd.length == 8 ? dd.slice(4) : '20' + dd.slice(4); if (+D2 >= 1 && +D2 <= 31 && +M2 >= 1 && +M2 <= 12) iso = Y2 + '-' + M2 + '-' + D2; }
+    if (!iso) { bkDraw('⚠ Tarihi rakamla yaz (örn. 14.11.2026).', true); return; }
+    const todo = [], errs = [];
+    BK.rows.forEach((x, i) => {
+      if (x.done) return;
+      if (![x.time, x.guest, x.pax, x.phone, x.note].some(v => String(v || '').trim()) && !x.area) return;   // boş satır
+      const tt = String(x.time).replace(/[^\d]/g, ''), t4 = tt.length == 3 ? '0' + tt : tt, miss = [];
+      if (!(t4.length == 4 && +t4.slice(0, 2) <= 23 && +t4.slice(2) <= 59)) miss.push('saat'); if (!String(x.guest).trim()) miss.push('isim'); if (!(parseInt(x.pax, 10) >= 1)) miss.push('kişi'); if (!String(x.phone).trim()) miss.push('telefon'); if (!x.area) miss.push('salon/teras');
+      if (miss.length) errs.push((i + 1) + '. satır: ' + miss.join(', ')); else todo.push({ i: i, r: { type: x.type, date: iso, time: t4.slice(0, 2) + ':' + t4.slice(2), guest: String(x.guest).trim(), phone: String(x.phone).trim(), pax: parseInt(x.pax, 10), area: x.area, taker: meName(), note: String(x.note).trim(), nowa: true } });
+    });
+    if (errs.length) { bkDraw('⚠ Eksik bilgi var, hiçbiri kaydedilmedi:<br>' + errs.join('<br>'), true); return; }
+    if (!todo.length) { bkDraw('Kaydedilecek dolu satır yok.', true); return; }
+    BK.busy = true; const sb = document.getElementById('bk_sv'); if (sb) { sb.disabled = true; sb.style.opacity = '.6'; }
+    const saved = [], fails = [];
+    for (const t of todo) {
+      try { await gs('addRez', B, t.r, meId(), M == 'y' ? PIN : ''); BK.rows[t.i].done = true; saved.push(t.r); } catch (e) { fails.push((t.i + 1) + '. satır: ' + ((e && e.message) || 'kaydedilemedi')); }
+    }
+    let wa = 0; if (saved.length) { try { const o = await gs('rezBulkWa', B, iso.split('-').reverse().join('.'), saved, meId(), M == 'y' ? PIN : ''); wa = o && o.wa; } catch (e) { wa = -1; } }
+    BK.busy = false;
+    const tot = saved.reduce((a, r) => a + r.pax, 0);
+    bkDraw((saved.length ? '✓ ' + saved.length + ' rezerve kaydedildi · ' + tot + ' kişi' + (wa == 1 ? ' · 📲 WhatsApp grubuna özet gitti' : wa == -1 ? ' · ⚠ WhatsApp mesajı gönderilemedi' : '') : '') + (fails.length ? '<br><span style="color:#fca5a5">⚠ ' + fails.join('<br>') + '</span>' : ''), !saved.length);
+  };
+  window.rezArea = a => { R.area = a; ['salon', 'teras'].forEach(x => { const e = document.getElementById('ra_' + x); if (e) e.style.background = x == a ? '#6366f1' : '#334155'; }); };
   window.rezForm = () => { R.form = !R.form; render(); };
   window.rezPast = () => { R.past = !R.past; render(); };
   window.rezType = t => { R.type = t; ['yemekli', 'dogum', 'kahvalti'].forEach(x => { const e = document.getElementById('rt_' + x); if (e) e.style.background = x == t ? '#6366f1' : '#334155'; }); };
@@ -8921,7 +8996,8 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
     let iso = '', hm = '';
     if (dd.length == 8 || dd.length == 6) { const D2 = dd.slice(0, 2), M2 = dd.slice(2, 4), Y2 = dd.length == 8 ? dd.slice(4) : '20' + dd.slice(4); if (+D2 >= 1 && +D2 <= 31 && +M2 >= 1 && +M2 <= 12) iso = Y2 + '-' + M2 + '-' + D2; }
     if (tt.length == 4 || tt.length == 3) { const t4 = tt.length == 3 ? '0' + tt : tt; if (+t4.slice(0, 2) <= 23 && +t4.slice(2) <= 59) hm = t4.slice(0, 2) + ':' + t4.slice(2); }
-    const r = { type: R.type, date: iso, time: hm, guest: v('rz_g'), phone: v('rz_p'), taker: v('rz_k'), note: v('rz_n') };
+    const r = { type: R.type, date: iso, time: hm, guest: v('rz_g'), phone: v('rz_p'), taker: v('rz_k'), note: v('rz_n'), pax: v('rz_c'), area: R.area || '' };
+    if (r.date && r.time && r.guest && (!r.phone || !(parseInt(r.pax, 10) >= 1) || !r.area)) { if (m) m.textContent = '⚠ ' + (!r.phone ? 'İletişim (telefon) gerekli.' : !(parseInt(r.pax, 10) >= 1) ? 'Kaç kişi olduğunu yaz.' : 'Salon mu Teras mı seç.'); return; }
     if (!r.date || !r.time || !r.guest) { if (m) m.textContent = '⚠ ' + (!r.date ? 'Tarihi rakamla yaz (örn. 14.11.2026).' : !r.time ? 'Saati rakamla yaz (örn. 20:30).' : 'Misafir adı gerekli.'); return; }
     if (R.saving) return; R.saving = true;
     const sb = document.querySelector('button[onclick="rezSave()"]'); if (sb) { sb.disabled = true; sb.style.opacity = '.6'; }
@@ -8929,7 +9005,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
     try {
       const o = await gs('addRez', B, r, meId(), M == 'y' ? PIN : ''), left = o.ts - Date.now();
       const note = o.sched ? '⏰ 1 saat önce bildirim ayarlandı.' : left < 3600000 ? 'Misafir 1 saatten kısa sürede gelecek, bildirim ayarlanamadı.' : 'Bildirim, zamanı yaklaşınca otomatik ayarlanacak.';
-      R.form = false; await load(); msg('✓ Rezerve kaydedildi\n\n' + note + (o.wa == 1 ? '\n📲 WhatsApp grubuna mesaj gönderildi.' : o.wa == -1 ? '\n⚠ WhatsApp grubuna mesaj gönderilemedi.' : ''));
+      R.form = false; R.area = ''; await load(); msg('✓ Rezerve kaydedildi\n\n' + note + (o.wa == 1 ? '\n📲 WhatsApp grubuna mesaj gönderildi.' : o.wa == -1 ? '\n⚠ WhatsApp grubuna mesaj gönderilemedi.' : ''));
     } catch (e) { if (m) m.textContent = '⚠ ' + (e && e.message || 'Kaydedilemedi'); if (sb) { sb.disabled = false; sb.style.opacity = ''; } }
     finally { R.saving = false; }
   };
