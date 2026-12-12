@@ -11775,3 +11775,40 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   // durum çubuğu rengi: giriş açıkken siyah, sonra eski kırmızı
   setInterval(() => { try { const l = document.getElementById('lgn'), lv = !!l && l.style.display !== 'none'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', lv ? '#000000' : '#B3121B')); } catch (e) {} }, 600);
 })();
+
+// ===== Yönetici ana sayfa: Rezerve düğmesi (Tuvalet Kontrol'ün yanında) + Molada kartı daha küçük =====
+(function () {
+  const X = 'html:root body' + '.hg'.repeat(12) + ' #list .grid:not(.one) .card';
+  const st = document.createElement('style'); st.id = 'molaCompact';
+  st.textContent = [
+    X + '{padding:5px 4px 5px!important;gap:2px!important;border-radius:12px!important}',
+    X + ' .nm{font-size:11.5px!important;line-height:1.1!important}',
+    X + ' .tm{font-size:17px!important;line-height:1!important;margin:0!important}',
+    X + ' .chips{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;justify-content:center!important;gap:2px!important;width:100%!important}',
+    X + ' .chip{font-size:8.5px!important;line-height:1.15!important;padding:1px 4px!important;margin:0!important;width:auto!important;max-width:100%!important;border-radius:8px!important}',
+    X + ' .lt{font-size:9.5px!important;margin:0!important}',
+    X + ' .btns{gap:3px!important}',
+    X + ' .btns button,' + X + ' .btns a,' + X + ' .btns .a{min-height:24px!important;height:auto!important;padding:3px 2px!important;font-size:10px!important;border-radius:8px!important;line-height:1.1!important}',
+    X + ' .btns button i,' + X + ' .btns .a i{width:15px!important;height:15px!important;font-size:12px!important;margin-right:2px!important}'
+  ].join('\n');
+  document.head.appendChild(st);
+
+  function addRezBtn() {
+    try {
+      const nv = document.getElementById('nv');
+      if (!nv || !nv.classList.contains('ynv')) return;
+      const ok = typeof M !== 'undefined' && M === 'y' && window.hasPerm && hasPerm('rez') && window.rezOK && rezOK();
+      const old = nv.querySelector('[data-rezb]');
+      if (!ok) { if (old) old.remove(); return; }
+      const tv = nv.querySelector('[data-tv]'); if (!tv) return;   // Tuvalet Kontrol gelince yanına
+      if (old) { if (tv.nextElementSibling !== old) tv.after(old); return; }
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-rezb', '1'); b.setAttribute('onclick', 'rezUI()'); b.innerHTML = '<i>📅</i>Rezerve';
+      tv.after(b);
+    } catch (e) {}
+  }
+  window.addEventListener('load', () => {
+    const nv = document.getElementById('nv');
+    if (nv) { try { new MutationObserver(addRezBtn).observe(nv, { childList: true }); } catch (e) {} }
+    setInterval(addRezBtn, 1200); setTimeout(addRezBtn, 700);
+  });
+})();
