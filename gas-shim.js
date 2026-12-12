@@ -282,8 +282,6 @@ async function waSend_(text) {
 }
 
 // ---------- WhatsApp GRUBU (Green API; fotoğraflı) ----------
-const WA_PLAIN_TEST = false;   // true: Worker olmadan düz yazı denenir (gelmezse false yap, görselli yola döner)
-const WA_PROXY = '';   // Cloudflare Worker adresi (https://....workers.dev). Boşsa tuvalet mesajı görselli gider.
 const gaUrl_ = (c, m) => String((m === 'sendFileByUpload' && c.gMedia) ? c.gMedia : (c.gHost || 'https://api.green-api.com')).replace(/\/+$/, '') + '/waInstance' + encodeURIComponent(c.gId) + '/' + m + '/' + encodeURIComponent(c.gTok);
 const b64Blob_ = (b64, type) => { const bin = atob(String(b64).replace(/^data:[^,]*,/, '')), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: type || 'image/jpeg' }); };
 async function gaCfg_() { const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return c; }
@@ -324,54 +322,16 @@ async function waGroupSend_(imgs, caption, stamp) {
 }
 async function waGroupText_(chatId, text) {
   const c = await gaCfg_(); if (!c.gId || !c.gTok || !chatId) return { ok: false, err: 'Grup ayarlı değil' };
-  const url = gaUrl_(Object.assign({}, c, { gMedia: '' }), 'sendMessage'), body = JSON.stringify({ chatId: String(chatId).trim(), message: text });
+  const url = gaUrl_(Object.assign({}, c, { gMedia: '' }), 'sendMessage'), body = JSON.stringify({ chatId: chatId, message: text });
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, err: 'İnternet yok' };
-  const em = e => String((e && (e.name ? e.name + ': ' : '') + (e.message || e)) || e).slice(0, 60);
-  let e1 = '', e2 = '', host = '';
-  try { host = new URL(url).host; } catch (e) { host = 'adres geçersiz: ' + String(c.gHost || '(boş)').slice(0, 40); }
-  // 0) aracı sunucu (Worker) varsa düz yazı olarak gönder
-  if (WA_PROXY) {
-    try {
-      const r = await fetch(WA_PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url, body: { chatId: String(chatId).trim(), message: text } }) });
-      let j = null; try { j = await r.json(); } catch (e) {}
-      if (r.ok && j && j.idMessage) return { ok: true };
-      e1 = 'Worker: ' + ((j && (j.message || j.error)) || r.status);
-    } catch (e) { e1 = 'Worker: ' + em(e); }
-  }
-  // 1) normal istek (yanıtı okuyabilirsek en iyisi)
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
     let j = null; try { j = await r.json(); } catch (e) {}
     if (r.ok && j && j.idMessage) return { ok: true };
     return { ok: false, err: 'Green API: ' + ((j && (j.message || j.error)) || r.status) };
-  } catch (e) { e1 = em(e); }
-  // 1a) dosya adresi (mediaUrl) sunucusu CORS'a izin veriyorsa metni oradan düz yazı olarak gönder
-  if (c.gMedia) {
-    try {
-      const u2 = String(c.gMedia).replace(/\/+$/, '') + '/waInstance' + encodeURIComponent(c.gId) + '/sendMessage/' + encodeURIComponent(c.gTok);
-      const r = await fetch(u2, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
-      let j = null; try { j = await r.json(); } catch (e) {}
-      if (r.ok && j && j.idMessage) return { ok: true };
-    } catch (e) {}
+  } catch (e) {
+    try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e2) { return { ok: false, err: 'Gönderilemedi' }; }
   }
-  // 1b) deneme: düz yazı olarak gönder (yanıt okunamaz, grubu kontrol et)
-  if (WA_PLAIN_TEST) { try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e) { e2 = em(e); } }
-  // 2) CORS'suz çalışan dosya yükleme yolu: küçük başlık görseli + mesaj açıklama olarak gider
-  try {
-    if (typeof document !== 'undefined') {
-      const cv = document.createElement('canvas'); cv.width = 480; cv.height = 90; const x = cv.getContext('2d');
-      x.fillStyle = '#b3121b'; x.fillRect(0, 0, 480, 90); x.fillStyle = '#fff'; x.font = 'bold 34px sans-serif'; x.textBaseline = 'middle'; x.fillText('🚽 Tuvalet kontrol', 24, 45);
-      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
-      const r = await waGroupFile_(Object.assign({}, c, { gChat: String(chatId).trim() }), blob, 'tuvalet.jpg', text);
-      if (r.ok) return r;
-      e2 = r.err || '';
-    }
-  } catch (e) { e2 = em(e); }
-  // 3) eski yedek: tarayıcı CORS yüzünden yanıtı okutmadı, istek yine de gönderilir
-  try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e) { e2 = em(e); }
-  // 4) son çare: sendBeacon
-  try { if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))) return { ok: true, unknown: true }; } catch (e) {}
-  return { ok: false, err: 'Gönderilemedi [' + host + '] 1:' + e1 + ' 2:' + e2 };
 }
 async function waWcSend_(text, branch) {
   const c = await gaCfg_(), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
@@ -538,7 +498,7 @@ const API = {
     own_(pin); const out = []; let ok = false;
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
       const w = await waWcSend_('✅ Test: ' + nm + ' tuvalet kontrol mesajları bu gruba gelecek.', b);
-      if (w.ok) { ok = true; out.push(nm + ' tuvalet [v4]: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (w.err !== 'Tuvalet grubu ayarlı değil') out.push(nm + ' tuvalet: ' + w.err);
+      if (w.ok) { ok = true; out.push(nm + ' tuvalet: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (w.err !== 'Tuvalet grubu ayarlı değil') out.push(nm + ' tuvalet: ' + w.err);
     }
     const g = await waGroupTest_(); if (g.ok) { ok = true; out.push(g.unknown ? 'Fatura grubu: istek gitti (yanıt okunamadı, gruba bak)' : 'Fatura grubu: gönderildi'); } else if (g.err !== 'Grup ayarlı değil') out.push('Fatura grubu: ' + g.err);
     if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
@@ -11590,27 +11550,54 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   };
 })();
 
-// ===== ⚪ Beyaz giriş ekranı + logo yazısı gibi "Happy Moon's" başlığı =====
+// ===== ⚪ Beyaz giriş ekranı + logo yazısı gibi "Happy Moon's" başlığı + 3D başlıklar =====
 (function () {
   try { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Anton&display=swap'; document.head.appendChild(l); } catch (e) {}
-  const st = document.createElement('style'); st.id = 'whiteLogin';
-  const P = 'html:root:root body #lgn';   // yeşil/kırmızı tema kuralları (html:root body …!important) tekrar sona taşınsa da kazanması için daha güçlü seçici
-  st.textContent = [
+  const P = 'html:root:root:root:root:root:root:root body #lgn';   // "Happy Group teması" (html:root body.hg.hg.hg …!important) ve yeşil tema kurallarından daha güçlü
+  const F = "Anton,Impact,'Arial Narrow',sans-serif";
+  const css = [
     P + '{background:#fff!important;color:#17181a!important}',
     P + '::before{opacity:.05!important;background:conic-gradient(#c81e3a 25%,transparent 0 50%,#c81e3a 0 75%,transparent 0) 0 0/60px 60px!important}',
-    P + ' .lgx img{display:block;margin:0 auto;box-shadow:0 8px 22px rgba(0,0,0,.18)}',
-    /* logodaki kurdele yazısı: kalın, dar, büyük harf, hafif eğik; krem kurdele + siyah çizgi */
-    P + " .lgx h1{display:inline-block;font:400 34px/1 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.03em;color:#17181a!important;margin:20px 0 0;padding:9px 22px 7px;background:#f3e6c4;border:2px solid #17181a;border-radius:6px;transform:rotate(-2deg) skewX(-4deg);box-shadow:3px 3px 0 #b3121b}",
-    P + ' .lgx p{color:#b3121b!important;font-weight:800;letter-spacing:.2em;margin:16px 0 16px}',
-    P + ' .lgb{background:#f1f2f4!important}' + P + ' .lgb button{color:#555!important}' + P + ' .lgb button.on{background:#b3121b!important;color:#fff!important}',
-    P + ' .lgcard{background:#fff!important;border:1px solid #e5e7eb!important;color:#17181a!important;box-shadow:0 6px 18px rgba(0,0,0,.08);backdrop-filter:none}' + P + ' .lgcard small{color:#6b7280!important;opacity:1}' + P + ' .lgcard em{color:#9ca3af!important;opacity:1}' + P + ' .lgcard i{background:#e8f1ff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05)}',
+    P + ' .lgx img{display:block!important;margin:0 auto!important;box-shadow:0 8px 22px rgba(0,0,0,.18)!important}',
+    /* logodaki kurdele yazısı */
+    P + ' .lgx h1{display:inline-block!important;font:400 34px/1 ' + F + '!important;text-transform:uppercase;letter-spacing:.03em;color:#17181a!important;margin:20px 0 0!important;padding:9px 22px 7px;background:#f3e6c4!important;border:2px solid #17181a;border-radius:6px;transform:rotate(-2deg) skewX(-4deg);box-shadow:3px 3px 0 #b3121b;text-shadow:none!important}',
+    P + ' .lgx p{color:#b3121b!important;font-weight:800;letter-spacing:.2em;margin:16px 0 14px!important}',
+    /* şube seçici (kendi sınıfımız: eski kurallardan etkilenmez) */
+    P + ' .lgx .lgb{display:none!important}',
+    P + ' .hmsw{display:inline-flex!important;margin:2px 0 6px;background:#eceef1;border-radius:16px;padding:4px;box-shadow:inset 0 1px 3px rgba(0,0,0,.14)}',
+    P + ' .hmsw button{border:0;background:transparent;color:#4b5563;padding:11px 22px;border-radius:12px;font-weight:800;font-size:15px}',
+    P + ' .hmsw button.on{background:#b3121b;color:#fff;box-shadow:0 4px 10px rgba(179,18,27,.4)}',
+    P + ' .lgr .lgb{background:#eceef1!important}' + P + ' .lgr .lgb button{color:#4b5563!important}' + P + ' .lgr .lgb button.on{background:#b3121b!important;color:#fff!important}',
+    /* 3D "PERSONEL GİRİŞİ" başlığı: kalın, büyük harf, katmanlı gölge */
+    P + ' .lgh h1{font:400 36px/1.05 ' + F + '!important;text-transform:uppercase;letter-spacing:.04em;color:#b3121b!important;margin:16px 0 14px!important;text-shadow:1px 1px 0 #7f0d14,2px 2px 0 #7f0d14,3px 3px 0 #7f0d14,4px 4px 0 #5a0a10,5px 5px 0 #5a0a10,6px 8px 10px rgba(0,0,0,.35)!important}',
+    P + ' .lgcard{background:#fff!important;border:1px solid #e5e7eb!important;color:#17181a!important;box-shadow:0 6px 18px rgba(0,0,0,.08)!important;backdrop-filter:none!important}',
+    P + ' .lgcard small{color:#6b7280!important;opacity:1}' + P + ' .lgcard em{color:#9ca3af!important;opacity:1}',
     P + ' .lgf2 button{background:#fff!important;border:1px solid #d1d5db!important;color:#17181a!important}',
-    P + ' .lgback{background:#f1f2f4!important;color:#333!important}' + P + ' .lgh h1{color:#17181a!important}',
+    P + ' .lgback{background:#eceef1!important;color:#333!important}',
     P + ' .pks{background:#f4f5f7!important;border:1px solid #d1d5db!important;color:#17181a!important}' + P + ' .pks::placeholder{color:#9ca3af}',
-    P + ' .pkc{background:#fff!important;border:1px solid #e5e7eb!important;color:#17181a!important;box-shadow:0 2px 8px rgba(0,0,0,.06);backdrop-filter:none}' + P + ' .pkc span{color:#17181a!important}',
+    P + ' .pkc{background:#fff!important;border:1px solid #e5e7eb!important;color:#17181a!important;box-shadow:0 2px 8px rgba(0,0,0,.06)!important;backdrop-filter:none!important}' + P + ' .pkc span{color:#17181a!important}',
     P + ' .lga button{background:#fff!important;border:1px solid #d1d5db!important;color:#17181a!important}'
   ].join('');
-  document.head.appendChild(st);
+  const st = document.createElement('style'); st.id = 'whiteLogin'; st.textContent = css; document.head.appendChild(st);
+  // her zaman en sonda dursun (diğer temalar kendilerini sona taşıyor)
+  const last = () => { try { const e = document.getElementById('whiteLogin'); if (e && (e.parentNode !== document.body || e.nextElementSibling)) document.body.appendChild(e); } catch (x) {} };
+  window.addEventListener('load', () => { last(); setTimeout(last, 500); setTimeout(last, 2000); setTimeout(last, 5000); });
+  // ana giriş ekranında şube seçici garanti: yoksa ekle, seçili şubeyi işaretle
+  const sw = () => {
+    try {
+      const o = document.getElementById('lgn'), x = o && o.querySelector('.lgx'); if (!x) return;
+      let el = x.querySelector('.hmsw');
+      if (!el) {
+        el = document.createElement('div'); el.className = 'hmsw';
+        el.innerHTML = '<button type="button" data-b="opt">Optimum</button><button type="button" data-b="mavi">Mavi Bahçe</button>';
+        el.addEventListener('click', ev => { const t = ev.target.closest && ev.target.closest('button'); if (t && window.lgBr) window.lgBr(t.dataset.b); });
+        x.appendChild(el);
+      }
+      const b = (typeof B !== 'undefined') ? B : 'opt';
+      el.querySelectorAll('button').forEach(t => t.classList.toggle('on', t.dataset.b === b));
+    } catch (e) {}
+  };
+  setInterval(sw, 400);
   // durum çubuğu rengi: giriş açıkken beyaz, sonra eski kırmızı
   setInterval(() => { try { const l = document.getElementById('lgn'), lv = !!l && l.style.display !== 'none'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', lv ? '#ffffff' : '#B3121B')); } catch (e) {} }, 600);
 })();
