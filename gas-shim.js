@@ -322,16 +322,23 @@ async function waGroupSend_(imgs, caption, stamp) {
 }
 async function waGroupText_(chatId, text) {
   const c = await gaCfg_(); if (!c.gId || !c.gTok || !chatId) return { ok: false, err: 'Grup ayarlı değil' };
-  const url = gaUrl_(Object.assign({}, c, { gMedia: '' }), 'sendMessage'), body = JSON.stringify({ chatId: chatId, message: text });
+  const url = gaUrl_(Object.assign({}, c, { gMedia: '' }), 'sendMessage'), body = JSON.stringify({ chatId: String(chatId).trim(), message: text });
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, err: 'İnternet yok' };
+  const em = e => String((e && (e.name ? e.name + ': ' : '') + (e.message || e)) || e).slice(0, 60);
+  let e1 = '', e2 = '', host = '';
+  try { host = new URL(url).host; } catch (e) { host = 'adres geçersiz: ' + String(c.gHost || '(boş)').slice(0, 40); }
+  // 1) normal istek (yanıtı okuyabilirsek en iyisi)
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
     let j = null; try { j = await r.json(); } catch (e) {}
     if (r.ok && j && j.idMessage) return { ok: true };
     return { ok: false, err: 'Green API: ' + ((j && (j.message || j.error)) || r.status) };
-  } catch (e) {
-    try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e2) { return { ok: false, err: 'Gönderilemedi' }; }
-  }
+  } catch (e) { e1 = em(e); }
+  // 2) tarayıcı CORS yüzünden yanıtı okutmadı: istek yine de gönderilir
+  try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e) { e2 = em(e); }
+  // 3) son çare: sendBeacon
+  try { if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))) return { ok: true, unknown: true }; } catch (e) {}
+  return { ok: false, err: 'Gönderilemedi [' + host + '] 1:' + e1 + ' 2:' + e2 };
 }
 async function waWcSend_(text, branch) {
   const c = await gaCfg_(), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
