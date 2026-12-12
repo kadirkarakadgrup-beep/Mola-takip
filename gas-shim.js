@@ -334,9 +334,20 @@ async function waGroupText_(chatId, text) {
     if (r.ok && j && j.idMessage) return { ok: true };
     return { ok: false, err: 'Green API: ' + ((j && (j.message || j.error)) || r.status) };
   } catch (e) { e1 = em(e); }
-  // 2) tarayıcı CORS yüzünden yanıtı okutmadı: istek yine de gönderilir
+  // 2) CORS'suz çalışan dosya yükleme yolu: küçük başlık görseli + mesaj açıklama olarak gider
+  try {
+    if (typeof document !== 'undefined') {
+      const cv = document.createElement('canvas'); cv.width = 480; cv.height = 90; const x = cv.getContext('2d');
+      x.fillStyle = '#b3121b'; x.fillRect(0, 0, 480, 90); x.fillStyle = '#fff'; x.font = 'bold 34px sans-serif'; x.textBaseline = 'middle'; x.fillText('🚽 Tuvalet kontrol', 24, 45);
+      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+      const r = await waGroupFile_(Object.assign({}, c, { gChat: String(chatId).trim() }), blob, 'tuvalet.jpg', text);
+      if (r.ok) return r;
+      e2 = r.err || '';
+    }
+  } catch (e) { e2 = em(e); }
+  // 3) eski yedek: tarayıcı CORS yüzünden yanıtı okutmadı, istek yine de gönderilir
   try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e) { e2 = em(e); }
-  // 3) son çare: sendBeacon
+  // 4) son çare: sendBeacon
   try { if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))) return { ok: true, unknown: true }; } catch (e) {}
   return { ok: false, err: 'Gönderilemedi [' + host + '] 1:' + e1 + ' 2:' + e2 };
 }
