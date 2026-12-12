@@ -463,15 +463,31 @@ const API = {
     await col('cfg').doc('fatura_' + branch + '_' + id).set({ id, me, name: up.name, note, t, imgs });
     const ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(), items = d.exists ? (d.data().items || []) : [];
     items.unshift({ id, me, name: up.name, note, t, n: imgs.length });
-    const drop = items.splice(60); for (const x of drop) { try { await col('cfg').doc('fatura_' + branch + '_' + x.id).delete(); } catch (e) {} }
-    await ix.set({ items });
+    const pend = items.filter(x => !x.done), dn = items.filter(x => x.done), drop = pend.splice(60).concat(dn.splice(40));
+    for (const x of drop) { try { await col('cfg').doc('fatura_' + branch + '_' + x.id).delete(); } catch (e) {} }
+    await ix.set({ items: pend.concat(dn) });
     try { await post_(topicOf_('yonetici'), '🧾 Fatura talebi', nice_(up.name) + ' fatura için fotoğraf yükledi' + (note ? ' · ' + note : '')); } catch (e) {}
     try { const dt = new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); await Promise.race([waGroupSend_(imgs, '🧾 Fatura talebi · ' + branchName_(branch) + '\n👤 ' + nice_(up.name) + '\n📅 ' + dt + (note ? '\nNot: ' + note : ''), nice_(up.name) + ' · ' + dt + ' · ' + branchName_(branch)), new Promise(r => setTimeout(r, 30000))]); } catch (e) {}
     return 'ok';
   },
   async faturaList(branch, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const d = await col('cfg').doc('fatura_idx_' + branch).get(); return d.exists ? (d.data().items || []) : []; },
   async faturaGet(branch, id, pin) { auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; const d = await col('cfg').doc('fatura_' + branch + '_' + String(id || '').slice(0, 30)).get(); if (!d.exists) throw new Error('Kayıt bulunamadı'); return d.data(); },
-  async faturaDone(branch, id, pin) {
+  async faturaDone(branch, id, pin, info) {   // "Fatura kesildi": okunan bilgileri (ünvan, VKN, tutar) kaydeder, FOTOĞRAFLARI SİLER, KESİLEN FATURALAR listesine taşır (son 40)
+    auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; id = String(id || '').slice(0, 30);
+    const v = VER[String(pin)] || {}, ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(); if (!d.exists) return 'ok';
+    const items = d.data().items || [], it = items.find(x => x.id === id);
+    if (it && !it.done) {
+      it.done = true; it.doneAt = Date.now(); it.doneBy = v.name || '';
+      const o = {}; ['unvan', 'vkn', 'vergiDairesi', 'tel', 'fisNo', 'tarih', 'tutar'].forEach(k => { if (info && info[k] != null && info[k] !== '') o[k] = String(info[k]).slice(0, 120); });
+      it.info = o;
+      try { await col('cfg').doc('fatura_' + branch + '_' + id).delete(); } catch (e) {}   // fotoğraflar durmaz
+    }
+    const pend = items.filter(x => !x.done), dn = items.filter(x => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    for (const x of dn.splice(40)) { try { await col('cfg').doc('fatura_' + branch + '_' + x.id).delete(); } catch (e) {} }
+    await ix.set({ items: pend.concat(dn) });
+    return 'ok';
+  },
+  async faturaRemove(branch, id, pin) {   // yanlış/deneme: kalıcı sil
     auth_(pin); branch = branch === 'mavi' ? 'mavi' : 'opt'; id = String(id || '').slice(0, 30);
     try { await col('cfg').doc('fatura_' + branch + '_' + id).delete(); } catch (e) {}
     const ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(); if (d.exists) await ix.set({ items: (d.data().items || []).filter(x => x.id !== id) });
@@ -11548,10 +11564,13 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 
   // ---------- Yönetici: liste · detay · WhatsApp ----------
   let LST = [], CUR = null;
+  const doneInfo = i => { const r = [['Ünvan', i && i.unvan], ['VKN / TCKN', i && i.vkn], ['Tutar', i && i.tutar != null && i.tutar !== '' ? tlS(i.tutar) : '']].filter(x => x[1]); return r.length ? r.map(x => '<div class="sub" style="margin-top:2px;color:#1e3a8a"><b>' + x[0] + ':</b> ' + E(x[1]) + '</div>').join('') : '<div class="sub" style="margin-top:2px;color:#b45309">Bilgi okunamadı</div>'; };
   const drawList = () => {
     const m = mf(); if (!m) return;
-    m.innerHTML = (LST.length ? LST.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a" style="flex:1" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button><button type="button" class="a x" style="flex:0 0 auto;padding-left:16px;padding-right:16px" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('')
+    const PD = LST.filter(x => !x.done), DN = LST.filter(x => x.done);
+    m.innerHTML = (PD.length ? PD.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a" style="flex:1" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button><button type="button" class="a x" style="flex:0 0 auto;padding-left:16px;padding-right:16px" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('')
       : '<p class="sub">Bekleyen fatura talebi yok.</p>')
+      + (DN.length ? '<div style="font-weight:800;margin:14px 0 6px">✅ Kesilen faturalar (' + DN.length + ')</div>' + DN.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px;opacity:.92"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">Yüklendi: ' + E(whenS(x.t)) + '</div><div class="sub" style="margin-top:2px;color:#16a34a">✅ Kesildi: ' + E(whenS(x.doneAt || x.t)) + (x.doneBy ? ' · ' + E(NZ(x.doneBy)) : '') + '</div>' + doneInfo(x.info) + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a x" style="flex:1" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('') : '')
       + ((window.__ADM && window.__ADM.role === 'owner') ? '<button type="button" class="a off" style="width:100%;margin-top:12px" onclick="faturaWaUI()">📲 Otomatik WhatsApp ayarı</button>' : '');
   };
   window.faturaAdminUI = async () => {
@@ -11561,7 +11580,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   };
   window.faturaOpen = async id => {
     const m = mf(); if (m) m.innerHTML = '<p class="sub">Yükleniyor…</p>';
-    try { CUR = await gs('faturaGet', B, id, PIN); CUR.info = null; CUR.err = ''; drawDetail(); }
+    try { CUR = await gs('faturaGet', B, id, PIN); CUR.done = !!((LST.find(x => x.id === id)) || {}).done; CUR.info = null; CUR.err = ''; drawDetail(); }
     catch (e) { if (m) m.innerHTML = '<div class="err">' + E((e && e.message) || 'Açılamadı') + '</div><button type="button" class="a off" style="width:100%;margin-top:8px" onclick="faturaAdminUI()">← Liste</button>'; }
   };
   const infoRows = i => [['Ünvan', i.unvan], ['VKN / TCKN', i.vkn], ['Vergi Dairesi', i.vergiDairesi], ['Adres', i.adres], ['Telefon', i.tel], ['E-posta', i.mail], ['Fiş No', i.fisNo], ['Fiş Tarihi', i.tarih], ['Tutar', i.tutar != null && i.tutar !== '' ? tlS(i.tutar) : '']].filter(r => r[1]);
@@ -11574,7 +11593,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       + (CUR.err ? '<div style="' + BOX + 'background:#fee2e2;color:#991b1b">' + E(CUR.err) + '</div>' : '')
       + '<button type="button" class="a" style="width:100%;margin-bottom:8px;background:#16a34a" onclick="faturaShare()">📲 WhatsApp\'tan paylaş</button>'
       + '<button type="button" class="a off" style="width:100%;margin-bottom:8px"' + (CUR.busy ? ' disabled' : '') + ' onclick="faturaRead()">' + (CUR.busy ? '⏳ Okunuyor…' : '🔍 Bilgileri oku (ünvan · VKN · tutar)') + '</button>'
-      + '<div style="display:flex;gap:8px"><button type="button" class="a off" style="flex:1" onclick="faturaAdminUI()">← Liste</button><button type="button" class="a x" style="flex:1" onclick="faturaDone()">✅ Fatura kesildi</button></div>'
+      + '<div style="display:flex;gap:8px"><button type="button" class="a off" style="flex:1" onclick="faturaAdminUI()">← Liste</button>' + (CUR.done ? '' : '<button type="button" class="a x" style="flex:1" onclick="faturaDone()">✅ Fatura kesildi</button>') + '</div>'
       + '<button type="button" class="a off" style="width:100%;margin-top:8px;color:#b91c1c" onclick="faturaDel(\'' + E(CUR.id) + '\')">🗑 Yanlış / deneme — sil</button>';
   };
   const FP = 'Bu fotoğraf bir müşterinin FATURA talebi için çekildi: müşterinin firma/kişi bilgisi (ünvan, vergi dairesi, vergi no / TCKN, adres, telefon, e-posta) ve/veya adisyon / POS fişi. Fotoğraf eğri, yan, bulanık veya ekran fotoğrafı olabilir. SADECE JSON döndür: {"unvan":null,"vkn":null,"vergiDairesi":null,"adres":null,"tel":null,"mail":null,"tutar":null,"fisNo":null,"tarih":null}. '
@@ -11607,13 +11626,15 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   window.faturaDel = async id => {   // yanlış ya da deneme yüklemeyi listeden ve veritabanından sil
     id = String(id || (CUR && CUR.id) || ''); if (!id) return;
     if (!confirm('Bu fatura talebi (fotoğraflarıyla) silinsin mi?\n\nGruba daha önce giden WhatsApp mesajı silinmez.')) return;
-    try { await gs('faturaDone', B, id, PIN); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Silinemedi'); }
+    try { await gs('faturaRemove', B, id, PIN); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Silinemedi'); }
   };
   window.faturaDone = async () => {
-    if (!CUR || !confirm('Bu fatura talebi listeden kaldırılsın mı?')) return;
-    try { await gs('faturaDone', B, CUR.id, PIN); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Silinemedi'); }
+    if (!CUR || !confirm('Fatura kesildi olarak işaretlensin mi?\n\nFotoğraflardan ünvan, vergi no ve tutar okunup kaydedilir, fotoğraflar silinir.')) return;
+    if (!CUR.info) { await window.faturaRead(); }   // fotoğrafları oku (ünvan · VKN · tutar)
+    if (!CUR.info || !infoRows(CUR.info).length) { if (!confirm('Fotoğraflardan bilgi okunamadı.\n\nYine de kesildi olarak işaretlensin mi? (Fotoğraflar silinir)')) return; }
+    try { await gs('faturaDone', B, CUR.id, PIN, CUR.info || null); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Kaydedilemedi'); }
   };
-  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v107'; } catch (e) {} }, 1800);
+  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v108'; } catch (e) {} }, 1800);
 })();
 
 // ===== v107: 🧾 Fatura — yönetici ekranında anlık bildirim (rozet + üst uyarı) · otomatik WhatsApp ayarı =====
@@ -11661,7 +11682,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     unB = B;
     try {
       un = firebase.firestore().collection('cfg').doc('fatura_idx_' + B).onSnapshot(sn => {
-        items = sn.exists ? (sn.data().items || []) : [];
+        items = (sn.exists ? (sn.data().items || []) : []).filter(x => !x.done);
         const nw = items.filter(x => x.t > getSeen());
         paint(); banner(nw);
         if (nw.length && !firstSnap) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
