@@ -360,7 +360,6 @@ async function rezOk_(pin, me) {
   const d = await col('cfg').doc('rezperm_' + st.branch).get();      // yönetici yetkili seçtiyse yalnızca onlar
   if (d.exists) { if ((d.data().ids || []).indexOf(st.id) > -1) return true; throw new Error('Rezerve yetkin yok (yönetici tarafından seçilenler)'); }
   const sec = String(st.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I');      // yetkili listesi yoksa eski kural: Hostes
-  if (!/HOSTES/.test(sec)) throw new Error('Rezerve yetkin yok (sadece Hostes ve yönetici)');
   return true;
 }
 async function rezSched_(id) {
@@ -505,6 +504,10 @@ const API = {
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
       const w = await waWcSend_('✅ Test: ' + nm + ' tuvalet kontrol mesajları bu gruba gelecek.', b);
       if (w.ok) { ok = true; out.push(nm + ' tuvalet: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (w.err !== 'Tuvalet grubu ayarlı değil') out.push(nm + ' tuvalet: ' + w.err);
+    }
+    for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
+      const w = await waRezSend_('✅ Test: ' + nm + ' rezerve mesajları bu gruba gelecek.', b);
+      if (w.ok) { ok = true; out.push(nm + ' rezerve: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (!w.off) out.push(nm + ' rezerve: ' + w.err);
     }
     const g = await waGroupTest_(); if (g.ok) { ok = true; out.push(g.unknown ? 'Fatura grubu: istek gitti (yanıt okunamadı, gruba bak)' : 'Fatura grubu: gönderildi'); } else if (g.err !== 'Grup ayarlı değil') out.push('Fatura grubu: ' + g.err);
     if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
@@ -2243,7 +2246,8 @@ function pTiles(){
   t.push(['video','🎬','Videolar',"goPg('video')"]);
   t.push(['hijyen','🧼','Hijyen Belgesi',"window.open('https://www.hemba.gov.tr/egitim-detay/isimiz-temiz-projesi-yiyecek-icecek-sektorundeki-mikro-isletmeler-icin-hijyen-egitimi-43','_blank')"]);
   if (B !== 'mavi') t.push(['rlife','📱','R Life İndir',"window.open('https://apps.apple.com/app/id1672302010','_blank')"]);
-  NAVS.forEach(n=>{if(['servis','bar','rez','tip'].indexOf(n[0])>-1&&navOK(n))t.push([n[0],n[1],navLb(n),navGo(n)]);});
+  NAVS.forEach(n=>{if(['servis','bar','tip'].indexOf(n[0])>-1&&navOK(n))t.push([n[0],n[1],navLb(n),navGo(n)]);});
+  try{const rz=NAVS.find(n=>n[0]=='rez');if(rz&&navOK(rz))t.splice(3,0,[rz[0],rz[1],navLb(rz),navGo(rz)]);}catch(e){}   // Rezerve: hızlı butonların başında
   return t;
 }
 const yf=document.createElement('input');yf.type='file';yf.accept='image/*';yf.hidden=true;document.body.appendChild(yf);
@@ -3612,7 +3616,7 @@ function gmFull(){
 window.gmOnly=v=>{GMX.only=v;const e=$('gmAll');if(e)e.innerHTML=gmFull();const b=$('gmFs');if(b)b.innerHTML='<button class="'+(v?'':'on')+'" onclick="gmOnly(0)">Tüm kriterler</button><button class="'+(v?'on':'')+'" onclick="gmOnly(1)">⚠ Sadece eksikler ('+GMX.rows.filter(q=>q[6]===3&&q[2]!=null&&q[2]<100).length+')</button>';};
 
 window.__rezPerm={set:false,ids:[]};
-window.rezOK=()=>{try{if(M=='y')return true;if(M!='g')return false;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());if(!me)return false;const P=window.__rezPerm||{};if(P.set)return (P.ids||[]).indexOf(me.id)>-1;return /HOSTES/.test(String(me.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'));}catch(e){return false;}};   // yönetici seçtiyse sadece seçilenler, seçmediyse Hostes
+window.rezOK=()=>{try{if(M=='y')return true;if(M!='g')return false;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());if(!me)return false;const P=window.__rezPerm||{};if(P.set)return (P.ids||[]).indexOf(me.id)>-1;return true;}catch(e){return false;}};   // yönetici seçtiyse sadece seçilenler, seçmediyse tüm personel
 (function(){let lastB=null;
   window.rezPermLoad=force=>{const k='rezperm_'+B;let c=null;try{c=JSON.parse(localStorage.getItem(k)||'null');}catch(e){}
     if(!force&&c&&Date.now()-c.t<20*60000){window.__rezPerm=c.p||{set:false,ids:[]};return Promise.resolve();}      // kota: 20 dk önbellek
@@ -8830,7 +8834,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
     R.rows = vis; R.vis = Object.keys(TY).map(k => [TY[k][0] + ' ' + TY[k][1], TY[k][2], vis.filter(r => (r.type || 'yemekli') == k)]);
     const tb = (t, txt) => '<button id="rt_' + t + '" onclick="rezType(\'' + t + '\')" style="flex:1;border:0;border-radius:10px;padding:9px 2px;font-size:13px;font-weight:700;color:#fff;background:' + (R.type == t ? '#6366f1' : '#334155') + '">' + txt + '</button>';
     const names = ((D && D.staff) || []).filter(x => !x.off).map(x => nice(x.name)).filter((v, i, a) => a.indexOf(v) == i).sort((a, b) => a.localeCompare(b, 'tr'));
-    const form = R.form ? '<div style="background:rgba(255,255,255,.05);border-radius:12px;padding:10px;margin:8px 0"><div style="display:flex;gap:6px">' + tb('yemekli', '🍽️ Yemekli') + tb('dogum', '🎂 Doğum günü') + tb('kahvalti', '🥐 Kahvaltı') + '</div>'
+    const form = R.form ? '<div style="background:rgba(255,255,255,.05);border-radius:12px;padding:10px;margin:8px 0"><button onclick="rezScan()" style="width:100%;margin-bottom:8px;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#0ea5e9,#0369a1)">📷 Kağıttan oku (kamera)</button><div id="rz_s" style="font-size:12px;margin:-2px 0 8px;opacity:.9"></div><div style="display:flex;gap:6px">' + tb('yemekli', '🍽️ Yemekli') + tb('dogum', '🎂 Doğum günü') + tb('kahvalti', '🥐 Kahvaltı') + '</div>'
       + '<div style="display:flex;gap:8px"><div style="flex:1"><label style="' + lbl + '">Tarih</label><input id="rz_d" inputmode="numeric" maxlength="10" placeholder="GG.AA.YYYY" value="' + todayTR() + '" oninput="rezMask(this,\'d\')" style="' + inp + '"></div><div style="flex:1"><label style="' + lbl + '">Saat</label><input id="rz_t" inputmode="numeric" maxlength="5" placeholder="SS:DD" oninput="rezMask(this,\'t\')" style="' + inp + '"></div></div>'
       + '<label style="' + lbl + '">Misafir adı</label><input id="rz_g" style="' + inp + '" placeholder="Ad soyad">'
       + '<label style="' + lbl + '">Telefon</label><input id="rz_p" type="tel" inputmode="tel" style="' + inp + '" placeholder="05xx xxx xx xx">'
@@ -8876,6 +8880,37 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
   window.rezPermTog = id => { const P = window.__rezPerm || { set: false, ids: [] }, ids = (P.ids || []).slice(), k = ids.indexOf(id); if (k > -1) ids.splice(k, 1); else ids.push(id); permSave({ set: true, ids: ids }); };
   window.rezPermReset = () => { permSave({ set: false, ids: [] }); };
   window.rezUI = async () => { R.form = false; R.past = false; pop('📅 Rezerve', '<p class="sub">Yükleniyor…</p>', true); await load(); gs('rezSync', B).catch(() => {}); };
+  // 📷 Kağıda yazılan rezerve notunu kameradan okut, formu doldur
+  let scanIn = null;
+  window.rezScan = () => {
+    if (!scanIn) {
+      scanIn = document.createElement('input'); scanIn.type = 'file'; scanIn.accept = 'image/*'; scanIn.setAttribute('capture', 'environment'); scanIn.hidden = true; document.body.appendChild(scanIn);
+      scanIn.addEventListener('change', async () => {
+        const f = scanIn.files && scanIn.files[0]; scanIn.value = ''; if (!f) return;
+        const say = (t, bad) => { const e = document.getElementById('rz_s'); if (e) { e.textContent = t; e.style.color = bad ? '#fca5a5' : '#86efac'; } };
+        if (!window.__skAI || !window.__skJpeg) { say('⚠ Okuma özelliği hazır değil', true); return; }
+        say('📷 Yazı okunuyor… (10-30 sn sürebilir)');
+        try {
+          const b64 = await window.__skJpeg(f, 1600), ai = await window.__skAI();
+          const prompt = 'Bu fotoğrafta bir restoran/kafe için KAĞIDA EL YAZISIYLA (ya da basılı) yazılmış bir REZERVE notu var. Yazıdan rezerve bilgilerini oku ve SADECE JSON döndür:\n'
+            + '{"type":"yemekli, dogum veya kahvalti (yazıdan anlaşılıyorsa; doğum günü/pasta/kutlama = dogum, kahvaltı = kahvalti, diğer = yemekli; anlaşılmıyorsa null)","date":"YYYY-MM-DD (yoksa null)","time":"SS:DD 24 saat (yoksa null)","guest":"misafir adı soyadı (yoksa null)","phone":"telefon numarası, sadece rakamlar (yoksa null)","taker":"rezerveyi alan kişi (yazıyorsa, yoksa null)","note":"kalan her bilgi: kişi sayısı, masa, pasta, özel istek vb. kısa ve düzgün Türkçe (yoksa null)"}\n'
+            + 'Kurallar: Tarihler gün/ay/yıl sırasıdır (14/11 = 14 Kasım). Yıl yazmıyorsa bugünden sonraki en yakın tarihi seç. Bugünün tarihi: ' + today() + '. Saat 20.30, 2030 ya da 20:30 biçiminde yazılmış olabilir; akşam rezervelerinde 8:30 gibi yazılmışsa 24 saat biçimine çevir. Kişi sayısını "4 kişi" gibi note alanına yaz. Birden fazla rezerve varsa SADECE ilkini oku. Okuyamadığını uydurma, null yaz.';
+          const o = await ai(prompt, b64, { fast: false, ms: 45000 }) || {};
+          const set = (id, v) => { const e = document.getElementById(id); if (e && v != null && String(v).trim() !== '') { e.value = String(v).trim(); e.style.boxShadow = '0 0 0 2px #22c55e'; return true; } return false; };
+          const got = [];
+          if (o.type && TY[o.type]) { window.rezType(o.type); got.push('tür'); }
+          const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(o.date || '')); if (dm && set('rz_d', dm[3] + '.' + dm[2] + '.' + dm[1])) got.push('tarih');
+          const tm = /^(\d{1,2})[:.](\d{2})$/.exec(String(o.time || '')); if (tm && set('rz_t', ('0' + tm[1]).slice(-2) + ':' + tm[2])) got.push('saat');
+          if (set('rz_g', o.guest)) got.push('misafir');
+          const ph = String(o.phone || '').replace(/[^\d+]/g, ''); if (ph && set('rz_p', ph)) got.push('telefon');
+          if (set('rz_k', o.taker)) got.push('alan kişi');
+          if (set('rz_n', o.note)) got.push('not');
+          say(got.length ? '✓ Okundu: ' + got.join(', ') + '. Yeşil alanları kontrol edip Kaydet\'e bas.' : '⚠ Yazı okunamadı, daha net ve yakından çekmeyi dene.', !got.length);
+        } catch (e) { say('⚠ ' + ((e && e.message) || 'Okunamadı') + ' — tekrar dene.', true); }
+      });
+    }
+    scanIn.click();
+  };
   window.rezMask = (el, k) => { const d = el.value.replace(/[^\d]/g, ''); el.value = k == 'd' ? (d.length > 4 ? d.slice(0, 2) + '.' + d.slice(2, 4) + '.' + d.slice(4, 8) : d.length > 2 ? d.slice(0, 2) + '.' + d.slice(2) : d) : (d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2, 4) : d); };
   window.rezForm = () => { R.form = !R.form; render(); };
   window.rezPast = () => { R.past = !R.past; render(); };
