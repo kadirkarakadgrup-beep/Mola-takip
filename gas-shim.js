@@ -1246,7 +1246,7 @@ const API = {
   },
   async clearShift(branch, pin) {
     auth_(pin);
-    for (const x of (await allStaff_()).filter(s => s.branch === branch)) await upd_(x.id, s => { delete s.sh; delete s.shc; delete s.shd; delete s.pg; delete s.po; if (!s.secLock) { delete s.sec; delete s.ord; } });
+    for (const x of (await allStaff_()).filter(s => s.branch === branch)) await upd_(x.id, s => { delete s.sh; delete s.shc; delete s.shd; delete s.pg; delete s.po; });   // şift silinince BÖLÜM (departman) silinmez: Servis/Bar/Runner kutuları ve yetkiler bozulmasın
   },
   async resetStaff(id, pin) {
     auth_(pin);
@@ -2235,7 +2235,7 @@ let PGV='mola',PSIG='',PRQ=0,PERFSUB='';
 let BARCFG={sube:'',shops:null,staff:[],busy:false};
 function barIsBar(st){return !!st&&(/(^|\s)BAR/.test(String(st.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'))||(BARCFG.staff||[]).indexOf(st.id)>-1);}
 function repVis(){if(M=='y')return true;const st=(D&&D.staff)||[],me=st.find(x=>x.id==getMe());if(!me)return false;if(!st.some(x=>x.sec))return true;return srvOf_(me);}
-function kasaVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return !!me&&!!me.sec&&srvOf_(me);}   // Kasaföy: sadece SERVİS bölümü
+function kasaVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return !!me&&(!String(me.sec||'').trim()||srvOf_(me));}   // Kasaföy: SERVİS bölümü (departmanı boş olan da servis sayılır)
 function barVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return barIsBar(me);}
 const NV=document.createElement('div');NV.id='nv';NV.className='nv';document.querySelector('.hd').after(NV);
 try{const hd0=document.querySelector('.hd');
@@ -2267,7 +2267,7 @@ function exOK(){   // Menü Sınavı: sadece yöneticinin seçtiği kişiler (iz
   }catch(e){return false;}
 }
 function pTiles(){
-  const me=((D&&D.staff)||[]).find(x=>x.id==getMe()),srv=!!me&&!!me.sec&&srvOf_(me),hos=!!me&&/^HOSTES/.test(String(me.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'));
+  const me=((D&&D.staff)||[]).find(x=>x.id==getMe()),srv=!!me&&(!String(me.sec||'').trim()||srvOf_(me)),hos=!!me&&/^HOSTES/.test(String(me.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'));
   const t=[['mola','🕐','Mola',"goPg('mola')"],['ml','☕','Moladakiler','molaList()'],['vard','🗓️','Haftalık Şhift',"goPg('vard')"]];
   if(srv){t.push(['pprim',PRIM_I,'Primler',"perfDirect('prim')"]);t.push(['prep','📈','Ciro / Ortalama',"perfDirect('rep')"]);t.push(['gm','⭐','GM Raporu',"goPg('gm')"]);if(window.__kasaOpen)t.push(['kasa','📋','Kasaföy','myKasaUI()']);if(exOK())t.push(['exam','📝','Menü Sınavı','examUI()']);t.push(['oyun','🎮','Oyunlar','oyunlarUI()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
   if(hos){t.push(['yorumTap','⭐','Yorum Yükle','yorumPick()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
@@ -10980,7 +10980,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); const V = window.__VER || 'v112'; if (v && v.textContent !== V) v.textContent = V; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); const V = window.__VER || 'v114'; if (v && v.textContent !== V) v.textContent = V; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -11019,7 +11019,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v114'; } catch (e) {}
 })();
 
 // ===== v99: 💸 Masraf — GÜN GÜN liste · Simit/Ekmek sabit fiyat (sadece yönetici değiştirir) · eklenen ürün fiyatı sabitlenir · aylık gün gün tablo Excel =====
@@ -11305,7 +11305,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   css += '.mas-camr{display:flex;gap:8px;margin-bottom:10px}.mas-camr .mas-cam{flex:1;margin:0;padding:12px 6px;font-size:14px}.mas-pastb{background:#fee2e2;color:#b91c1c;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:4px}.mas-form input[type=date],.mas-fd input{width:100%;box-sizing:border-box;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;font-size:16px;margin-top:3px;background:#fff;color:#111}.mas-fd{display:block;font-size:12px;color:#4b5563;font-weight:700;margin:6px 0}.mas-dp{margin:0 0 0 6px;border:0;background:#0ea5e9;color:#fff;border-radius:8px;width:26px;height:24px;font-weight:800;font-size:14px;line-height:1}';
   ['v96mas', 'v98mas'].forEach(i => { const o = document.getElementById(i); if (o) o.remove(); });
   const st0 = document.createElement('style'); st0.id = 'v99mas'; st0.textContent = css; document.head.appendChild(st0);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v114'; } catch (e) {}
 })();
 
 // ===== v103: 📊 Firebase kullanımı (sadece ana yönetici) — tahmini depolama / bu cihazın okuma-yazma sayacı / performans ipuçları =====
@@ -11385,7 +11385,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     + '.fb-t{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}.fb-t th,.fb-t td{border-bottom:1px solid #e5e7eb;padding:5px 4px;text-align:left}.fb-t th{color:#6b7280;font-size:11px}.fb-btn{width:100%;margin:10px 0 4px;padding:11px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-weight:800;font-size:14px}'
     + '.fb-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fb-grid div{background:#f3f4f6;border-radius:10px;padding:8px;text-align:center;font-size:11.5px;color:#6b7280}.fb-grid b{display:block;font-size:16px;color:#111}.fb-ul{margin:4px 0 8px 18px;padding:0;font-size:12.5px;color:#374151}.fb-ul li{margin:3px 0}';
   const st = document.createElement('style'); st.id = 'v103fb'; st.textContent = css; document.head.appendChild(st);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v114'; } catch (e) {}
 })();
 
 // ===== v104: 🗑️ Bar Zayi — şablondaki BAR ZAYİ listesi, boş sayfa; gün gün giriş · aylık toplam · Excel (şablon düzeni) =====
@@ -11531,7 +11531,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     + '.zy-r{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid rgba(148,163,184,.12)}.zy-r.on{background:rgba(245,158,11,.12)}.zy-n{flex:1;min-width:0}.zy-n b{display:block;font-size:13.5px;font-weight:700}.zy-n small{display:block;color:#94a3b8;font-size:10.5px}.zy-r input{width:74px;box-sizing:border-box;text-align:center;background:#0f172a;color:#fff;border:1.5px solid #334155;border-radius:10px;padding:9px 4px;font-size:16px;font-weight:700}.zy-r input:focus{border-color:#f59e0b;outline:0}.zy-u{width:44px;font-size:11px;color:#94a3b8}'
     + '.zy-bar{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(rgba(15,23,42,0),#0f172a 40%)}.zy-bar button{width:100%;margin:0;padding:13px;border:0;border-radius:14px;background:linear-gradient(#22c55e,#15803d);color:#fff;font-size:16px;font-weight:800}';
   const st0 = document.createElement('style'); st0.id = 'v104zayi'; st0.textContent = css; document.head.appendChild(st0);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v114'; } catch (e) {}
 })();
 
 
@@ -11718,8 +11718,8 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     if (!CUR.info || !infoRows(CUR.info).length) { if (!confirm('Fotoğraflardan bilgi okunamadı.\n\nYine de kesildi olarak işaretlensin mi? (Fotoğraflar silinir)')) return; }
     try { await gs('faturaDone', B, CUR.id, PIN, CUR.info || null); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Kaydedilemedi'); }
   };
-  window.__VER = 'v112';   // v104 bloğundaki keep() bu değeri sürekli yazar; buradan güncellenir
-  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {} }, 1800);
+  window.__VER = 'v114';   // v104 bloğundaki keep() bu değeri sürekli yazar; buradan güncellenir
+  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v114'; } catch (e) {} }, 1800);
 })();
 
 // ===== v107: 🧾 Fatura — yönetici ekranında anlık bildirim (rozet + üst uyarı) · otomatik WhatsApp ayarı =====
