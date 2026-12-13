@@ -11944,3 +11944,92 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     setInterval(addRezBtn, 1200); setTimeout(addRezBtn, 700);
   });
 })();
+
+// ===== ✨ Ana sayfa: 3B görselli afiş + açık renk kutular (kaldırmak için bu bölümü sil) =====
+(function () {
+  const esc_ = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const br = () => (typeof B !== 'undefined' && B) || 'opt', adm = () => typeof M !== 'undefined' && M === 'y';
+  let items = [], got = '', last = 0, sig = '', touched = 0, ok = false;
+  const H = 'html body:not(#_a):not(#_b):not(#_c):has(#nv.pnv):not(.pgon)', N = H + ' #nv.pnv', V = H + ' #bnav';
+  const st = document.createElement('style');
+  st.textContent = H + '{background:#e6eff1!important}' + H + '::before,' + H + '::after{background:none!important}' + N + '::before{color:#47666d!important}'
+    + N + ' button{background:linear-gradient(#fff,#f7fbfc)!important;color:#24444c!important;border:0!important;border-radius:16px!important;box-shadow:0 4px 0 #c3d6da,0 10px 18px rgba(30,70,80,.18)!important;text-shadow:none!important;transition:transform .1s}'
+    + N + ' button::before,' + N + ' button::after{content:none!important}' + N + ' button:active{transform:translateY(4px);box-shadow:0 0 0 #c3d6da!important}' + N + ' button i{background:transparent!important;filter:drop-shadow(0 6px 4px rgba(0,0,0,.28))!important}'
+    + H + ' #list button.a.x{background:#fff!important;color:#24444c!important;border:0!important;box-shadow:0 4px 0 #c3d6da!important;text-shadow:none!important}' + H + ' #list button.a.x::after{content:none!important}'
+    + V + '{background:#fff!important;border:0!important;box-shadow:0 -4px 16px rgba(30,70,80,.18)!important}' + V + '::before,' + V + '::after{content:none!important}'
+    + V + ' button{background:transparent!important;color:#6f8a91!important;border:0!important;box-shadow:none!important;text-shadow:none!important}' + V + ' button::before,' + V + ' button::after{content:none!important}' + V + ' button.on{color:#a3242a!important}'
+    + '#hmAds{max-width:560px;margin:0 auto 12px}#hmAds .tr{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;perspective:900px;padding:6px 6% 16px}#hmAds .tr::-webkit-scrollbar{display:none}'
+    + '#hmAds .sl{position:relative;flex:0 0 100%;aspect-ratio:2/1;scroll-snap-align:center;border-radius:18px;overflow:hidden;background:linear-gradient(135deg,#7f1018,#c8252f);box-shadow:0 12px 18px rgba(0,0,0,.32);will-change:transform}'
+    + '#hmAds img{width:100%;height:100%;object-fit:cover;display:block}#hmAds .tx{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 12px;background:linear-gradient(transparent,rgba(0,0,0,.78));color:#fff;text-shadow:0 2px 6px #000;overflow-wrap:anywhere}#hmAds .tx b{display:block;font-size:22px;color:#ffd864}#hmAds .tx span{font-size:14px}'
+    + '#hmAds .dots{display:flex;justify-content:center;gap:5px}#hmAds .dots i{width:7px;height:7px;border-radius:7px;background:#9db3b8}#hmAds .dots i.on{width:24px;background:#a3242a}'
+    + 'html body #hmAds .ed{width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px dashed #a3242a;background:#fff;color:#a3242a;font-weight:800}';
+  document.head.appendChild(st);
+  const load = async () => {
+    const b = br(); got = b; last = Date.now(); ok = false;
+    try { const d = await col('cfg').doc('reklam_' + b).get(); items = (d.exists && d.data().items) || []; ok = true; } catch (e) {}
+    sig = '';
+  };
+  const shrink = f => new Promise((res, rej) => {
+    const im = new Image(), u = URL.createObjectURL(f);
+    im.onload = () => { let w = Math.min(900, im.width), q = .8, out; const c = document.createElement('canvas');
+      do { c.width = w; c.height = Math.round(w * im.height / im.width); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); w = Math.round(w * .85); q = Math.max(.5, q - .06); } while (out.length > 170000 && w > 200);
+      URL.revokeObjectURL(u); res(out); };
+    im.onerror = rej; im.src = u;
+  });
+  const edit = () => {
+    if (!ok) { load(); alert('Afişler henüz okunamadı, biraz sonra tekrar dene.'); return; }
+    const b = br(), L = items.map(x => ({ ...x }));
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.75);overflow:auto;padding:16px';
+    const btn = 'style="width:100%;padding:12px;margin-top:8px;border:0;border-radius:12px;font-weight:800;';
+    o.innerHTML = '<div style="background:#fff;color:#111;border-radius:18px;padding:16px;max-width:460px;margin:auto"><b>Reklam afişleri (en fazla 5)</b><div class="ls"></div><button data-a ' + btn + 'background:#e6eff1;color:#111">＋ Afiş ekle</button><p class="er" style="color:#b91c1c;font-size:13px"></p><button data-s ' + btn + 'background:#a3242a;color:#fff">Kaydet</button><button data-x ' + btn + 'background:#fff;color:#374151">Vazgeç</button></div>';
+    const ls = o.querySelector('.ls'), er = o.querySelector('.er'), inp = 'style="width:100%;box-sizing:border-box;margin-top:6px;padding:10px;font-size:15px;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px"';
+    const list = () => {
+      ls.innerHTML = '';
+      L.forEach((x, i) => {
+        const d = document.createElement('div'); d.style.cssText = 'border-top:1px solid #ddd;margin-top:10px;padding-top:6px';
+        d.innerHTML = (x.img ? '<img style="width:100%;border-radius:8px" src="' + esc_(x.img) + '">' : '') + '<input ' + inp + ' placeholder="Başlık" value="' + esc_(x.t) + '"><input ' + inp + ' placeholder="Açıklama" value="' + esc_(x.s) + '"><label style="display:block;margin-top:6px;font-size:13px">Görsel: <input type="file" accept="image/*"></label><button style="border:0;background:none;color:#b91c1c;padding:6px 0">Bu afişi sil</button>';
+        const q = d.querySelectorAll('input');
+        q[0].oninput = () => x.t = q[0].value; q[1].oninput = () => x.s = q[1].value;
+        q[2].onchange = async () => { if (!q[2].files[0]) return; try { x.img = await shrink(q[2].files[0]); er.textContent = ''; list(); } catch (e) { er.textContent = 'Görsel açılamadı, başka bir fotoğraf dene.'; } };
+        d.querySelector('button').onclick = () => { L.splice(i, 1); list(); };
+        ls.appendChild(d);
+      });
+    };
+    list();
+    o.querySelector('[data-a]').onclick = () => { if (L.length < 5) { L.push({ t: '', s: '', img: '' }); list(); } };
+    o.querySelector('[data-x]').onclick = () => o.remove();
+    o.querySelector('[data-s]').onclick = async () => {
+      const out = L.filter(x => x.t || x.s || x.img).map(x => ({ t: x.t || '', s: x.s || '', img: x.img || '' }));
+      try { await col('cfg').doc('reklam_' + b).set({ items: out }); items = out; sig = ''; o.remove(); }
+      catch (e) { er.textContent = 'Kaydedilemedi. İnterneti kontrol edip tekrar dene.'; }
+    };
+    document.body.appendChild(o);
+  };
+  const tilt = tr => {
+    const mid = tr.scrollLeft + tr.clientWidth / 2; let cur = 0, best = 1e9;
+    tr.querySelectorAll('.sl').forEach((s, i) => { const d = (s.offsetLeft - tr.offsetLeft + s.offsetWidth / 2 - mid) / (s.offsetWidth || 1), k = Math.max(-1, Math.min(1, d));
+      s.style.transform = 'rotateY(' + (-28 * k) + 'deg) scale(' + (1 - .1 * Math.abs(k)) + ')'; if (Math.abs(d) < best) { best = Math.abs(d); cur = i; } });
+    tr.dataset.i = cur; document.querySelectorAll('#hmAds .dots i').forEach((e, i) => e.classList.toggle('on', i === cur));
+  };
+  setInterval(() => {
+    const list = document.getElementById('list'); if (!list) return;
+    let box = document.getElementById('hmAds');
+    const on = typeof D !== 'undefined' && D && D.staff && !document.body.classList.contains('pgon') && list.offsetParent !== null;
+    if (!on) { if (box) box.style.display = 'none'; return; }
+    if (got !== br() || Date.now() - last > 300000) load();
+    if (!box) { box = document.createElement('div'); box.id = 'hmAds'; list.parentNode.insertBefore(box, list); sig = ''; }
+    box.style.display = '';
+    const s = br() + adm() + items.map(x => x.t + '|' + x.s + '|' + (x.img || '').length + (x.img || '').slice(-24)).join();
+    if (s === sig) return; sig = s;
+    box.innerHTML = (items.length ? '<div class="tr">' + items.map(x => '<div class="sl">' + (x.img ? '<img alt="" src="' + esc_(x.img) + '">' : '') + (x.t || x.s ? '<div class="tx"><b>' + esc_(x.t) + '</b><span>' + esc_(x.s) + '</span></div>' : '') + '</div>').join('') + '</div><div class="dots">' + items.map(() => '<i></i>').join('') + '</div>' : '')
+      + (adm() ? '<button type="button" class="ed">🖼️ Reklam afişi ekle / düzenle</button>' : '');
+    const e = box.querySelector('.ed'); if (e) e.onclick = edit;
+    const tr = box.querySelector('.tr'); if (tr) { tr.onscroll = () => tilt(tr); tr.ontouchstart = () => touched = Date.now(); tilt(tr); }
+  }, 700);
+  setInterval(() => {
+    const tr = document.querySelector('#hmAds .tr'); if (!tr || document.hidden || items.length < 2 || Date.now() - touched < 8000) return;
+    const s = tr.children[(Number(tr.dataset.i || 0) + 1) % items.length];
+    tr.scrollTo({ left: s.offsetLeft - tr.offsetLeft - (tr.clientWidth - s.offsetWidth) / 2, behavior: 'smooth' });
+  }, 5000);
+})();
