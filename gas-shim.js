@@ -493,19 +493,20 @@ const API = {
     const ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(); if (d.exists) await ix.set({ items: (d.data().items || []).filter(x => x.id !== id) });
     return 'ok';
   },
-  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key, gOn: !!c.gOn, gId: c.gId || '', gChat: c.gChat || '', gHost: c.gHost || '', gMedia: c.gMedia || '', gWcB: Object.assign({ opt: c.gWc || '' }, c.gWcB || {}), gWcOn: !!c.gWcOn, gRezB: Object.assign({}, c.gRezB || {}), gRezOn: !!c.gRezOn, hasGTok: !!c.gTok }; },
-  async faturaWaSet(pin, gid, gtok, gchat, ghost, gon, gmedia, gwo, gwm, gwon, gro, grm, gron) {
+  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key, gOn: !!c.gOn, gId: c.gId || '', gChat: c.gChat || '', gHost: c.gHost || '', gMedia: c.gMedia || '', gWcB: Object.assign({ opt: c.gWc || '' }, c.gWcB || {}), gWcOn: !!c.gWcOn, gRezB: Object.assign({}, c.gRezB || {}), gRezOn: !!c.gRezOn, gPosB: Object.assign({}, c.gPosB || {}), gPosOn: !!c.gPosOn, hasGTok: !!c.gTok }; },
+  async faturaWaSet(pin, gid, gtok, gchat, ghost, gon, gmedia, gwo, gwm, gwon, gro, grm, gron, gpo, gpm, gpon) {
     own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
     gid = String(gid || '').replace(/[^\d]/g, '').slice(0, 20) || c.gId || '';
     gtok = String(gtok || '').trim().slice(0, 100) || c.gTok || '';
     const chk = (x, n) => { x = String(x || '').trim().slice(0, 60); if (x && !/^[\d-]+@g\.us$/.test(x)) throw new Error(n + ' grup kimliği 1203…@g.us biçiminde olmalı'); return x; };
-    gchat = chk(gchat, 'Fatura'); gwo = chk(gwo, 'Optimum tuvalet'); gwm = chk(gwm, 'Mavi Bahçe tuvalet'); gro = chk(gro, 'Optimum rezerve'); grm = chk(grm, 'Mavi Bahçe rezerve');
+    gchat = chk(gchat, 'Fatura'); gwo = chk(gwo, 'Optimum tuvalet'); gwm = chk(gwm, 'Mavi Bahçe tuvalet'); gro = chk(gro, 'Optimum rezerve'); grm = chk(grm, 'Mavi Bahçe rezerve'); gpo = chk(gpo, 'Optimum posta'); gpm = chk(gpm, 'Mavi Bahçe posta');
     ghost = String(ghost || '').trim().replace(/\/+$/, '').slice(0, 80); if (ghost && !/^https:\/\/[\w.-]+$/.test(ghost)) throw new Error('API adresi https://… biçiminde olmalı');
     gmedia = String(gmedia || '').trim().replace(/\/+$/, '').slice(0, 80); if (gmedia && !/^https:\/\/[\w.-]+$/.test(gmedia)) throw new Error('Dosya adresi https://… biçiminde olmalı');
     if (gon && (!gid || !gtok || !gchat)) throw new Error('Fatura grubu için instance no, token ve grup kimliği gerekli');
     if (gwon && (!gid || !gtok || !(gwo || gwm))) throw new Error('Tuvalet mesajı için instance no, token ve en az bir tuvalet grubu gerekli');
     if (gron && (!gid || !gtok || !(gro || grm))) throw new Error('Rezerve mesajı için instance no, token ve en az bir rezerve grubu gerekli');
-    await col('cfg').doc('fatura_wa').set({ phone: '', key: '', on: false, gId: gid, gTok: gtok, gChat: gchat, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: '', gWcB: { opt: gwo, mavi: gwm }, gWcOn: !!gwon, gRezB: { opt: gro, mavi: grm }, gRezOn: !!gron }); return 'ok';
+    if (gpon && (!gid || !gtok || !(gpo || gpm))) throw new Error('Posta mesajı için instance no, token ve en az bir posta grubu gerekli');
+    await col('cfg').doc('fatura_wa').set({ phone: '', key: '', on: false, gId: gid, gTok: gtok, gChat: gchat, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: '', gWcB: { opt: gwo, mavi: gwm }, gWcOn: !!gwon, gRezB: { opt: gro, mavi: grm }, gRezOn: !!gron, gPosB: { opt: gpo, mavi: gpm }, gPosOn: !!gpon }); return 'ok';
   },
   async faturaWaGroups(pin, gid, gtok, ghost) {   // Green API'deki gruplarını listele (ayar ekranında seçmek için)
     own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
@@ -7114,13 +7115,13 @@ function postaDraw() {
     + (inf && !inf.cov ? '<div class="hot" style="margin:8px 0;text-align:left">⚠ Bu tarih yüklü vardiya haftasının (<b>' + f(inf.from) + ' – ' + f(inf.to) + '</b>) dışında.</div>' : '')
     + '<p class="sub" style="margin:4px 2px 10px">Postalar sabit. Her postanın karşısına o gün çalışan personeli seç. Garsonlar kendi postasını uygulamada görür.</p>'
     + PL.map((p, i) => '<div class="prow"><b class="ptag">' + esc(p) + '</b><select class="psel" data-i="' + i + '" onchange="postaPut(' + i + ',this.value)">' + opt(p) + '</select></div>').join('')
-    + '<div id="pmsg" class="svst"></div><button class="a an" style="width:100%;margin-top:6px" onclick="postaAuto()">🎲 Haftalık otomatik dağıt (servis)</button><button class="a ed" style="width:100%;margin-top:6px" onclick="postaPerf()">📊 Posta ciro / ortalama</button><button class="a x" style="width:100%;margin-top:6px" onclick="postaEditList()">✏️ Posta listesini düzenle</button><button class="a an" style="width:100%;margin-top:8px" onclick="postaShare()">🖼 WhatsApp görseli oluştur</button><button class="a x" style="width:100%;margin-top:8px" onclick="postaClear()">Bu günü temizle</button>';
+    + '<div id="pmsg" class="svst"></div><button class="a an" style="width:100%;margin-top:6px" onclick="postaAuto()">🎲 Haftalık otomatik dağıt (servis)</button><button class="a ed" style="width:100%;margin-top:6px" onclick="postaPerf()">📊 Posta ciro / ortalama</button><button class="a x" style="width:100%;margin-top:6px" onclick="postaEditList()">✏️ Posta listesini düzenle</button><button class="a an" style="width:100%;margin-top:8px" onclick="postaShare()">🖼 WhatsApp görseli oluştur</button><button class="a an" style="width:100%;margin-top:6px" onclick="postaGroupNow()">📲 Gruba şimdi gönder</button><button class="a x" style="width:100%;margin-top:8px" onclick="postaClear()">Bu günü temizle</button>';
 }
 window.postaPut = (i, id) => {
   const p = PL[i]; if (id) { Object.keys(PA).forEach(k => { if (PA[k] == id && k != p) delete PA[k]; }); PA[p] = id; } else delete PA[p];
   document.querySelectorAll('.psel').forEach(el => { const q = PL[+el.dataset.i]; el.innerHTML = window.__postaOpt(q); el.value = PA[q] || ''; });
   pgMsg('Kaydediliyor…'); clearTimeout(PT);
-  PT = setTimeout(async () => { try { await gs('savePosta', B, PD, PA, PIN); pgMsg('✓ Kaydedildi'); } catch (e) { pgMsg('⚠ ' + (e && e.message || 'Kaydedilemedi')); } }, 400);
+  PT = setTimeout(async () => { try { await gs('savePosta', B, PD, PA, PIN); pgMsg('✓ Kaydedildi'); window.postaGrpSched && window.postaGrpSched(PD); } catch (e) { pgMsg('⚠ ' + (e && e.message || 'Kaydedilemedi')); } }, 400);
 };
 // ---- Haftalık otomatik posta dağıtımı (yalnızca servis personeli) ----
 function hungarian(a) {      // en küçük maliyetli atama (n×n); ans[satır] = sütun
@@ -7205,12 +7206,13 @@ window.postaAuto = () => {
       } catch (e) {}
       const plan = postaPlan(days, PL, last0, {}, prev);      // G1 sabit değil: herkese eşit dağılır
       for (const d of dates) if (days.find(x => x.d == d).staff.length) await gs('savePosta', B, d, plan[d] || {}, PIN);
+      let gnote = ''; try { const gr = await window.postaGroupSend(dates.filter(d => days.find(x => x.d == d).staff.length), true); gnote = gr.off ? '' : gr.ok ? ' 📲 Gruba gönderildi (' + gr.sent + ' gün).' : ' ⚠ Gruba gönderilemedi: ' + gr.err; } catch (e) {}
       const nm = {}, work = {}, inv = {}; days.forEach(x => { work[x.d] = {}; x.staff.forEach(s => { nm[s.id] = s; work[x.d][s.id] = 1; }); });
       dates.forEach(d => { inv[d] = {}; Object.keys(plan[d] || {}).forEach(k => { inv[d][plan[d][k]] = k; }); });
       const ids = Object.keys(nm).sort((x, y) => (nm[x].ord || 1e9) - (nm[y].ord || 1e9) || nm[x].name.localeCompare(nm[y].name, 'tr')), GK = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
       const head = '<tr><th class="l">Ad Soyad</th>' + dates.map(d => '<th>' + GK[new Date(d + 'T00:00:00Z').getUTCDay()] + '<br><small>' + f(d) + '</small></th>').join('') + '</tr>';
       const rows = ids.map(id => '<tr><td class="l"><b>' + esc(nice(nm[id].name)) + '</b></td>' + dates.map(d => '<td>' + (work[d][id] ? (inv[d][id] ? '<b>' + esc(inv[d][id]) + '</b>' : '—') : '<span style="opacity:.35">·</span>') + '</td>').join('') + '</tr>').join('');
-      pop('🎲 Haftalık posta dağılımı', '<div style="overflow:auto"><table class="xl xl2">' + head + rows + '</table></div><p class="sub" style="margin:8px 2px;line-height:1.5">· = o gün çalışmıyor · — = o gün postası yok. Kaydedildi ✓ Garsonlar kendi postasını ana ekranda görür.</p>'
+      pop('🎲 Haftalık posta dağılımı', '<div style="overflow:auto"><table class="xl xl2">' + head + rows + '</table></div><p class="sub" style="margin:8px 2px;line-height:1.5">· = o gün çalışmıyor · — = o gün postası yok. Kaydedildi ✓ Garsonlar kendi postasını ana ekranda görür.' + gnote + '</p>'
         + '<div style="display:flex;gap:8px;margin-top:8px"><button class="a an" style="flex:1" onclick="postaAuto()">🔁 Yeniden dağıt</button><button class="a ed" style="flex:1" onclick="postaUI(PD)">← Postalara dön</button></div>', true);
       $('mo').textContent = 'Kapat'; $('mc').style.display = 'none';
     } catch (e) { msg('Dağıtım kaydedilemedi: ' + (e && e.message || e)); }
@@ -7376,6 +7378,59 @@ window.postaShare = async function () {
   pop('🖼 Posta görseli', '<img src="' + url + '" style="width:100%;border-radius:12px"><div class="shg" style="margin-top:10px"><a class="a an" href="' + url + '" download="postalar_' + PD + '.png">⬇ Görseli indir</a></div><p class="sub" style="margin:8px 2px;line-height:1.5">Görsele uzun basıp kaydedebilir ya da WhatsApp\'a paylaşabilirsin.</p>', true);
   $('mo').textContent = 'Kapat';
 };
+window.postaGroupSend = async function (dates, auto) {      // postaları WhatsApp grubuna görsel olarak gönderir (Green API)
+  try {
+    const c = await gaCfg_(), gid = (c.gPosB && c.gPosB[B]) || '';
+    if (!c.gPosOn || !gid || !c.gId || !c.gTok) return { ok: false, off: true, sent: 0 };
+    let hs = {}; try { const dd = await col('cfg').doc('posta_sent_' + B).get(); hs = dd.exists ? dd.data() : {}; } catch (e) {}
+    const pl = (await gs('getPostaList', B)) || []; let sent = 0, skip = 0, err = '';
+    for (const d of dates) {
+      const r = await gs('getPosta', B, d), m = (r && r.m) || {}, wk = {};
+      stfX().forEach(s => { const sh = window.shiftOf(s, d); if (sh) wk[s.id] = { s: s, sh: sh }; });
+      const data = pl.filter(p => m[p] && wk[m[p]]).map(p => { const x = wk[m[p]], t = pgT(x.sh); return { name: nice(x.s.name), a: t[0], b: t[1], p: p }; });
+      if (!data.length) continue;
+      const h = String(data.map(x => x.p + x.name + x.a + x.b).join('|').split('').reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7));
+      if (auto && hs[d] === h) { skip++; continue; }       // aynı posta zaten gönderilmiş
+      const cv = postaCanvas(data, d), blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+      const res = await waGroupFile_(Object.assign({}, c, { gChat: gid }), blob, 'postalar_' + d + '.png', '📋 Postalar · ' + pgLbl(d) + ' · ' + BR[B]);
+      if (res && res.ok) { sent++; hs[d] = h; try { await col('cfg').doc('posta_sent_' + B).set({ [d]: h }, { merge: true }); } catch (e) {} } else { err = (res && res.err) || 'Gönderilemedi'; break; }
+      await new Promise(ok => setTimeout(ok, 700));
+    }
+    return { ok: !err, sent: sent, skip: skip, err: err };
+  } catch (e) { return { ok: false, sent: 0, err: (e && e.message) || 'hata' }; }
+};
+let postaGT = null;
+window.postaGrpSched = d => { clearTimeout(postaGT); postaGT = setTimeout(() => { window.postaGroupSend([d], true); }, 90000); };      // elle değişiklik: 90 sn sakin kalınca gönder
+window.postaGroupNow = async function () {
+  pgMsg('⏳ Gruba gönderiliyor…');
+  const r = await window.postaGroupSend([PD], false);
+  pgMsg(r.off ? '⚠ Posta grubu ayarlı değil (Fatura › Otomatik WhatsApp › Posta grupları)' : r.ok ? '✓ Gruba gönderildi' : '⚠ ' + (r.err || (r.sent ? '' : 'Gönderilecek posta yok')));
+};
+// ---- 🌅 Her sabah 08:00: o günün postası gruba (08:00'den sonra uygulamayı açan İLK cihaz gönderir; çift gönderimi Firestore kilidi önler) ----
+const pmKey = () => 'pm_' + B;
+const postaMorning = async () => {
+  try {
+    if (document.hidden || !(typeof D != 'undefined' && D && D.staff && D.staff.length) || typeof window.shiftOf != 'function') return;
+    const today = istIso2(0), hh = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hour12: false }).format(new Date());
+    if (hh < 8) return;                                                  // 08:00'den önce gönderme
+    let st = {}; try { st = JSON.parse(localStorage.getItem(pmKey()) || '{}'); } catch (e) {}
+    if (st.done === today) return;                                       // bu cihaz bugün zaten gönderildiğini biliyor
+    if (st.d === today && ((st.n || 0) >= 4 || Date.now() - (st.t || 0) < 20 * 60000)) return;   // en fazla günde 4 deneme, 20 dk arayla
+    st = { d: today, n: st.d === today ? (st.n || 0) + 1 : 1, t: Date.now(), done: '' };
+    const save = () => { try { localStorage.setItem(pmKey(), JSON.stringify(st)); } catch (e) {} }; save();
+    const c = await gaCfg_(), gid = (c.gPosB && c.gPosB[B]) || '';
+    if (!c.gPosOn || !gid || !c.gId || !c.gTok) return;
+    const ref = col('cfg').doc('posta_morning_' + B), cur = await ref.get();
+    if (cur.exists && cur.data().day === today) { st.done = today; save(); return; }          // başka cihaz göndermiş
+    const r0 = await gs('getPosta', B, today); if (!r0 || !r0.m || !Object.keys(r0.m).length) return;   // bugünün postası henüz yazılmamış: sonra tekrar bak
+    const claimed = await db.runTransaction(async tx => { const d = await tx.get(ref), x = d.exists ? d.data() : {}; if (x.day === today) return false; tx.set(ref, { day: today, t: Date.now() }); return true; });
+    if (!claimed) { st.done = today; save(); return; }
+    const r = await window.postaGroupSend([today], false);
+    if (r && r.ok && r.sent > 0) { st.done = today; save(); }
+    else { try { await ref.set({ day: '', t: Date.now(), err: (r && r.err) || 'gönderilemedi' }); } catch (e) {} }   // başarısız: kilidi aç, başka cihaz / sonraki deneme tekrar denesin
+  } catch (e) {}
+};
+setTimeout(postaMorning, 20000); setInterval(postaMorning, 60000);
 const stP = document.createElement('style');
 stP.textContent = '.prow{display:flex;gap:8px;align-items:center;margin:0 0 8px}.prow .pck{flex:1 1 auto;display:flex;gap:10px;align-items:center;min-width:0;font-weight:700;font-size:15px}.prow .pck input{width:22px!important;height:22px!important;min-width:22px!important;flex:none!important;padding:0!important;margin:0!important}.prow .pck span{display:block;line-height:1.2;min-width:0;word-break:break-word}.prow .pck small{display:block;color:#94a3b8;font-weight:600;font-size:12px;margin-top:2px;white-space:nowrap}.prow .pin{width:92px!important;min-width:92px!important;flex:none!important;padding:11px 6px!important;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:16px;text-align:center;text-transform:uppercase}';
 document.head.appendChild(stP);
@@ -10925,7 +10980,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 `;
   const old = document.getElementById('v84hdr'); if (old) old.remove();
   const st = document.createElement('style'); st.id = 'v84hdr'; st.textContent = css; document.head.appendChild(st);
-  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); const V = window.__VER || 'v110'; if (v && v.textContent !== V) v.textContent = V; } catch (e) {} };
+  const keep = () => { try { if (!st.parentNode) document.head.appendChild(st); const v = document.querySelector('.vt'); const V = window.__VER || 'v112'; if (v && v.textContent !== V) v.textContent = V; } catch (e) {} };
   keep(); setInterval(keep, 1500);
 })();
 
@@ -10964,7 +11019,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const css = '#regReqBar{display:block;width:calc(100% - 24px);margin:0 12px 10px;padding:12px;border:2px solid #e9c46a;border-radius:16px;background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;font-weight:800;font-size:14px;box-shadow:0 4px 0 #450a0a,0 8px 14px rgba(0,0,0,.5)}';
   const st = document.createElement('style'); st.id = 'v90reg'; st.textContent = css; document.head.appendChild(st);
   setInterval(() => { if (!on()) { if (LIST.length || last) { LIST = []; last = 0; } paint(); return; } paint(); if (Date.now() - last > 20000) fetchList(); }, 2000);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v110'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {}
 })();
 
 // ===== v99: 💸 Masraf — GÜN GÜN liste · Simit/Ekmek sabit fiyat (sadece yönetici değiştirir) · eklenen ürün fiyatı sabitlenir · aylık gün gün tablo Excel =====
@@ -11250,7 +11305,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   css += '.mas-camr{display:flex;gap:8px;margin-bottom:10px}.mas-camr .mas-cam{flex:1;margin:0;padding:12px 6px;font-size:14px}.mas-pastb{background:#fee2e2;color:#b91c1c;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:4px}.mas-form input[type=date],.mas-fd input{width:100%;box-sizing:border-box;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px;font-size:16px;margin-top:3px;background:#fff;color:#111}.mas-fd{display:block;font-size:12px;color:#4b5563;font-weight:700;margin:6px 0}.mas-dp{margin:0 0 0 6px;border:0;background:#0ea5e9;color:#fff;border-radius:8px;width:26px;height:24px;font-weight:800;font-size:14px;line-height:1}';
   ['v96mas', 'v98mas'].forEach(i => { const o = document.getElementById(i); if (o) o.remove(); });
   const st0 = document.createElement('style'); st0.id = 'v99mas'; st0.textContent = css; document.head.appendChild(st0);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v110'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {}
 })();
 
 // ===== v103: 📊 Firebase kullanımı (sadece ana yönetici) — tahmini depolama / bu cihazın okuma-yazma sayacı / performans ipuçları =====
@@ -11330,7 +11385,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     + '.fb-t{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}.fb-t th,.fb-t td{border-bottom:1px solid #e5e7eb;padding:5px 4px;text-align:left}.fb-t th{color:#6b7280;font-size:11px}.fb-btn{width:100%;margin:10px 0 4px;padding:11px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-weight:800;font-size:14px}'
     + '.fb-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fb-grid div{background:#f3f4f6;border-radius:10px;padding:8px;text-align:center;font-size:11.5px;color:#6b7280}.fb-grid b{display:block;font-size:16px;color:#111}.fb-ul{margin:4px 0 8px 18px;padding:0;font-size:12.5px;color:#374151}.fb-ul li{margin:3px 0}';
   const st = document.createElement('style'); st.id = 'v103fb'; st.textContent = css; document.head.appendChild(st);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v110'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {}
 })();
 
 // ===== v104: 🗑️ Bar Zayi — şablondaki BAR ZAYİ listesi, boş sayfa; gün gün giriş · aylık toplam · Excel (şablon düzeni) =====
@@ -11476,7 +11531,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     + '.zy-r{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid rgba(148,163,184,.12)}.zy-r.on{background:rgba(245,158,11,.12)}.zy-n{flex:1;min-width:0}.zy-n b{display:block;font-size:13.5px;font-weight:700}.zy-n small{display:block;color:#94a3b8;font-size:10.5px}.zy-r input{width:74px;box-sizing:border-box;text-align:center;background:#0f172a;color:#fff;border:1.5px solid #334155;border-radius:10px;padding:9px 4px;font-size:16px;font-weight:700}.zy-r input:focus{border-color:#f59e0b;outline:0}.zy-u{width:44px;font-size:11px;color:#94a3b8}'
     + '.zy-bar{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(rgba(15,23,42,0),#0f172a 40%)}.zy-bar button{width:100%;margin:0;padding:13px;border:0;border-radius:14px;background:linear-gradient(#22c55e,#15803d);color:#fff;font-size:16px;font-weight:800}';
   const st0 = document.createElement('style'); st0.id = 'v104zayi'; st0.textContent = css; document.head.appendChild(st0);
-  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v110'; } catch (e) {}
+  try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {}
 })();
 
 
@@ -11663,8 +11718,8 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     if (!CUR.info || !infoRows(CUR.info).length) { if (!confirm('Fotoğraflardan bilgi okunamadı.\n\nYine de kesildi olarak işaretlensin mi? (Fotoğraflar silinir)')) return; }
     try { await gs('faturaDone', B, CUR.id, PIN, CUR.info || null); CUR = null; await window.faturaAdminUI(); } catch (e) { alert((e && e.message) || 'Kaydedilemedi'); }
   };
-  window.__VER = 'v110';   // v104 bloğundaki keep() bu değeri sürekli yazar; buradan güncellenir
-  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v110'; } catch (e) {} }, 1800);
+  window.__VER = 'v112';   // v104 bloğundaki keep() bu değeri sürekli yazar; buradan güncellenir
+  setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v112'; } catch (e) {} }, 1800);
 })();
 
 // ===== v107: 🧾 Fatura — yönetici ekranında anlık bildirim (rozet + üst uyarı) · otomatik WhatsApp ayarı =====
@@ -11731,7 +11786,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   window.faturaAdminUI = function () { markSeen(); return o.apply(this, arguments); };
 
   // ---------- Ana yönetici: otomatik WhatsApp ayarı ----------
-  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gHost: '', gMedia: '', gWcB: {}, gWcOn: false, gRezB: {}, gRezOn: false, pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
+  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gHost: '', gMedia: '', gWcB: {}, gWcOn: false, gRezB: {}, gRezOn: false, gPosB: {}, gPosOn: false, pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
   const drawWa = () => {
     const m = mf(); if (!m) return;
     const T = (k, d) => WA.t[k] != null ? WA.t[k] : d, S = 'width:100%;box-sizing:border-box;margin-bottom:8px';
@@ -11748,6 +11803,8 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       + wc('fw_gwo', '📍 Optimum', T('gwo', (WA.gWcB || {}).opt), 'wc_opt') + wc('fw_gwm', '📍 Mavi Bahçe', T('gwm', (WA.gWcB || {}).mavi), 'wc_mavi') + CK('fw_gwon', WA.gWcOn, 'Tuvalet mesajlarını gruplara gönder')
       + '<div style=\"font-weight:800;margin:14px 0 2px\">📅 Rezerve grupları</div><p class=\"sub\" style=\"margin:0 0 4px;line-height:1.5\">Yeni rezerve kaydedilince o şubenin grubuna mesaj gider. Grubu boş olan şubeye mesaj gitmez.</p>'
       + wc('fw_gro', '📍 Optimum', T('gro', (WA.gRezB || {}).opt), 'rz_opt') + wc('fw_grm', '📍 Mavi Bahçe', T('grm', (WA.gRezB || {}).mavi), 'rz_mavi') + CK('fw_gron', WA.gRezOn, 'Rezerve mesajlarını gruplara gönder')
+      + '<div style="font-weight:800;margin:14px 0 2px">📋 Posta grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her sabah 08:00\'den sonra uygulamayı açan ilk cihaz o günün postasını gruba gönderir. Ayrıca haftalık posta dağıtımı yapılınca ve bir günün postası değiştirilince (yaklaşık 90 sn sonra, değişmediyse tekrar göndermez) o şubenin grubuna posta görseli otomatik gider. Grubu boş olan şubeye gitmez.</p>'
+      + wc('fw_gpo', '📍 Optimum', T('gpo', (WA.gPosB || {}).opt), 'ps_opt') + wc('fw_gpm', '📍 Mavi Bahçe', T('gpm', (WA.gPosB || {}).mavi), 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder')
       + (WA.groups.length ? '<div style="font-weight:800;margin:10px 0 6px">Grubunu seç:</div><div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
       + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
       + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
@@ -11759,10 +11816,10 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     try { Object.assign(WA, await gs('faturaWaGet', PIN)); } catch (e) { WA.msg = (e && e.message) || 'Yüklenemedi'; }
     drawWa();
   };
-  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm'), gro: g('fw_gro'), grm: g('fw_grm') }; };
+  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm'), gro: g('fw_gro'), grm: g('fw_grm'), gpo: g('fw_gpo'), gpm: g('fw_gpm') }; };
   window.faturaWaSave = async () => {
     const ck = id => !!(document.getElementById(id) || {}).checked, v = waRead(); WA.t = v;
-    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, v.gc, v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron')); Object.assign(WA, await gs('faturaWaGet', PIN)); WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
+    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, v.gc, v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron'), v.gpo, v.gpm, ck('fw_gpon')); Object.assign(WA, await gs('faturaWaGet', PIN)); WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Kaydedilemedi'; WA.ok = false; }
     drawWa();
   };
@@ -11773,7 +11830,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     catch (e) { WA.msg = (e && e.message) || 'Gruplar alınamadı'; WA.ok = false; }
     drawWa();
   };
-  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; const k = WA.pick === 'wc_opt' ? 'gwo' : WA.pick === 'wc_mavi' ? 'gwm' : WA.pick === 'rz_opt' ? 'gro' : WA.pick === 'rz_mavi' ? 'grm' : 'gc'; WA.t = Object.assign({}, WA.t, { [k]: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
+  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; const k = WA.pick === 'wc_opt' ? 'gwo' : WA.pick === 'wc_mavi' ? 'gwm' : WA.pick === 'rz_opt' ? 'gro' : WA.pick === 'rz_mavi' ? 'grm' : WA.pick === 'ps_opt' ? 'gpo' : WA.pick === 'ps_mavi' ? 'gpm' : 'gc'; WA.t = Object.assign({}, WA.t, { [k]: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
   window.faturaWaTest = async () => {
     try { const r = await gs('faturaWaTest', PIN); WA.msg = (r && r !== 'ok' ? r + '. ' : '') + 'Test isteği gönderildi. 1-2 dakika içinde WhatsApp\'a düşmezse ayarları kontrol et. (Önce Kaydet’e bas.)'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Gönderilemedi'; WA.ok = false; }
