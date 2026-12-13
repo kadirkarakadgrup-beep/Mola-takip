@@ -11944,3 +11944,71 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     setInterval(addRezBtn, 1200); setTimeout(addRezBtn, 700);
   });
 })();
+
+// ===== 📣 Ana sayfa: kayan duyuru afişi =====
+(function () {
+  const esc_ = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const br = () => (typeof B !== 'undefined' && B) || 'opt', adm = () => typeof M !== 'undefined' && M === 'y';
+  let items = [], got = '', at = 0, sig = '', last = 0;
+  const st = document.createElement('style');
+  st.textContent = '#hmAds{max-width:560px;margin:0 auto 12px}#hmAds .tr{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:20px}#hmAds .tr::-webkit-scrollbar{display:none}'
+    + '#hmAds .sl{flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;min-height:170px;padding:22px;display:flex;flex-direction:column;justify-content:center;gap:8px;background:linear-gradient(135deg,#111216 40%,#7f1018);color:#fff;border-left:8px solid #e8b84b;overflow-wrap:anywhere}'
+    + '#hmAds .sl b{font-size:24px;line-height:1.15}#hmAds .sl span{font-size:15px;line-height:1.4;color:#fde9b4}#hmAds .dots{display:flex;justify-content:center;gap:6px;padding:8px}#hmAds .dots i{width:8px;height:8px;border-radius:8px;background:#8b8f98}#hmAds .dots i.on{width:34px;background:#e8b84b}'
+    + 'html body #hmAds .ed{width:100%;margin-bottom:10px;padding:10px;border-radius:12px;border:1px dashed #e8b84b;background:transparent;color:#e8b84b;font-weight:800}';
+  document.head.appendChild(st);
+  const load = async () => {
+    const b = br(); got = b; last = Date.now();
+    try { const d = await col('cfg').doc('reklam_' + b).get(); items = (d.exists && d.data().items) || []; } catch (e) {}
+    sig = '';
+  };
+  const edit = () => {
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px';
+    o.innerHTML = '<div style="background:#fff;color:#111;border-radius:18px;padding:16px;width:100%;max-width:460px"><b>Ana sayfa yazıları</b><p style="font-size:13px;margin:8px 0">Her satır bir afiş olur. Başlık ve açıklamayı | ile ayır.<br>Örnek: Yılbaşı menüsü | Misafirlere önermeyi unutmayın</p><textarea rows="8" style="width:100%;box-sizing:border-box;font-size:15px;background:#fff;color:#111"></textarea><p class="er" style="color:#b91c1c;font-size:13px"></p><button data-s style="width:100%;padding:13px;border:0;border-radius:12px;background:#a3242a;color:#fff;font-weight:800">Kaydet</button><button data-x style="width:100%;padding:11px;border:0;background:transparent;color:#374151">Vazgeç</button></div>';
+    const ta = o.querySelector('textarea'), b = br();
+    ta.value = items.map(x => x.t + (x.s ? ' | ' + x.s : '')).join('\n');
+    o.querySelector('[data-x]').onclick = () => o.remove();
+    o.querySelector('[data-s]').onclick = async () => {
+      const L = ta.value.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 10).map(l => { const p = l.split('|'); return { t: p.shift().trim(), s: p.join('|').trim() }; });
+      try { await col('cfg').doc('reklam_' + b).set({ items: L }); items = L; at = 0; sig = ''; o.remove(); draw(); }
+      catch (e) { o.querySelector('.er').textContent = 'Kaydedilemedi. İnterneti kontrol edip tekrar dene.'; }
+    };
+    document.body.appendChild(o);
+  };
+  const draw = () => {
+    const list = document.getElementById('list'); if (!list) return;
+    let box = document.getElementById('hmAds');
+    const on = typeof D !== 'undefined' && D && D.staff && !document.body.classList.contains('pgon') && list.style.display !== 'none' && list.offsetParent !== null && !document.getElementById('lgn')?.offsetParent;
+    if (!on) { if (box) box.style.display = 'none'; return; }
+    if (got !== br() || Date.now() - last > 300000) load();
+    if (!box) { box = document.createElement('div'); box.id = 'hmAds'; list.parentNode.insertBefore(box, list); sig = ''; }
+    box.style.display = '';
+    const s = JSON.stringify([items, adm()]); if (s === sig) return; sig = s;
+    box.innerHTML = (items.length ? '<div class="tr">' + items.map(x => '<div class="sl"><b>' + esc_(x.t) + '</b>' + (x.s ? '<span>' + esc_(x.s) + '</span>' : '') + '</div>').join('') + '</div><div class="dots">' + items.map((x, i) => '<i' + (i ? '' : ' class="on"') + '></i>').join('') + '</div>' : '')
+      + (adm() ? '<button type="button" class="ed">✏️ Afiş yazılarını düzenle</button>' : '')
+      ;
+    const e = box.querySelector('.ed'); if (e) e.onclick = edit;
+    const tr = box.querySelector('.tr'); at = 0;
+    if (tr) tr.onscroll = () => { at = Math.round(tr.scrollLeft / (tr.clientWidth || 1)); box.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === at)); };
+  };
+  setInterval(draw, 700);
+  setInterval(() => { const tr = document.querySelector('#hmAds .tr'); if (tr && !document.hidden && items.length > 1) tr.scrollTo({ left: ((at + 1) % items.length) * tr.clientWidth, behavior: 'smooth' }); }, 5000);
+})();
+
+// ===== ☀️ Personel ana sayfası: açık zemin, beyaz kutular, solda renkli ikon şeridi =====
+(function () {
+  const H = 'html body:not(#_a):not(#_b):not(#_c):has(#nv.pnv):not(.pgon)', N = H + ' #nv.pnv', V = H + ' #bnav';
+  const st = document.createElement('style');
+  st.textContent = 'html:has(#nv.pnv):has(body:not(.pgon)),' + H + '{background:#f4f5f9!important}' + H + '::before,' + H + '::after{background:none!important}'
+    + N + '{grid-template-columns:1fr 1fr!important;gap:10px!important}' + N + '::before{color:#4b5563!important;letter-spacing:.02em}'
+    + N + ' button{position:relative!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;min-height:64px!important;padding:0!important;gap:0!important;background:#fff!important;color:#1f2937!important;border:0!important;border-radius:14px!important;box-shadow:0 3px 10px rgba(17,24,39,.13)!important;text-shadow:none!important;text-align:left!important;font-size:13px!important;font-weight:700!important;line-height:1.25!important;overflow:hidden!important}'
+    + N + ' button::before,' + N + ' button::after{content:none!important}'
+    + N + ' button i{width:54px!important;height:auto!important;min-height:64px!important;flex:none!important;align-self:stretch!important;margin:0 10px 0 0!important;border-radius:0!important;background:#a3242a!important;display:grid!important;place-items:center!important;font-size:26px!important;filter:none!important}'
+    + N + ' button i + *:not(.bdg){align-self:center}' + N + ' button{align-content:center}'
+    + N + ' button .bdg{position:absolute!important;top:6px!important;right:6px!important}'
+    + H + ' #list button.a.x{background:#fff!important;color:#a3242a!important;border:1px solid #e5b9bc!important;box-shadow:0 3px 10px rgba(17,24,39,.1)!important;text-shadow:none!important}' + H + ' #list button.a.x::after{content:none!important}'
+    + V + '{background:#fff!important;border:0!important;box-shadow:0 -3px 14px rgba(17,24,39,.14)!important}' + V + '::before,' + V + '::after{content:none!important}'
+    + V + ' button{background:transparent!important;color:#8b93a7!important;border:0!important;box-shadow:none!important;text-shadow:none!important}' + V + ' button::before,' + V + ' button::after{content:none!important}'
+    + V + ' button.on{color:#a3242a!important}' + V + ' button i{filter:none!important;background:transparent!important}';
+  document.head.appendChild(st);
+})();
