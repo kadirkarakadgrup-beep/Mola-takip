@@ -12020,7 +12020,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     if (got !== br() || Date.now() - last > 300000) load();
     if (!box) { box = document.createElement('div'); box.id = 'hmAds'; box.style.cssText = 'grid-column:1/-1;width:100%'; sig = ''; }
     // personelde afiş profil kartının altında, “Hızlı İşlemler”in üstünde; yöneticide eskisi gibi
-    const ref = list;
+    const nv = document.getElementById('nv'), ref = !adm() && nv && nv.classList.contains('pnv') ? nv : list;   // personelde afiş kartın altında
     if (box.nextElementSibling !== ref) { ref.parentNode.insertBefore(box, ref); sig = ''; }
     box.style.display = '';
     const s = br() + adm() + items.map(x => x.t + '|' + x.s + '|' + (x.img || '').length + (x.img || '').slice(-24)).join();
@@ -12082,48 +12082,6 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     img.src = src; document.body.appendChild(o);
   };
   document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('#hmAds .sl img'); if (im) open(im.src); });
-})();
-
-// ===== 🟢 Happy Moons koyu petrol 3B personel ana sayfası (kaldırmak için bu bölümü sil) =====
-(function () {
-  const H = 'html body:not(#_a):not(#_b):not(#_c):has(#list .hi):has(#nv.pnv):not(.pgon)', L = H + ' #list', N = H + ' #nv.pnv', V = H + ' #bnav';
-  const d3 = 'border:1px solid #3d6a72!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 5px 0 #06181c,0 9px 14px rgba(0,0,0,.45)!important;text-shadow:0 1px 2px #000!important;color:#fff!important;';
-  const tile = 'background:linear-gradient(#23505a,#143239)!important;' + d3;
-  const st = document.createElement('style');
-  st.textContent = H + '{background:#0d262c!important}' + H + '::before,' + H + '::after{background:none!important}'
-    + '#rlTop{display:none}' + H + ' #rlTop{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto 10px;color:#fff}'
-    + '#rlTop .lg{background:linear-gradient(#ffe14d,#f2bd00);color:#12282d;font:900 18px/1 sans-serif;white-space:nowrap;padding:11px 12px;border-radius:10px;box-shadow:0 4px 0 #8a6b00}'
-    + '#rlTop .cr{margin-left:auto;padding:5px 12px;border-radius:11px;border:1px solid #e8b84b;background:#2a3320;font-size:11px;box-shadow:0 4px 0 #06181c,0 0 12px rgba(232,184,75,.35)}#rlTop .cr b{display:block;font-size:16px;color:#ffd864}'
-    + 'html body #rlTop button{width:42px;height:42px;padding:0;border:1px solid #3d6a72;border-radius:11px;background:#1b414a;font-size:20px;box-shadow:0 4px 0 #06181c}'
-    + L + '{display:flex!important;flex-flow:row wrap!important;gap:8px!important;align-items:stretch!important}' + L + '>*{flex:1 1 100%!important}'
-    + L + '>button.a.mola{flex:2 1 0!important;margin:0!important;min-height:56px!important;font-size:18px!important;background:linear-gradient(#e0403a,#a51d22)!important;border:2px solid #f0c567!important;border-radius:14px!important;box-shadow:inset 0 2px 0 rgba(255,255,255,.3),0 5px 0 #5c0d10,0 10px 16px rgba(0,0,0,.45)!important}'
-    + L + '>button.a.x{flex:1 1 0!important;margin:0!important;min-height:56px!important;font-size:12px!important;border-radius:14px!important;' + tile + '}'
-    + L + ' .hi{order:9!important;margin:2px 0 6px!important;border-radius:18px!important;background:linear-gradient(145deg,#1f4a54,#102b32)!important;' + d3 + '}'
-    + N + '{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}' + N + '::before{content:"⭐ Hızlı İşlemler"!important;color:#fff!important}'
-    + N + ' button{min-height:82px!important;border-radius:14px!important;padding:8px 4px!important;font-size:12px!important;transition:transform .1s;' + tile + '}'
-    + N + ' button::before,' + N + ' button::after,' + L + '>button.a.x::after{content:none!important}'
-    + N + ' button:active,' + L + '>button:active{transform:translateY(5px)!important;box-shadow:none!important}'
-    + N + ' button i{background-color:transparent!important;filter:drop-shadow(0 6px 3px rgba(0,0,0,.6))!important}'
-    + V + '{grid-template-columns:repeat(5,minmax(0,1fr))!important;background:linear-gradient(#1b414a,#0c252b)!important;' + d3 + '}' + V + '::before,' + V + '::after{content:none!important}'
-    + V + ' button{background:transparent!important;border:0!important;box-shadow:none!important;color:#c5dadd!important}' + V + ' button::before,' + V + ' button::after{content:none!important}' + V + ' button.on{color:#ffd864!important}'
-    + '#rlMenu{display:none!important}' + V + ' #rlMenu{display:block!important;flex:none;align-self:center;width:64px;height:64px;margin-top:-30px;border-radius:50%!important;border:3px solid #e8b84b!important;background:radial-gradient(circle at 35% 30%,#3a7580,#102d34)!important;color:#fff!important;font-weight:800;font-size:13px;box-shadow:0 5px 0 #06181c,0 0 14px rgba(232,184,75,.5)!important}';
-  document.head.appendChild(st);
-  setInterval(() => {
-    const list = document.getElementById('list'); if (!list) return;
-    let t = document.getElementById('rlTop');
-    if (!t) { t = document.createElement('div'); t.id = 'rlTop'; t.innerHTML = '<span class="lg" lang="en">Happy Moons</span><button type="button" aria-label="Profil">👤</button><span class="cr">Cirom<b></b></span>'; t.querySelector('button').onclick = () => window.bnProf && window.bnProf(); }
-    const first = document.getElementById('hmAds') || list;
-    if (first.previousElementSibling !== t) first.parentNode.insertBefore(t, first);
-    const m = ((document.getElementById('himy') || {}).textContent || '').match(/Ciro\D*?([\d.]+(,\d+)?)\s*TL/), cr = t.querySelector('.cr'), val = m ? m[1] + ' TL' : '';
-    if (cr.lastChild.textContent !== val) cr.lastChild.textContent = val;
-    cr.hidden = !val;
-    const nav = document.getElementById('bnav');
-    if (nav && !document.getElementById('rlMenu') && nav.children.length === 4) {
-      const b = document.createElement('button'); b.type = 'button'; b.id = 'rlMenu'; b.textContent = 'Menü';
-      b.onclick = () => document.getElementById('nv')?.scrollIntoView({ behavior: 'smooth' });
-      nav.insertBefore(b, nav.children[2]);
-    }
-  }, 800);
 })();
 
 // ===== 🖼️ Hızlı İşlemler 3B ikonları (Primler, Ciro, GM Raporu, Kasaföy) =====
