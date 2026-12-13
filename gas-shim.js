@@ -11971,8 +11971,8 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   };
   const shrink = f => new Promise((res, rej) => {
     const im = new Image(), u = URL.createObjectURL(f);
-    im.onload = () => { let w = Math.min(900, im.width), q = .8, out; const c = document.createElement('canvas');
-      do { c.width = w; c.height = Math.round(w * im.height / im.width); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); w = Math.round(w * .85); q = Math.max(.5, q - .06); } while (out.length > 170000 && w > 200);
+    im.onload = () => { let w = Math.min(1200, im.width), q = .82, out; const c = document.createElement('canvas');
+      do { c.width = w; c.height = Math.round(w * im.height / im.width); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); if (q > .55) q -= .07; else w = Math.round(w * .9); } while (out.length > 190000 && w > 300);
       URL.revokeObjectURL(u); res(out); };
     im.onerror = rej; im.src = u;
   });
@@ -12028,7 +12028,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     const s = br() + adm() + items.map(x => x.t + '|' + x.s + '|' + (x.img || '').length + (x.img || '').slice(-24)).join();
     if (s === sig) return; sig = s;
     box.innerHTML = (items.length ? '<div class="tr">' + items.map(x => '<div class="sl">' + (x.img ? '<img alt="" src="' + esc_(x.img) + '">' : '') + (x.t || x.s ? '<div class="tx"><b>' + esc_(x.t) + '</b><span>' + esc_(x.s) + '</span></div>' : '') + '</div>').join('') + '</div><div class="dots">' + items.map(() => '<i></i>').join('') + '</div>' : '')
-      + (adm() ? '<button type="button" class="ed">🖼️ Reklam afişi ekle / düzenle</button>' : '');
+      + (adm() ? '<button type="button" class="ed">🖼️ Reklam afişi ekle / düzenle · sürüm 2</button>' : '');
     const e = box.querySelector('.ed'); if (e) e.onclick = edit;
     const tr = box.querySelector('.tr'); if (tr) { tr.onscroll = () => tilt(tr); tr.ontouchstart = () => touched = Date.now(); tilt(tr); }
   }, 700);
@@ -12037,4 +12037,51 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     const s = tr.children[(Number(tr.dataset.i || 0) + 1) % items.length];
     tr.scrollTo({ left: s.offsetLeft - tr.offsetLeft - (tr.clientWidth - s.offsetWidth) / 2, behavior: 'smooth' });
   }, 5000);
+})();
+
+// ===== 🔊 Afiş tam sığar; dokununca büyür, "13 Servis Adımı" afişi sesli + hareketli anlatılır =====
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '#hmAds .sl{aspect-ratio:auto;align-self:center}#hmAds .sl img{height:auto;max-height:75vh;object-fit:contain;cursor:pointer}';
+  document.head.appendChild(st);
+  const X = [.139, .375, .612, .855, .498], Y = [.265, .493, .723, .894];   // afişteki kutuların merkezleri
+  const S = [
+    [0, 0, '1. Güler yüzle karşılama. İçten ve güler yüzlü bir karşılama ile misafirlerimizi ağırlayın.'],
+    [1, 0, '2. Bir dakika içinde menü verme. Masaya oturan misafirlerimize en geç bir dakika içinde menüyü sunun.'],
+    [2, 0, '3. Kaptan order kullanma. Siparişleri eksiksiz ve hızlıca kaptan order sistemine kaydedin.'],
+    [3, 0, '4. Önerili satış ve sipariş tekrarı. Tavsiyelerde bulunun, siparişi teyit etmek için tekrarlayın.'],
+    [0, 1, '5. İçecekler üç ile beş dakika içinde servis edilmeli.'],
+    [1, 1, '6. Doğru servis süreleri. Başlangıçlar yedi ile on dakika, tatlılar beş ile sekiz dakika, ana yemekler on yedi ile yirmi dakika içinde servis edilir.'],
+    [2, 1, '7. Geciken yemek için özür dileme. Gecikme durumunda misafire nazikçe bilgi verin ve özür dileyin.'],
+    [3, 1, '8. İçecek tazeleme. Misafirin bardağını takip edin, çay, su veya içeceğini zamanında tazeleyin.'],
+    [0, 2, '9. Misafiri görecek şekilde durma. Salonda misafirlerin görüş alanında, her an yardıma hazır durun.'],
+    [1, 2, '10. Memnuniyet sorma. Yemek esnasında ve sonrasında misafirin memnuniyetini kontrol edin.'],
+    [2, 2, '11. Çay, kahve ve tatlı sorma. Yemek bitiminde çay, kahve veya tatlı teklif edin.'],
+    [3, 2, '12. İki dakika içinde hesap ödeme. Hesap talebini en geç iki dakika içinde masaya ulaştırın ve tahsil edin.'],
+    [4, 3, '13. Güler yüzle uğurlama. Misafirlerimize teşekkür ederek güler yüzle uğurlayın.']
+  ];
+  const open = src => {
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;inset:0;z-index:100001;background:#000;display:flex;flex-direction:column';
+    o.innerHTML = '<div style="flex:1;overflow:hidden;position:relative"><img alt="" style="position:absolute;left:0;top:0;width:100%;transform-origin:0 0;transition:transform .9s ease"></div><p style="margin:0;padding:10px 14px;color:#fff;font-size:16px;line-height:1.4;text-align:center"></p><div style="display:flex;gap:8px;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px))"><button data-p hidden style="flex:1;padding:14px;border:0;border-radius:12px;background:#a3242a;color:#fff;font-weight:800">▶ Sesli anlat</button><button data-x style="flex:1;padding:14px;border:0;border-radius:12px;background:#fff;color:#111;font-weight:800">Kapat</button></div>';
+    const img = o.querySelector('img'), cap = o.querySelector('p'), play = o.querySelector('[data-p]'), stage = img.parentNode, tts = window.speechSynthesis;
+    let run = 0, tm = 0;
+    const whole = () => { const k = Math.min(1, stage.clientHeight / (img.offsetHeight || 1)); img.style.transform = 'translate(' + (stage.clientWidth * (1 - k) / 2) + 'px,' + Math.max(0, (stage.clientHeight - img.offsetHeight * k) / 2) + 'px) scale(' + k + ')'; };
+    const stop = () => { run++; clearTimeout(tm); if (tts) tts.cancel(); cap.textContent = ''; play.textContent = '▶ Sesli anlat'; whole(); };
+    const step = (i, id) => {
+      if (id !== run) return;
+      if (i >= S.length) { stop(); return; }
+      const [c, r, text] = S[i], k = c === 4 ? 2.1 : 4;
+      if (c < 0) whole(); else img.style.transform = 'translate(' + (stage.clientWidth / 2 - X[c] * img.offsetWidth * k) + 'px,' + (stage.clientHeight / 2 - Y[r] * img.offsetHeight * k) + 'px) scale(' + k + ')';
+      cap.textContent = text;
+      let done = false; const next = () => { if (done || id !== run) return; done = true; clearTimeout(tm); tm = setTimeout(() => step(i + 1, id), 500); };
+      if (tts && window.SpeechSynthesisUtterance) { const u = new SpeechSynthesisUtterance(text.replace(/^\d+\. /, '')); u.lang = 'tr-TR'; u.rate = .95; u.onend = next; tts.speak(u); tm = setTimeout(next, text.length * 110 + 4000); }
+      else tm = setTimeout(next, text.length * 75 + 1000);
+    };
+    play.onclick = () => { if (play.textContent[0] === '■') { stop(); return; } stop(); play.textContent = '■ Durdur'; step(0, run); };
+    o.querySelector('[data-x]').onclick = () => { stop(); o.remove(); };
+    img.onload = () => { play.hidden = Math.abs(img.naturalHeight / img.naturalWidth - 4 / 3) > .006; whole(); };
+    img.src = src; document.body.appendChild(o);
+  };
+  document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('#hmAds .sl img'); if (im) open(im.src); });
 })();
