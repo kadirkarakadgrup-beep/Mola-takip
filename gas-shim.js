@@ -11966,7 +11966,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   document.head.appendChild(st);
   const load = async () => {
     const b = br(); got = b; last = Date.now(); ok = false;
-    try { const d = await col('cfg').doc('reklam_' + b).get(); items = (d.exists && d.data().items) || []; ok = true; why = ''; } catch (e) { why = (e && (e.code || e.message)) || String(e); }
+    try { const d = await firebase.firestore().collection('cfg').doc('reklam_' + b).get(); items = (d.exists && d.data().items) || []; ok = true; why = ''; } catch (e) { why = (e && (e.code || e.message)) || String(e); }
     sig = '';
   };
   const shrink = f => new Promise((res, rej) => {
@@ -12006,7 +12006,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     o.querySelector('[data-x]').onclick = () => o.remove();
     o.querySelector('[data-s]').onclick = async () => {
       const out = L.filter(x => x.t || x.s || x.img).map(x => ({ t: x.t || '', s: x.s || '', img: x.img || '' }));
-      try { await col('cfg').doc('reklam_' + b).set({ items: out }); items = out; sig = ''; o.remove(); }
+      try { await firebase.firestore().collection('cfg').doc('reklam_' + b).set({ items: out }); items = out; sig = ''; o.remove(); }
       catch (e) { er.textContent = 'Kaydedilemedi. İnterneti kontrol edip tekrar dene.'; }
     };
     document.body.appendChild(o);
