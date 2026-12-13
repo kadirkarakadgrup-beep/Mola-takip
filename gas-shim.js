@@ -526,6 +526,12 @@ const API = {
       const w = await waRezSend_('✅ Test: ' + nm + ' rezerve mesajları bu gruba gelecek.', b);
       if (w.ok) { ok = true; out.push(nm + ' rezerve: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (!w.off) out.push(nm + ' rezerve: ' + w.err);
     }
+    const pc = await gaCfg_();   // posta grupları (yalnızca “Postaları otomatik gruba gönder” açıksa)
+    if (pc.gPosOn) for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
+      const gid = (pc.gPosB && pc.gPosB[b]) || ''; if (!gid) continue;
+      const w = await waGroupText_(gid, '✅ Test: ' + nm + ' posta görselleri bu gruba gelecek.');
+      if (w.ok) { ok = true; out.push(nm + ' posta: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else out.push(nm + ' posta: ' + w.err);
+    }
     const g = await waGroupTest_(); if (g.ok) { ok = true; out.push(g.unknown ? 'Fatura grubu: istek gitti (yanıt okunamadı, gruba bak)' : 'Fatura grubu: gönderildi'); } else if (g.err !== 'Grup ayarlı değil') out.push('Fatura grubu: ' + g.err);
     if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
     return out.join(' · ');
@@ -2514,14 +2520,14 @@ async function renderPg(cache,vv0,ret){
       }
     }else if(v=='rep'&&jr){
       const m=goModel(),L=m.names.map(n=>{const t=m.tot[n];return {name:n,ciro:t[1],hesap:t[0],ort:t[0]?t[1]/t[0]:0};}).filter(r=>(r.ciro>0&&r.hesap>=5)||(isZeroAcc(r.name)&&r.hesap>0)),hid=m.names.length-L.length;
-      window.__jrRows=L.filter(r=>!isZeroAcc(r.name));
+      window.__jrRows=L.filter(r=>!isZeroAcc(r.name));const ALL=m.names.reduce((a,n)=>({hesap:a.hesap+m.tot[n][0],ciro:a.ciro+m.tot[n][1]}),{hesap:0,ciro:0});window.__jrAll=ALL;
       const yrs=new Set(m.all.map(k=>k.slice(0,4))).size>1,lab=k=>{const t=adFmtD(k);return yrs?t:t.slice(0,5);},opts=sel=>(m.all.indexOf(sel)<0?'<option value="'+sel+'" selected>'+lab(sel)+'</option>':'')+m.all.map(k=>'<option value="'+k+'"'+(k==sel?' selected':'')+'>'+lab(k)+'</option>').join('');
       const exN=m.ds.length-(m.on?m.on.length:m.ds.length);
       title='📁 Personel Performans';per='';
       acts=(adm?b("goUp('rep')",'📎 Fiş jurnali yükle','an')+b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('jrXls()','⬇ Excel','')+(adm?b('goNames()','✏️ İsimler'):'');
       const SRC=window.__REPSRC==='det'?'det':'jr';let jrBody='<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button><button onclick="GO.man=0;PSIG=\'\';pgSync()">Bu ay</button></div>'
         +'<div class="perl" style="margin:6px 2px 10px">'+adFmtD(GO.f)+' – '+adFmtD(GO.e)+' · <b>'+m.ds.length+'</b> gün'+(exN>0?' ('+exN+' gün hesaba katılmıyor)':'')+(GO.t?' · yüklenme '+new Date(GO.t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+(hid>0?' · '+hid+' kişi (5\'ten az hesap) gizlendi':'')+'</div>'
-        +(L.length?lbCiro(L,false,CSUB):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
+        +(L.length?lbCiro(L,false,CSUB,ALL):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
       body='<div class="srcseg"><button class="'+(SRC=='jr'?'on':'')+'" onclick="repSrc(\'jr\')">🧾 Fiş jurnali</button><button class="'+(SRC=='det'?'on':'')+'" onclick="repSrc(\'det\')">📄 Personel satış detay</button></div>'+(SRC=='jr'?jrBody:'');
       if(SRC=='det'){try{const RG=grp(await fCiro()),g=window.repCur(RG,x=>x.k);body+=window.monthBar(RG,x=>x.k);if(g&&g.rows.length){body+='<div class="perl" style="margin:16px 2px 4px"><b>📄 Personel detay raporu</b> · '+esc(g.k)+' · yüklenme '+new Date(g.t).toLocaleDateString('tr-TR')+'<br><span style="font-size:11px">Ortalama = Ödemeler Toplamı ÷ Hesap Sayısı</span></div>'+lbCiro(g.rows.slice().sort((a,c)=>c.ort-a.ort),false,'ort');}else body+='<p class="sub" style="padding:10px">Personel satış detay raporu henüz yüklenmemiş.</p>';}catch(e){body+='<p class="sub" style="padding:10px">Personel satış detay raporu okunamadı.</p>';}}
     }else if(v=='ciro'||v=='bira'||v=='rep'){
@@ -3404,7 +3410,7 @@ function goParse(aoa) {
 const pdIs = aoa => aoa.some(r => r.some(c => skN(c).indexOf('personel numarasi / adi') == 0));
 function pdParse(aoa) {
   const num = v => { if (typeof v == 'number') return v; let t = String(v == null ? '' : v).trim(); if (!t || t == ':') return NaN; if (t.indexOf(',') > -1) t = t.replace(/\./g, '').replace(',', '.'); const x = parseFloat(t); return isNaN(x) ? NaN : x; };
-  const nums = (r, k) => r.slice(k + 1).map(num).filter(x => !isNaN(x));
+  const nums = (r, k) => { const o = []; for (let i = k + 1; i < r.length; i++) { const t = String(r[i] == null ? '' : r[i]).trim(); if (!t || t == ':') continue; const n = num(r[i]); if (isNaN(n)) break; o.push(n); } return o; };   // başka bir yazıya gelince dur
   let f = '', e = '';
   for (let i = 0; i < Math.min(aoa.length, 30) && !f; i++) aoa[i].forEach(c => { if (skN(c).indexOf('tarih araligi') > -1) { const m = String(c).match(/(\d{1,2})\.(\d{1,2})\.(\d{4})\D+(\d{1,2})\.(\d{1,2})\.(\d{4})/); if (m) { f = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); e = m[6] + '-' + ('0' + m[5]).slice(-2) + '-' + ('0' + m[4]).slice(-2); } } });
   const starts = []; aoa.forEach((r, i) => { if (r.some(c => skN(c).indexOf('personel numarasi / adi') == 0)) starts.push(i); });
@@ -3420,7 +3426,7 @@ function pdParse(aoa) {
       const k1 = r.findIndex(c => skN(c).replace(/[\s:]/g, '') == 'hesapsayisi');
       if (isNaN(hs) && k1 > -1) { const v = nums(r, k1)[0]; if (v != null) hs = v; }
       const k2 = r.findIndex(c => skN(c).replace(/[\s:]/g, '') == 'odemelertoplami');
-      if (k2 > -1 && k2 < odCol) { const v = nums(r, k2); if (v.length) { od = v.length > 1 ? v[1] : v[0]; odCol = k2; } }
+      if (k2 > -1 && k2 < odCol) { const v = nums(r, k2); od = v.length > 1 ? v[1] : (v.length ? v[0] : 0); odCol = k2; }
     }
     if (isNaN(hs) || isNaN(od)) return;
     const a = rows[nm] || (rows[nm] = [0, 0]); a[0] += hs; a[1] += od;
@@ -3563,9 +3569,9 @@ window.repRange = (w, v) => { GO[w] = v; GO.man = 1; PSIG = ''; pgSync(); };
 window.repLast = n => { GO.man = 1; const all = Object.keys(GO.d || {}).sort(); if (!all.length) return; GO.e = all[all.length - 1]; GO.f = n ? all[Math.max(0, all.length - n)] : all[0]; PSIG = ''; pgSync(); };
 window.jrXls = () => {
   const L = (window.__jrRows || []).slice().sort((a, b) => b.ort - a.ort); if (!L.length) { msg('İndirilecek kayıt yok.'); return; }
-  const r2 = x => Math.round(x * 100) / 100, tc = L.reduce((a, r) => a + r.ciro, 0), th = L.reduce((a, r) => a + r.hesap, 0);
+  const r2 = x => Math.round(x * 100) / 100, tc = window.__jrAll.ciro, th = window.__jrAll.hesap;
   const rows = [['#', 'Garson', 'Ortalama', 'Ciro', 'Hesap']].concat(L.map((r, i) => [i + 1, nice(r.name), r2(r.ort), Math.round(r.ciro), r.hesap]));
-  rows.push(['', 'TOPLAM', r2(th ? tc / th : 0), Math.round(tc), th]);
+  rows.push(['', 'TOPLAM', r2(th ? tc / th : 0), r2(tc), th]);
   dlX([['Ciro-Ortalama', rows]], 'HappyMoons_' + BR[B].replace(/\s/g, '_') + '_' + GO.f + '_' + GO.e);
 };
 window.goXls = () => {
@@ -3725,15 +3731,15 @@ function podium(it,bolt){
 function lbRow(rk,r,main,sub,pct,cls,trend,key,adm,kd){
   return `<div class="lr ${trend&&trend.indexOf('d">')>0?'dn':''}"><span class="rk">${rk}</span><b class="av" data-nm="${esc(r.name)}">${esc(ini(r.name))}</b><div class="lm"><div class="ln">${esc(nice(r.name))}${trend||''}</div><div class="ls">${sub}</div><div class="bar"><i class="${cls}" style="width:${Math.max(5,Math.min(100,pct))}%"></i></div></div><div class="lv">${main}</div>${adm?`<div class="rb"><button class="x2" data-k="${esc(key)}" onclick="${kd=='b'?'editBeer':(kd=='k'?'editCat':'editRep')}(this.dataset.k)">✏️</button><button class="x2" data-k="${esc(key)}" onclick="${kd=='b'?'beerDel':(kd=='k'?'catDel':'rptDel')}(this.dataset.k)">✕</button></div>`:''}</div>`;
 }
-function lbCiro(L,adm,sub){
+function lbCiro(L,adm,sub,all){
   const ci=sub=='ciro',val=r=>Number(ci?r.ciro:r.ort);
-  const ZA=L.filter(r=>isZeroAcc(r.name)),xh=ZA.reduce((a,r)=>a+Number(r.hesap||0),0);   // listede görünmez, sadece takım toplam hesabına eklenir
+  const ZA=L.filter(r=>isZeroAcc(r.name)),xh0=ZA.reduce((a,r)=>a+Number(r.hesap||0),0),xc0=ZA.reduce((a,r)=>a+Number(r.ciro||0),0);   // listede görünmez, takım toplamına (ciro + hesap) eklenir
   L=L.filter(r=>!isZeroAcc(r.name)).sort((a,b)=>val(b)-val(a));
-  const tc=L.reduce((a,r)=>a+Number(r.ciro||0),0),th=L.reduce((a,r)=>a+Number(r.hesap||0),0)+xh,avg=th?tc/th:0,me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||'');
-  let h='<div class="kp"><div><b>'+tl2(avg)+'</b><span>Takım ortalaması (TL)</span></div><div><b>'+fmt(Math.round(tc))+'</b><span>Toplam ciro (TL)</span></div><div><b>'+L.length+'</b><span>Garson</span></div></div>';
+  const vc=L.reduce((a,r)=>a+Number(r.ciro||0),0),vh=L.reduce((a,r)=>a+Number(r.hesap||0),0),tc=all?all.ciro:vc+xc0,th=all?all.hesap:vh+xh0,xc=tc-vc,xh=th-vh,avg=th?tc/th:0,me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||'');
+  let h='<div class="kp"><div><b>'+tl2(avg)+'</b><span>Takım ortalaması (TL)</span></div><div><b>'+tl2(tc)+'</b><span>Toplam ciro (TL)</span></div><div><b>'+L.length+'</b><span>Garson</span></div></div>';
   h+='<div class="ctw"><table class="ct"><tr><th>#</th><th class="l">Garson</th><th class="'+(ci?'':'on')+'" onclick="setSub(\'ort\')">Ortalama'+(ci?'':' ▾')+'</th><th class="'+(ci?'on':'')+'" onclick="setSub(\'ciro\')">Ciro'+(ci?' ▾':'')+'</th><th>Hesap</th>'+(adm?'<th></th>':'')+'</tr>';
   h+=L.map((r,i)=>'<tr'+(nrm(r.name)==me?' class="me"':'')+'><td>'+(i+1)+'</td><td class="l"'+(M=='y'&&!adm?' data-gn="'+esc(r.name)+'"':'')+'>'+esc(nice(r.name))+(M=='y'&&!adm?' <small class="gne">✏️</small>':'')+'</td><td class="'+(ci?'':'on')+'">'+tl2(r.ort)+'</td><td class="'+(ci?'on':'')+'">'+fmt(Math.round(r.ciro))+'</td><td>'+fmt(r.hesap)+'</td>'+(adm?'<td class="ac"><button class="x2" data-k="'+esc(r.key)+'" onclick="editRep(this.dataset.k)">✏️</button><button class="x2" data-k="'+esc(r.key)+'" onclick="rptDel(this.dataset.k)">✕</button></td>':'')+'</tr>').join('');
-  h+='<tr class="tot"><td></td><td class="l">TOPLAM</td><td>'+tl2(avg)+'</td><td>'+fmt(Math.round(tc))+'</td><td>'+fmt(th)+'</td>'+(adm?'<td></td>':'')+'</tr></table></div>'+(xh?'<div class="perl" style="margin:4px 2px;font-size:11px">Toplam hesaba 0 cirolu '+fmt(xh)+' hesap dahil (Ahmet Çancı, Kadir Kara, Mahmut Yıldan)</div>':'');
+  h+='<tr class="tot"><td></td><td class="l">TOPLAM</td><td>'+tl2(avg)+'</td><td>'+fmt(Math.round(tc))+'</td><td>'+fmt(th)+'</td>'+(adm?'<td></td>':'')+'</tr></table></div>'+(xh?'<div class="perl" style="margin:4px 2px;font-size:11px">Toplama listede görünmeyenler de dahil: '+fmt(xh)+' hesap · '+tl2(xc)+' TL</div>':'');
   return h;
 }
 (function(){const st=document.createElement('style');st.textContent='.ctw{overflow-x:auto;border-radius:12px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.18)}table.ct{width:100%;border-collapse:collapse;font-size:13px;color:#e2e8f0}table.ct th,table.ct td{padding:9px 6px;text-align:right;border-bottom:1px solid rgba(148,163,184,.12);white-space:nowrap}table.ct th{font-size:11px;color:#94a3b8;font-weight:700}table.ct th.l,table.ct td.l{text-align:left}table.ct td.l{font-weight:700;white-space:normal}table.ct th:first-child,table.ct td:first-child{text-align:center;color:#94a3b8;width:24px}table.ct .on{color:#fbbf24;font-weight:800}.seg button{font-size:12px;padding-left:4px;padding-right:4px}table.ct th[onclick]{cursor:pointer}table.ct tr.me td{background:rgba(251,191,36,.08)}table.ct tr.tot td{font-weight:800;border-bottom:0;background:rgba(148,163,184,.08)}table.ct td.ac{white-space:nowrap}table.ct td.ac .x2{margin-left:2px}';document.head.appendChild(st);})();
