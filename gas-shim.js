@@ -11949,7 +11949,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 (function () {
   const esc_ = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const br = () => (typeof B !== 'undefined' && B) || 'opt', adm = () => typeof M !== 'undefined' && M === 'y';
-  let items = [], got = '', last = 0, sig = '', touched = 0, ok = false;
+  let items = [], got = '', last = 0, sig = '', touched = 0, ok = false, why = '', busy = false;
   const H = 'html body:not(#_a):not(#_b):not(#_c):has(#nv.pnv):not(.pgon)', N = H + ' #nv.pnv', V = H + ' #bnav';
   const st = document.createElement('style');
   st.textContent = H + '{background:#e6eff1!important}' + H + '::before,' + H + '::after{background:none!important}' + N + '::before{color:#47666d!important}'
@@ -11966,7 +11966,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   document.head.appendChild(st);
   const load = async () => {
     const b = br(); got = b; last = Date.now(); ok = false;
-    try { const d = await col('cfg').doc('reklam_' + b).get(); items = (d.exists && d.data().items) || []; ok = true; } catch (e) {}
+    try { const d = await col('cfg').doc('reklam_' + b).get(); items = (d.exists && d.data().items) || []; ok = true; why = ''; } catch (e) { why = (e && (e.code || e.message)) || String(e); }
     sig = '';
   };
   const shrink = f => new Promise((res, rej) => {
@@ -11976,8 +11976,13 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       URL.revokeObjectURL(u); res(out); };
     im.onerror = rej; im.src = u;
   });
-  const edit = () => {
-    if (!ok) { load(); alert('Afişler henüz okunamadı, biraz sonra tekrar dene.'); return; }
+  const edit = async () => {
+    if (!ok) {   // okuma bitmediyse bekle, sonra ekranı kendisi aç
+      if (busy) return; busy = true;
+      const e = document.querySelector('#hmAds .ed'); if (e) e.textContent = '⏳ Afişler okunuyor…';
+      await Promise.race([load(), new Promise(r => setTimeout(r, 15000))]); busy = false; sig = '';
+      if (!ok) { alert('Afişler okunamadı.\nHata: ' + (why || 'sunucudan yanıt gelmedi (internet yavaş olabilir)')); return; }
+    }
     const b = br(), L = items.map(x => ({ ...x }));
     const o = document.createElement('div');
     o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.75);overflow:auto;padding:16px';
