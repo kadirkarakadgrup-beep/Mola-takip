@@ -12084,7 +12084,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('#hmAds .sl img'); if (im) open(im.src); });
 })();
 
-// ===== 🟢 R LIFE koyu petrol 3B personel ana sayfası (kaldırmak için bu bölümü sil) =====
+// ===== 🟢 Happy Moons koyu petrol 3B personel ana sayfası (kaldırmak için bu bölümü sil) =====
 (function () {
   const H = 'html body:not(#_a):not(#_b):not(#_c):has(#list .hi):has(#nv.pnv):not(.pgon)', L = H + ' #list', N = H + ' #nv.pnv', V = H + ' #bnav';
   const d3 = 'border:1px solid #3d6a72!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 5px 0 #06181c,0 9px 14px rgba(0,0,0,.45)!important;text-shadow:0 1px 2px #000!important;color:#fff!important;';
@@ -12092,7 +12092,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const st = document.createElement('style');
   st.textContent = H + '{background:#0d262c!important}' + H + '::before,' + H + '::after{background:none!important}'
     + '#rlTop{display:none}' + H + ' #rlTop{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto 10px;color:#fff}'
-    + '#rlTop .lg{background:linear-gradient(#ffe14d,#f2bd00);color:#12282d;font:900 22px/1 sans-serif;padding:10px 12px;border-radius:10px;box-shadow:0 4px 0 #8a6b00}'
+    + '#rlTop .lg{background:linear-gradient(#ffe14d,#f2bd00);color:#12282d;font:900 18px/1 sans-serif;white-space:nowrap;padding:11px 12px;border-radius:10px;box-shadow:0 4px 0 #8a6b00}'
     + '#rlTop .cr{margin-left:auto;padding:5px 12px;border-radius:11px;border:1px solid #e8b84b;background:#2a3320;font-size:11px;box-shadow:0 4px 0 #06181c,0 0 12px rgba(232,184,75,.35)}#rlTop .cr b{display:block;font-size:16px;color:#ffd864}'
     + 'html body #rlTop button{width:42px;height:42px;padding:0;border:1px solid #3d6a72;border-radius:11px;background:#1b414a;font-size:20px;box-shadow:0 4px 0 #06181c}'
     + L + '{display:flex!important;flex-flow:row wrap!important;gap:8px!important;align-items:stretch!important}' + L + '>*{flex:1 1 100%!important}'
@@ -12111,7 +12111,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   setInterval(() => {
     const list = document.getElementById('list'); if (!list) return;
     let t = document.getElementById('rlTop');
-    if (!t) { t = document.createElement('div'); t.id = 'rlTop'; t.innerHTML = '<span class="lg">R LİFE</span><button type="button" aria-label="Profil">👤</button><span class="cr">Cirom<b></b></span>'; t.querySelector('button').onclick = () => window.bnProf && window.bnProf(); }
+    if (!t) { t = document.createElement('div'); t.id = 'rlTop'; t.innerHTML = '<span class="lg" lang="en">Happy Moons</span><button type="button" aria-label="Profil">👤</button><span class="cr">Cirom<b></b></span>'; t.querySelector('button').onclick = () => window.bnProf && window.bnProf(); }
     const first = document.getElementById('hmAds') || list;
     if (first.previousElementSibling !== t) first.parentNode.insertBefore(t, first);
     const m = ((document.getElementById('himy') || {}).textContent || '').match(/Ciro\D*?([\d.]+(,\d+)?)\s*TL/), cr = t.querySelector('.cr'), val = m ? m[1] + ' TL' : '';
