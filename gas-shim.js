@@ -1305,12 +1305,16 @@ const API = {
     }
     return { ok: ok, missing: missing, absent: absent, fuzzy: fuzzy, added: added, postaN: postaN, postaList: postaList, postaConf: pconf, mgr: mgr.map(m => m.name) };
   },
-  async mgrMove() {
-    const flag = col('cfg').doc('mig_ahmetcanci'); if ((await flag.get()).exists) return 0;
-    const L = (await allStaff_()).filter(x => norm_(x.name) === norm_('Ahmet Çancı'));
-    for (const x of L) await upd_(x.id, p => { p.sec = 'YÖNETİM'; p.secLock = true; });
-    if (L.length) await flag.set({ t: Date.now() });
-    return L.length;
+  async mgrMove() {   // Ahmet Çancı, Kadir Kara, Mahmut Yıldan: YÖNETİM bölümüne alınır (her isim için bir kez; sonradan elle değiştirilirse geri bozulmaz)
+    const fr = col('cfg').doc('mig_mgr_v2'), fd = await fr.get(), done = (fd.exists && fd.data().done) || [];
+    if (!fd.exists && (await col('cfg').doc('mig_ahmetcanci').get()).exists) done.push(norm_('Ahmet Çancı'));   // Ahmet daha önce taşınmıştı
+    const todo = (await allStaff_()).filter(x => isZeroAcc(x.name) && done.indexOf(norm_(x.name)) < 0);
+    for (const x of todo) await upd_(x.id, p => { p.sec = 'YÖNETİM'; p.secLock = true; });
+    if (todo.length || !fd.exists) {
+      const nd = done.slice(); todo.forEach(x => { const k = norm_(x.name); if (nd.indexOf(k) < 0) nd.push(k); });
+      await fr.set({ done: nd, t: Date.now() });
+    }
+    return todo.length;
   },
   async getMgrShift(branch) {
     const d = await col('cfg').doc('yshift_' + (branch === 'mavi' ? 'mavi' : 'opt')).get();
@@ -7387,6 +7391,7 @@ window.vardShareImg = async function () {      // Excel vardiya tablosuyla aynı
   const wk = window.__vwkCur || 0, t0 = new Date(istIso2(0) + 'T00:00:00Z'); t0.setUTCDate(t0.getUTCDate() - (t0.getUTCDay() + 6) % 7 + wk * 7);
   const dates = []; for (let i = 0; i < 7; i++) { const d = new Date(t0); d.setUTCDate(t0.getUTCDate() + i); dates.push(d.toISOString().slice(0, 10)); }
   let st = stfX(); if (st.some(s => s.sec)) st = st.filter(s => s.sec);
+  try { st = st.concat(yshRows_(st)); } catch (e) {}   // yönetim (personel kaydı olmayanlar) görselde de çıksın
   st.sort((x, y) => ((x.ord || 1e9) - (y.ord || 1e9)) || x.name.localeCompare(y.name, 'tr'));
   const sk = s => String(s.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').trim(), so = [];
   st.forEach(s => { const k = sk(s); if (so.indexOf(k) < 0) so.push(k); });
@@ -12130,10 +12135,11 @@ setTimeout(() => gs('mgrMove').catch(() => {}), 8000);
     const on = typeof D !== 'undefined' && D && D.staff && !document.body.classList.contains('pgon') && list.offsetParent !== null;
     if (!on) { if (box) box.style.display = 'none'; return; }
     if (got !== br() || Date.now() - last > 300000) load();
-    if (!box) { box = document.createElement('div'); box.id = 'hmAds'; box.style.cssText = 'grid-column:1/-1;width:100%'; sig = ''; }
+    if (!box) { box = document.createElement('section'); box.id = 'hmAds'; sig = ''; }
     // personelde afiş profil kartının altında, “Hızlı İşlemler”in üstünde; yöneticide eskisi gibi
-    const nv = document.getElementById('nv'), ref = !adm() && nv && nv.classList.contains('pnv') ? nv : list;   // personelde afiş kartın altında
-    if (box.nextElementSibling !== ref) { ref.parentNode.insertBefore(box, ref); sig = ''; }
+    const hi = !adm() ? list.querySelector('.hi') : null;   // personelde afiş profil kartının sol boş alanına, küçük (yer kaplamaz)
+    if (hi) { if (box.parentNode !== hi) { hi.appendChild(box); sig = ''; } box.classList.add('mini'); box.style.width = ''; }
+    else { box.classList.remove('mini'); box.style.width = '100%'; if (box.nextElementSibling !== list) { list.parentNode.insertBefore(box, list); sig = ''; } }
     box.style.display = '';
     const s = br() + adm() + items.map(x => x.t + '|' + x.s + '|' + (x.img || '').length + (x.img || '').slice(-24)).join();
     if (s === sig) return; sig = s;
@@ -12152,7 +12158,15 @@ setTimeout(() => gs('mgrMove').catch(() => {}), 8000);
 // ===== 🔊 Afiş tam sığar; dokununca büyür, "13 Servis Adımı" afişi sesli + hareketli anlatılır =====
 (function () {
   const st = document.createElement('style');
-  st.textContent = '#hmAds .sl{aspect-ratio:auto;align-self:center}#hmAds .sl img{height:auto;max-height:75vh;object-fit:contain;cursor:pointer}';
+  st.textContent = '#hmAds .sl{aspect-ratio:auto;align-self:center}#hmAds .sl img{height:auto;max-height:75vh;object-fit:contain;cursor:pointer}'
+    + 'html:root body #list .hi{position:relative}'
+    + '#hmAds.mini{position:absolute;left:12px;top:12px;width:31%;height:60%;max-width:none;margin:0;z-index:3}'
+    + '#hmAds.mini .tr{height:100%;padding:0;gap:6px;perspective:none}'
+    + '#hmAds.mini .sl{height:100%;align-self:stretch;flex:0 0 100%;display:flex;align-items:flex-start;justify-content:flex-start;background:none;box-shadow:none;border-radius:12px;transform:none!important}'
+    + '#hmAds.mini .sl:not(:has(img)){background:linear-gradient(135deg,#7f1018,#c8252f)}'
+    + '#hmAds.mini .sl img{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;border-radius:10px;box-shadow:0 0 0 2px rgba(243,208,120,.85),0 6px 14px rgba(0,0,0,.6)}'
+    + '#hmAds.mini .sl img+.tx{display:none}#hmAds.mini .tx{padding:14px 6px 5px}#hmAds.mini .tx b{font-size:11px}#hmAds.mini .tx span{display:none}'
+    + '#hmAds.mini .dots{position:absolute;left:0;right:0;bottom:3px;gap:3px;pointer-events:none}#hmAds.mini .dots i{width:5px;height:5px}#hmAds.mini .dots i.on{width:12px}';
   document.head.appendChild(st);
   const X = [.139, .375, .612, .855, .498], Y = [.265, .493, .723, .894];   // afişteki kutuların merkezleri
   const S = [
