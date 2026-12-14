@@ -333,6 +333,26 @@ async function waGroupText_(chatId, text) {
     try { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return { ok: true, unknown: true }; } catch (e2) { return { ok: false, err: 'Gönderilemedi' }; }
   }
 }
+// ===== ☕ Molası bitene WhatsApp (uygulaması açık olan herhangi bir cihaz gönderir, mola başına bir kez) =====
+let molaBusy_ = false;
+async function molaWaTick_() {
+  if (molaBusy_) return; molaBusy_ = true;
+  try {
+    const now = Date.now(), due = a => a && !a.paused && !a.waSent && now >= end_(a) && now - end_(a) < 15 * 60000;
+    const list = (await allStaff_()).filter(x => x.phone && !x.off && due(x.active));
+    if (!list.length) return;
+    const on = await col('cfg').doc('molawa').get(), c = await gaCfg_();
+    if (!on.exists || !on.data().on || !c.gId || !c.gTok) return;
+    for (const x of list) {
+      let mine = false;
+      await upd_(x.id, s => { mine = false; if (due(s.active)) { s.active.waSent = true; mine = true; } });   // iki cihaz aynı mesajı atmasın
+      const no = phone_(x.phone).replace(/\D/g, '');
+      if (mine && no.length >= 11) await waGroupText_(no + '@c.us', '☕ ' + String(x.name || '').split(' ')[0] + ', molan bitti. Lütfen görevine dön ve uygulamadan “Molayı Bitir”e bas.');
+    }
+  } catch (e) {} finally { molaBusy_ = false; }
+}
+setInterval(molaWaTick_, 30000);
+
 async function waWcSend_(text, branch) {
   const c = await gaCfg_(), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
   if (!c.gWcOn || !gid || !c.gId || !c.gTok) return { ok: false, err: 'Tuvalet grubu ayarlı değil' };
@@ -516,6 +536,12 @@ const API = {
     if (!Array.isArray(L)) throw new Error('Green API: ' + ((L && (L.message || L.error)) || 'yanıt anlaşılamadı'));
     return L.filter(x => x && /@g\.us$/.test(String(x.id || ''))).slice(0, 60).map(x => ({ id: x.id, name: String(x.name || x.id).slice(0, 60) }));
   },
+  async getMolaWa() { const d = await col('cfg').doc('molawa').get(); return !!(d.exists && d.data().on); },
+  async setMolaWa(on, pin) {
+    own_(pin);
+    await col('cfg').doc('molawa').set({ on: !!on, t: Date.now() });
+    return { noPhone: (await allStaff_()).filter(x => !x.off && !x.phone).map(x => x.name) };
+  },
   async faturaWaTest(pin) {
     own_(pin); const out = []; let ok = false;
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
@@ -525,6 +551,13 @@ const API = {
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
       const w = await waRezSend_('✅ Test: ' + nm + ' rezerve mesajları bu gruba gelecek.', b);
       if (w.ok) { ok = true; out.push(nm + ' rezerve: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (!w.off) out.push(nm + ' rezerve: ' + w.err);
+    }
+    const pc = await gaCfg_();   // posta grupları
+    for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
+      const gid = (pc.gPosB && pc.gPosB[b]) || ''; if (!gid) continue;
+      if (!pc.gPosOn) { out.push(nm + ' posta: “Postaları otomatik gruba gönder” kapalı'); continue; }
+      const w = await waGroupText_(gid, '✅ Test: ' + nm + ' posta görselleri bu gruba gelecek.');
+      if (w.ok) { ok = true; out.push(nm + ' posta: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else out.push(nm + ' posta: ' + w.err);
     }
     const g = await waGroupTest_(); if (g.ok) { ok = true; out.push(g.unknown ? 'Fatura grubu: istek gitti (yanıt okunamadı, gruba bak)' : 'Fatura grubu: gönderildi'); } else if (g.err !== 'Grup ayarlı değil') out.push('Fatura grubu: ' + g.err);
     if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
@@ -1188,6 +1221,16 @@ const API = {
       try { await col('staff').doc(bad.id).delete(); await col('hist').doc(bad.id).delete(); } catch (e) {}
     }
     entries = entries.filter(e => !numNm(e && e.name));
+    const regd = {}; staff.forEach(x => { regd[norm_(x.name)] = 1; });
+    const isMgr = e => /^Y[OÖ]NET/.test(String((e && e.sec) || '').toLocaleUpperCase('tr')) && !regd[norm_(e.name)];
+    const mgr = entries.filter(e => isMgr(e) && Array.isArray(e.week) && e.week.length === 7).slice(0, 20).map(e => ({ name: String(e.name).slice(0, 40), week: e.week.map(c => parseCell_(c)) }));
+    entries = entries.filter(e => !isMgr(e));
+    {
+      const ref = col('cfg').doc('yshift_' + branch), d = await ref.get(), weeks = (d.exists && d.data().weeks) || {};
+      weeks[dates[0]] = { dates: dates, list: mgr };
+      Object.keys(weeks).sort().slice(0, -8).forEach(k => delete weeks[k]);
+      await ref.set({ weeks: weeks, t: Date.now() });
+    }
     staff.forEach(x => { known[norm_(x.name)] = 1; });
     entries.forEach(e => { const k = norm_(e && e.name); if (k && !map[k] && Array.isArray(e.week) && e.week.length === 7) map[k] = e; });
     const lev_ = (a, b) => { const d = []; for (let i = 0; i <= a.length; i++) d[i] = [i]; for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
@@ -1242,10 +1285,15 @@ const API = {
       const pl = await col('cfg').doc('postalist_mavi').get(), old = pl.exists ? (pl.data().list || []) : [];
       await col('cfg').doc('postalist_mavi').set({ list: postaList.concat(old.filter(k => !all[k])).slice(0, 60), t: Date.now() });
     }
-    return { ok: ok, missing: missing, absent: absent, fuzzy: fuzzy, added: added, postaN: postaN, postaList: postaList, postaConf: pconf };
+    return { ok: ok, missing: missing, absent: absent, fuzzy: fuzzy, added: added, postaN: postaN, postaList: postaList, postaConf: pconf, mgr: mgr.map(m => m.name) };
+  },
+  async getMgrShift(branch) {
+    const d = await col('cfg').doc('yshift_' + (branch === 'mavi' ? 'mavi' : 'opt')).get();
+    return (d.exists && d.data().weeks) || {};
   },
   async clearShift(branch, pin) {
     auth_(pin);
+    await col('cfg').doc('yshift_' + (branch === 'mavi' ? 'mavi' : 'opt')).set({ weeks: {}, t: Date.now() });
     for (const x of (await allStaff_()).filter(s => s.branch === branch)) await upd_(x.id, s => { delete s.sh; delete s.shc; delete s.shd; delete s.pg; delete s.po; if (!s.secLock) { delete s.sec; delete s.ord; } });
   },
   async resetStaff(id, pin) {
@@ -2459,9 +2507,29 @@ function mesaiHtml(){
   const hd='<tr><th class="nmc" style="width:44%">Personel</th><th style="width:16%">Gün</th><th style="width:20%">Toplam<br><span class="dn">saat</span></th><th class="mc" style="width:20%">Mesai<br><span class="dn">net, 9 sa</span></th></tr>';
   return nav+'<div class="vdw"><table class="vd">'+hd+rows+'</table></div><div class="vdl"><span class="vdn">Ayın 1 ile '+dim+' arası · Mesai = fazla (+) − eksik (−) saat, günlük 9 saate göre</span></div>';
 }
+// Yönetim vardiyası: personel kaydı olmadan yalnızca haftalık tabloda görünür
+function yshRows_(st){
+  const b=typeof B!='undefined'?B:'opt',C=window.__ysh||(window.__ysh={});let c=C[b];
+  if(!c||Date.now()-c.t>60000){
+    const n=C[b]={t:Date.now(),w:c?c.w:{}};
+    gs('getMgrShift',b).then(w=>{const ch=JSON.stringify(w)!==JSON.stringify(n.w);n.w=w;if(ch&&window.__ysh[b]===n&&typeof PGV!='undefined'&&PGV=='vard')renderPg(true);}).catch(()=>{});
+    c=n;
+  }
+  const have={};st.forEach(s=>{have[String(s.name).toLocaleUpperCase('tr').trim()]=1;});
+  const rows={},now=new Date();now.setDate(now.getDate()-(now.getDay()+6)%7);
+  const iso=x=>x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2);
+  const cur=[0,1,2,3,4,5,6].map(i=>{const x=new Date(now);x.setDate(now.getDate()+i);return iso(x);});
+  Object.keys(c.w).sort().forEach(k=>{const w=c.w[k];(w.list||[]).forEach((m,i)=>{
+    const key=String(m.name).toLocaleUpperCase('tr').trim();if(have[key])return;
+    const r=rows[key]||(rows[key]={id:'y_'+key,name:m.name,sec:'YÖNETİM',ord:900+i,mgr:true,shd:{}});
+    w.dates.forEach((d,j)=>{r.shd[d]=m.week[j]||'';});
+  });});
+  return Object.keys(rows).map(k=>{const r=rows[k];r.sh=cur.map(d=>r.shd[d]||'');return r;});
+}
 function vardHtml(){
   const td=(new Date().getDay()+6)%7,me=getMe();let st=((D&&D.staff)||[]).filter(s=>!s.off);
   if(st.some(s=>s.sec))st=st.filter(s=>s.sec);
+  st=st.concat(yshRows_(st));
   if(!st.some(s=>s.sh))return '<p class="sub" style="padding:10px">Bu şube için vardiya henüz yüklenmedi.</p>';
   const wn=window.weekNote?window.weekNote():'';
   st.sort((a,b)=>((a.ord||1e9)-(b.ord||1e9))||a.name.localeCompare(b.name,'tr'));
@@ -2482,7 +2550,7 @@ function vardHtml(){
     let ot=0,hs=0;
     const tds=DAYS.map((d,i)=>{const c=vdCell(wk?(s.shd&&s.shd[wIso[i]]):(s.sh&&s.sh[i]));ot+=c.ot;hs+=c.h;return '<td class="c '+c.cls+(i==tdx?' tdy':'')+'">'+c.a+'</td>';}).join('');
     ot=Math.round(ot*100)/100;
-    return sh+'<tr'+(s.id==me&&M=='g'?' class="mine"':'')+'><td class="nmc">'+esc(nice(s.name).toLocaleUpperCase('tr'))+(ad?'<div class="vda"><button onclick="shEdit(\''+s.id+'\')">✏️</button><button onclick="shDel(\''+s.id+'\')">🗑</button></div>':'')+'</td>'+tds
+    return sh+'<tr'+(s.id==me&&M=='g'?' class="mine"':'')+'><td class="nmc">'+esc(nice(s.name).toLocaleUpperCase('tr'))+(ad&&!s.mgr?'<div class="vda"><button onclick="shEdit(\''+s.id+'\')">✏️</button><button onclick="shDel(\''+s.id+'\')">🗑</button></div>':'')+'</td>'+tds
       +'<td class="mt">'+(ot?'<b'+(ot<0?' class="neg"':'')+'>'+(ot>0?'+':'-')+vdF(Math.abs(ot))+'</b><small>'+vdF(hs)+' sa</small>':'<b class="z">–</b><small>'+(hs?vdF(hs)+' sa':'')+'</small>')+'</td></tr>';
   }).join('');
   const lg='<div class="vdl"><span><u class="off"></u>İzinli</span><span><u class="y"></u>08</span><span><u class="g"></u>10</span><span><u class="b"></u>12</span><span><u class="n"></u>14-16</span><span class="vdn">+ 9 saati aşan · − 9 saatten eksik · toplam = net</span></div>';
@@ -2514,14 +2582,14 @@ async function renderPg(cache,vv0,ret){
       }
     }else if(v=='rep'&&jr){
       const m=goModel(),L=m.names.map(n=>{const t=m.tot[n];return {name:n,ciro:t[1],hesap:t[0],ort:t[0]?t[1]/t[0]:0};}).filter(r=>(r.ciro>0&&r.hesap>=5)||(isZeroAcc(r.name)&&r.hesap>0)),hid=m.names.length-L.length;
-      window.__jrRows=L.filter(r=>!isZeroAcc(r.name));
+      window.__jrRows=L.filter(r=>!isZeroAcc(r.name));const ALL=m.names.reduce((a,n)=>({hesap:a.hesap+m.tot[n][0],ciro:a.ciro+m.tot[n][1]}),{hesap:0,ciro:0});window.__jrAll=ALL;
       const yrs=new Set(m.all.map(k=>k.slice(0,4))).size>1,lab=k=>{const t=adFmtD(k);return yrs?t:t.slice(0,5);},opts=sel=>(m.all.indexOf(sel)<0?'<option value="'+sel+'" selected>'+lab(sel)+'</option>':'')+m.all.map(k=>'<option value="'+k+'"'+(k==sel?' selected':'')+'>'+lab(k)+'</option>').join('');
       const exN=m.ds.length-(m.on?m.on.length:m.ds.length);
       title='📁 Personel Performans';per='';
       acts=(adm?b("goUp('rep')",'📎 Fiş jurnali yükle','an')+b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('jrXls()','⬇ Excel','')+(adm?b('goNames()','✏️ İsimler'):'');
       const SRC=window.__REPSRC==='det'?'det':'jr';let jrBody='<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button><button onclick="GO.man=0;PSIG=\'\';pgSync()">Bu ay</button></div>'
         +'<div class="perl" style="margin:6px 2px 10px">'+adFmtD(GO.f)+' – '+adFmtD(GO.e)+' · <b>'+m.ds.length+'</b> gün'+(exN>0?' ('+exN+' gün hesaba katılmıyor)':'')+(GO.t?' · yüklenme '+new Date(GO.t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+(hid>0?' · '+hid+' kişi (5\'ten az hesap) gizlendi':'')+'</div>'
-        +(L.length?lbCiro(L,false,CSUB):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
+        +(L.length?lbCiro(L,false,CSUB,ALL):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
       body='<div class="srcseg"><button class="'+(SRC=='jr'?'on':'')+'" onclick="repSrc(\'jr\')">🧾 Fiş jurnali</button><button class="'+(SRC=='det'?'on':'')+'" onclick="repSrc(\'det\')">📄 Personel satış detay</button></div>'+(SRC=='jr'?jrBody:'');
       if(SRC=='det'){try{const RG=grp(await fCiro()),g=window.repCur(RG,x=>x.k);body+=window.monthBar(RG,x=>x.k);if(g&&g.rows.length){body+='<div class="perl" style="margin:16px 2px 4px"><b>📄 Personel detay raporu</b> · '+esc(g.k)+' · yüklenme '+new Date(g.t).toLocaleDateString('tr-TR')+'<br><span style="font-size:11px">Ortalama = Ödemeler Toplamı ÷ Hesap Sayısı</span></div>'+lbCiro(g.rows.slice().sort((a,c)=>c.ort-a.ort),false,'ort');}else body+='<p class="sub" style="padding:10px">Personel satış detay raporu henüz yüklenmemiş.</p>';}catch(e){body+='<p class="sub" style="padding:10px">Personel satış detay raporu okunamadı.</p>';}}
     }else if(v=='ciro'||v=='bira'||v=='rep'){
@@ -3404,7 +3472,7 @@ function goParse(aoa) {
 const pdIs = aoa => aoa.some(r => r.some(c => skN(c).indexOf('personel numarasi / adi') == 0));
 function pdParse(aoa) {
   const num = v => { if (typeof v == 'number') return v; let t = String(v == null ? '' : v).trim(); if (!t || t == ':') return NaN; if (t.indexOf(',') > -1) t = t.replace(/\./g, '').replace(',', '.'); const x = parseFloat(t); return isNaN(x) ? NaN : x; };
-  const nums = (r, k) => r.slice(k + 1).map(num).filter(x => !isNaN(x));
+  const nums = (r, k) => { const o = []; for (let i = k + 1; i < r.length; i++) { const t = String(r[i] == null ? '' : r[i]).trim(); if (!t || t == ':') continue; const n = num(r[i]); if (isNaN(n)) break; o.push(n); } return o; };   // başka bir yazıya gelince dur
   let f = '', e = '';
   for (let i = 0; i < Math.min(aoa.length, 30) && !f; i++) aoa[i].forEach(c => { if (skN(c).indexOf('tarih araligi') > -1) { const m = String(c).match(/(\d{1,2})\.(\d{1,2})\.(\d{4})\D+(\d{1,2})\.(\d{1,2})\.(\d{4})/); if (m) { f = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); e = m[6] + '-' + ('0' + m[5]).slice(-2) + '-' + ('0' + m[4]).slice(-2); } } });
   const starts = []; aoa.forEach((r, i) => { if (r.some(c => skN(c).indexOf('personel numarasi / adi') == 0)) starts.push(i); });
@@ -3420,7 +3488,7 @@ function pdParse(aoa) {
       const k1 = r.findIndex(c => skN(c).replace(/[\s:]/g, '') == 'hesapsayisi');
       if (isNaN(hs) && k1 > -1) { const v = nums(r, k1)[0]; if (v != null) hs = v; }
       const k2 = r.findIndex(c => skN(c).replace(/[\s:]/g, '') == 'odemelertoplami');
-      if (k2 > -1 && k2 < odCol) { const v = nums(r, k2); if (v.length) { od = v.length > 1 ? v[1] : v[0]; odCol = k2; } }
+      if (k2 > -1 && k2 < odCol) { const v = nums(r, k2); od = v.length > 1 ? v[1] : (v.length ? v[0] : 0); odCol = k2; }
     }
     if (isNaN(hs) || isNaN(od)) return;
     const a = rows[nm] || (rows[nm] = [0, 0]); a[0] += hs; a[1] += od;
@@ -3563,9 +3631,9 @@ window.repRange = (w, v) => { GO[w] = v; GO.man = 1; PSIG = ''; pgSync(); };
 window.repLast = n => { GO.man = 1; const all = Object.keys(GO.d || {}).sort(); if (!all.length) return; GO.e = all[all.length - 1]; GO.f = n ? all[Math.max(0, all.length - n)] : all[0]; PSIG = ''; pgSync(); };
 window.jrXls = () => {
   const L = (window.__jrRows || []).slice().sort((a, b) => b.ort - a.ort); if (!L.length) { msg('İndirilecek kayıt yok.'); return; }
-  const r2 = x => Math.round(x * 100) / 100, tc = L.reduce((a, r) => a + r.ciro, 0), th = L.reduce((a, r) => a + r.hesap, 0);
+  const r2 = x => Math.round(x * 100) / 100, tc = window.__jrAll.ciro, th = window.__jrAll.hesap;
   const rows = [['#', 'Garson', 'Ortalama', 'Ciro', 'Hesap']].concat(L.map((r, i) => [i + 1, nice(r.name), r2(r.ort), Math.round(r.ciro), r.hesap]));
-  rows.push(['', 'TOPLAM', r2(th ? tc / th : 0), Math.round(tc), th]);
+  rows.push(['', 'TOPLAM', r2(th ? tc / th : 0), r2(tc), th]);
   dlX([['Ciro-Ortalama', rows]], 'HappyMoons_' + BR[B].replace(/\s/g, '_') + '_' + GO.f + '_' + GO.e);
 };
 window.goXls = () => {
@@ -3725,15 +3793,15 @@ function podium(it,bolt){
 function lbRow(rk,r,main,sub,pct,cls,trend,key,adm,kd){
   return `<div class="lr ${trend&&trend.indexOf('d">')>0?'dn':''}"><span class="rk">${rk}</span><b class="av" data-nm="${esc(r.name)}">${esc(ini(r.name))}</b><div class="lm"><div class="ln">${esc(nice(r.name))}${trend||''}</div><div class="ls">${sub}</div><div class="bar"><i class="${cls}" style="width:${Math.max(5,Math.min(100,pct))}%"></i></div></div><div class="lv">${main}</div>${adm?`<div class="rb"><button class="x2" data-k="${esc(key)}" onclick="${kd=='b'?'editBeer':(kd=='k'?'editCat':'editRep')}(this.dataset.k)">✏️</button><button class="x2" data-k="${esc(key)}" onclick="${kd=='b'?'beerDel':(kd=='k'?'catDel':'rptDel')}(this.dataset.k)">✕</button></div>`:''}</div>`;
 }
-function lbCiro(L,adm,sub){
+function lbCiro(L,adm,sub,all){
   const ci=sub=='ciro',val=r=>Number(ci?r.ciro:r.ort);
-  const ZA=L.filter(r=>isZeroAcc(r.name)),xh=ZA.reduce((a,r)=>a+Number(r.hesap||0),0);   // listede görünmez, sadece takım toplam hesabına eklenir
+  const ZA=L.filter(r=>isZeroAcc(r.name)),xh0=ZA.reduce((a,r)=>a+Number(r.hesap||0),0),xc0=ZA.reduce((a,r)=>a+Number(r.ciro||0),0);   // listede görünmez, takım toplamına (ciro + hesap) eklenir
   L=L.filter(r=>!isZeroAcc(r.name)).sort((a,b)=>val(b)-val(a));
-  const tc=L.reduce((a,r)=>a+Number(r.ciro||0),0),th=L.reduce((a,r)=>a+Number(r.hesap||0),0)+xh,avg=th?tc/th:0,me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||'');
-  let h='<div class="kp"><div><b>'+tl2(avg)+'</b><span>Takım ortalaması (TL)</span></div><div><b>'+fmt(Math.round(tc))+'</b><span>Toplam ciro (TL)</span></div><div><b>'+L.length+'</b><span>Garson</span></div></div>';
+  const vc=L.reduce((a,r)=>a+Number(r.ciro||0),0),vh=L.reduce((a,r)=>a+Number(r.hesap||0),0),tc=all?all.ciro:vc+xc0,th=all?all.hesap:vh+xh0,xc=tc-vc,xh=th-vh,avg=th?tc/th:0,me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||'');
+  let h='<div class="kp"><div><b>'+tl2(avg)+'</b><span>Takım ortalaması (TL)</span></div><div><b>'+tl2(tc)+'</b><span>Toplam ciro (TL)</span></div><div><b>'+L.length+'</b><span>Garson</span></div></div>';
   h+='<div class="ctw"><table class="ct"><tr><th>#</th><th class="l">Garson</th><th class="'+(ci?'':'on')+'" onclick="setSub(\'ort\')">Ortalama'+(ci?'':' ▾')+'</th><th class="'+(ci?'on':'')+'" onclick="setSub(\'ciro\')">Ciro'+(ci?' ▾':'')+'</th><th>Hesap</th>'+(adm?'<th></th>':'')+'</tr>';
   h+=L.map((r,i)=>'<tr'+(nrm(r.name)==me?' class="me"':'')+'><td>'+(i+1)+'</td><td class="l"'+(M=='y'&&!adm?' data-gn="'+esc(r.name)+'"':'')+'>'+esc(nice(r.name))+(M=='y'&&!adm?' <small class="gne">✏️</small>':'')+'</td><td class="'+(ci?'':'on')+'">'+tl2(r.ort)+'</td><td class="'+(ci?'on':'')+'">'+fmt(Math.round(r.ciro))+'</td><td>'+fmt(r.hesap)+'</td>'+(adm?'<td class="ac"><button class="x2" data-k="'+esc(r.key)+'" onclick="editRep(this.dataset.k)">✏️</button><button class="x2" data-k="'+esc(r.key)+'" onclick="rptDel(this.dataset.k)">✕</button></td>':'')+'</tr>').join('');
-  h+='<tr class="tot"><td></td><td class="l">TOPLAM</td><td>'+tl2(avg)+'</td><td>'+fmt(Math.round(tc))+'</td><td>'+fmt(th)+'</td>'+(adm?'<td></td>':'')+'</tr></table></div>'+(xh?'<div class="perl" style="margin:4px 2px;font-size:11px">Toplam hesaba 0 cirolu '+fmt(xh)+' hesap dahil (Ahmet Çancı, Kadir Kara, Mahmut Yıldan)</div>':'');
+  h+='<tr class="tot"><td></td><td class="l">TOPLAM</td><td>'+tl2(avg)+'</td><td>'+fmt(Math.round(tc))+'</td><td>'+fmt(th)+'</td>'+(adm?'<td></td>':'')+'</tr></table></div>'+(xh?'<div class="perl" style="margin:4px 2px;font-size:11px">Toplama listede görünmeyenler de dahil: '+fmt(xh)+' hesap · '+tl2(xc)+' TL</div>':'');
   return h;
 }
 (function(){const st=document.createElement('style');st.textContent='.ctw{overflow-x:auto;border-radius:12px;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.18)}table.ct{width:100%;border-collapse:collapse;font-size:13px;color:#e2e8f0}table.ct th,table.ct td{padding:9px 6px;text-align:right;border-bottom:1px solid rgba(148,163,184,.12);white-space:nowrap}table.ct th{font-size:11px;color:#94a3b8;font-weight:700}table.ct th.l,table.ct td.l{text-align:left}table.ct td.l{font-weight:700;white-space:normal}table.ct th:first-child,table.ct td:first-child{text-align:center;color:#94a3b8;width:24px}table.ct .on{color:#fbbf24;font-weight:800}.seg button{font-size:12px;padding-left:4px;padding-right:4px}table.ct th[onclick]{cursor:pointer}table.ct tr.me td{background:rgba(251,191,36,.08)}table.ct tr.tot td{font-weight:800;border-bottom:0;background:rgba(148,163,184,.08)}table.ct td.ac{white-space:nowrap}table.ct td.ac .x2{margin-left:2px}';document.head.appendChild(st);})();
@@ -7045,6 +7113,7 @@ function parseShift(aoa, firstDate) {
   return { dates: dates, list: list, dup: dup, posta: lo >= 0 ? list.slice(lo, hi + 1).map(x => x.name) : [] };
 }
 const SX = document.createElement('input'); SX.type = 'file'; SX.accept = '.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; SX.hidden = true; document.body.appendChild(SX);
+window.__ysh = {};
 window.shiftXlsPick = () => { SX.value = ''; SX.click(); };
 SX.addEventListener('change', () => { if (SX.files[0]) window.shiftXlsRun(SX.files[0]); });
 window.shiftXlsRun = async function (f, firstDate) {
@@ -7060,9 +7129,11 @@ window.shiftXlsRun = async function (f, firstDate) {
     step = 'kaydetme';
     const r = await gs('uploadShiftXls', b, P.list.map(x => ({ name: x.name, week: x.week, pg: !!x.pg, po: x.po || 0, sec: x.sec, ord: x.ord, pst: x.pst || null })), P.dates, PIN);
     const fd = d => d.slice(8) + '.' + d.slice(5, 7);
+    window.__ysh = {};
     try { load(); } catch (e) {} try { rptLoad(); } catch (e) {}
     msg(r.ok + ' personelin vardiyası eklendi ✅\nHafta: ' + fd(P.dates[0]) + ' – ' + fd(P.dates[6]) + '.' + P.dates[6].slice(0, 4)
       + '\nPersonel ekranında bugün ve yarın görünür.'
+      + (r.mgr && r.mgr.length ? '\n\nYönetim (yalnızca vardiya tablosunda): ' + r.mgr.map(nice).join(', ') : '')
       + (P.posta.length ? '\n\nPosta listesi: ' + P.posta.length + ' kişi (' + nice(P.posta[0]) + ' → ' + nice(P.posta[P.posta.length - 1]) + ')' : '')
       + (r.fuzzy && r.fuzzy.length ? '\n\nBenzer isimle eşleştirildi (Excel → uygulama):\n' + r.fuzzy.map(x => nice(x[0]) + ' → ' + nice(x[1])).join('\n') : '')
       + (r.postaN ? '\n\n📋 Postalar: ' + r.postaN + ' günlük atama kaydedildi (' + r.postaList.join(', ') + ')' : '')
@@ -11804,7 +11875,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       + '<div style=\"font-weight:800;margin:14px 0 2px\">📅 Rezerve grupları</div><p class=\"sub\" style=\"margin:0 0 4px;line-height:1.5\">Yeni rezerve kaydedilince o şubenin grubuna mesaj gider. Grubu boş olan şubeye mesaj gitmez.</p>'
       + wc('fw_gro', '📍 Optimum', T('gro', (WA.gRezB || {}).opt), 'rz_opt') + wc('fw_grm', '📍 Mavi Bahçe', T('grm', (WA.gRezB || {}).mavi), 'rz_mavi') + CK('fw_gron', WA.gRezOn, 'Rezerve mesajlarını gruplara gönder')
       + '<div style="font-weight:800;margin:14px 0 2px">📋 Posta grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her sabah 08:00\'den sonra uygulamayı açan ilk cihaz o günün postasını gruba gönderir. Ayrıca haftalık posta dağıtımı yapılınca ve bir günün postası değiştirilince (yaklaşık 90 sn sonra, değişmediyse tekrar göndermez) o şubenin grubuna posta görseli otomatik gider. Grubu boş olan şubeye gitmez.</p>'
-      + wc('fw_gpo', '📍 Optimum', T('gpo', (WA.gPosB || {}).opt), 'ps_opt') + wc('fw_gpm', '📍 Mavi Bahçe', T('gpm', (WA.gPosB || {}).mavi), 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder')
+      + wc('fw_gpo', '📍 Optimum', T('gpo', (WA.gPosB || {}).opt), 'ps_opt') + wc('fw_gpm', '📍 Mavi Bahçe', T('gpm', (WA.gPosB || {}).mavi), 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder') + CK('fw_mola', false, '☕ Molası bitene WhatsApp mesajı gönder')
       + (WA.groups.length ? '<div style="font-weight:800;margin:10px 0 6px">Grubunu seç:</div><div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
       + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
       + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
@@ -11938,3 +12009,12 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     setInterval(addRezBtn, 1200); setTimeout(addRezBtn, 700);
   });
 })();
+
+// ☕ “Molası bitene WhatsApp” kutusu: işaretleyince hemen kaydedilir
+setInterval(() => {
+  const el = document.getElementById('fw_mola'); if (!el || el.dataset.init) return; el.dataset.init = '1'; el.disabled = true;
+  gs('getMolaWa').then(v => { el.checked = v; el.disabled = false; }).catch(() => { el.dataset.init = ''; });
+  el.onchange = () => gs('setMolaWa', el.checked, PIN).then(r => {
+    if (el.checked) alert('Açıldı ✅' + (r.noPhone.length ? '\n\nTelefonu kayıtlı olmayanlara mesaj gitmez:\n' + r.noPhone.join(', ') : ''));
+  }).catch(e => { el.checked = !el.checked; alert('Kaydedilemedi: ' + ((e && e.message) || e)); });
+}, 700);
