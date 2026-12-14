@@ -353,6 +353,15 @@ async function molaWaTick_() {
 }
 setInterval(molaWaTick_, 30000);
 
+// 3 yönlü birleştirme: cihazın değiştirmediği alan sunucudaki haliyle kalır
+const zM3_ = (b, m, s) => {
+  if ([b, m, s].some(x => x && typeof x === 'object' && !Array.isArray(x))) {
+    const o = {}; new Set([].concat(Object.keys(b || {}), Object.keys(m || {}), Object.keys(s || {}))).forEach(k => { const v = zM3_((b || {})[k], (m || {})[k], (s || {})[k]); if (v !== undefined) o[k] = v; }); return o;
+  }
+  return JSON.stringify(m || 0) === JSON.stringify(b || 0) ? s : m;
+};
+const zMerge_ = (d, cur) => { if (!d || !d.base) return d; const o = Object.assign({}, d); ['main', 'extra', 'yemek', 'kdv', 'zno', 'bk'].forEach(k => { o[k] = zM3_(d.base[k], d[k], cur[k]) || {}; }); return o; };
+
 async function waWcSend_(text, branch) {
   const c = await gaCfg_(), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
   if (!c.gWcOn || !gid || !c.gId || !c.gTok) return { ok: false, err: 'Tuvalet grubu ayarlı değil' };
@@ -771,6 +780,7 @@ const API = {
     });
   },
   async selfRegister(branch, name, phone, email, dept) {
+    if (!String(dept || '').trim()) throw new Error('Departman seçin');
     if (branch !== 'opt' && branch !== 'mavi') throw new Error('Şube geçersiz');
     name = nice_(name);
     if (name.length < 3) throw new Error('Ad soyad yazın');
@@ -1295,6 +1305,13 @@ const API = {
     }
     return { ok: ok, missing: missing, absent: absent, fuzzy: fuzzy, added: added, postaN: postaN, postaList: postaList, postaConf: pconf, mgr: mgr.map(m => m.name) };
   },
+  async mgrMove() {
+    const flag = col('cfg').doc('mig_ahmetcanci'); if ((await flag.get()).exists) return 0;
+    const L = (await allStaff_()).filter(x => norm_(x.name) === norm_('Ahmet Çancı'));
+    for (const x of L) await upd_(x.id, p => { p.sec = 'YÖNETİM'; p.secLock = true; });
+    if (L.length) await flag.set({ t: Date.now() });
+    return L.length;
+  },
   async getMgrShift(branch) {
     const d = await col('cfg').doc('yshift_' + (branch === 'mavi' ? 'mavi' : 'opt')).get();
     return (d.exists && d.data().weeks) || {};
@@ -1362,7 +1379,7 @@ const API = {
     const d = await col('cfg').doc('zpos_' + branch + '_' + ym).get();
     return d.exists ? (d.data().days || {}) : {};
   },
-  async setZPos(branch, ym, day, data, pin) {
+  async setZPos(branch, ym, day, data0, pin) {
     auth_(pin);
     barSube_(branch);
     ym = String(ym || '').replace(/[^\d]/g, '').slice(0, 6);
@@ -1375,6 +1392,7 @@ const API = {
     await db.runTransaction(async tx => {
       const snap = await tx.get(ref);
       const days = (snap.exists ? snap.data().days : {}) || {};
+      const data = zMerge_(data0, days[day] || {});
       const clean = { main: {}, extra: {}, yemek: {}, garson: [] };
       const main = (data && data.main) || {};
       Object.keys(main).forEach(p => {
@@ -2227,6 +2245,7 @@ window.postaWeek=async id=>{      // garson: bu haftanın ve (yüklendiyse) gele
   try{await postaLoad(days,60000);show(build());}
   catch(e){pop(T,'<p class=\"sub\">Yüklenemedi, tekrar dene.</p>',true);$('mo').textContent='Kapat';}
 };
+const mgrSec_=s=>/^Y[OÖ]NET/.test(String((s&&s.sec)||'').toLocaleUpperCase('tr'));
 const srvOf_=s=>String(s.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I').indexOf('SERV')==0;
 let TRC=null;
 function trophyFill(s0){
@@ -2262,7 +2281,7 @@ window.__mltNow=()=>{if($('ov').hidden||$('mt').textContent.indexOf('Moladakiler
 };
 const ini=n=>nice(n).split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('');
 window.pkFilter=v=>{const q=nrm(v);document.querySelectorAll('.pkc').forEach(b=>{b.style.display=(!q||b.dataset.n.indexOf(q)>=0)?'':'none';});};
-window.regMe=()=>{ask('Kayıt Ol · '+BR[B],[{label:'Ad Soyad'},{label:'Telefon (isteğe bağlı)',type:'tel'},{label:'E-posta (isteğe bağlı)'},{label:'Departman',type:'select',opts:[['SERVİS','Servis'],['BAR','Bar'],['RUNNER','Runner'],['HOSTES','Hostes'],['TEMİZLİK','Temizlik']]}],v=>{if(!v[0].trim())return;google.script.run.withFailureHandler(e=>msg(emsg(e))).withSuccessHandler(n=>{msg('Kayıt isteğin yöneticiye gönderildi ⏳\nYönetici onaylayınca listede görünürsün.');setTimeout(()=>{load();},400);}).selfRegister(B,v[0],v[1],v[2],v[3]);},'Kaydol');};
+window.regMe=()=>{ask('Kayıt Ol · '+BR[B],[{label:'Ad Soyad'},{label:'Telefon (isteğe bağlı)',type:'tel'},{label:'E-posta (isteğe bağlı)'},{label:'Departman (zorunlu)',type:'select',opts:[['','Departman seç'],['SERVİS','Servis'],['BAR','Bar'],['RUNNER','Runner'],['HOSTES','Hostes'],['TEMİZLİK','Temizlik']]}],v=>{if(!v[0].trim())return;if(!v[3]){msg('Departman seçmeden kayıt olamazsın. “Kayıt Ol”a tekrar bas.');return;}google.script.run.withFailureHandler(e=>msg(emsg(e))).withSuccessHandler(n=>{msg('Kayıt isteğin yöneticiye gönderildi ⏳\nYönetici onaylayınca listede görünürsün.');setTimeout(()=>{load();},400);}).selfRegister(B,v[0],v[1],v[2],v[3]);},'Kaydol');};
 window.draw=function(){
   if(M!='g'){window.hideLogin&&hideLogin();od();return;}
   const me=getMe();
@@ -2290,8 +2309,8 @@ const styT=document.createElement('style');styT.textContent='.mav{display:inline
 let PGV='mola',PSIG='',PRQ=0,PERFSUB='';
 let BARCFG={sube:'',shops:null,staff:[],busy:false};
 function barIsBar(st){return !!st&&(/(^|\s)BAR/.test(String(st.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'))||(BARCFG.staff||[]).indexOf(st.id)>-1);}
-function repVis(){if(M=='y')return true;const st=(D&&D.staff)||[],me=st.find(x=>x.id==getMe());if(!me)return false;if(!st.some(x=>x.sec))return true;return srvOf_(me);}
-function kasaVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return !!me&&!!me.sec&&srvOf_(me);}   // Kasaföy: sadece SERVİS bölümü
+function repVis(){if(M=='y')return true;const st=(D&&D.staff)||[],me=st.find(x=>x.id==getMe());if(!me)return false;if(!st.some(x=>x.sec))return true;return srvOf_(me)||mgrSec_(me);}
+function kasaVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return !!me&&!!me.sec&&(srvOf_(me)||mgrSec_(me));}   // Kasaföy: sadece SERVİS bölümü
 function barVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return barIsBar(me);}
 const NV=document.createElement('div');NV.id='nv';NV.className='nv';document.querySelector('.hd').after(NV);
 try{const hd0=document.querySelector('.hd');
@@ -4814,6 +4833,7 @@ window.zPosCalc = function () {
   { const e = document.getElementById('oz_zkk'); if (e) e.style.color = Math.abs(tK - colTot.kk) < 0.005 ? '#16a34a' : '#dc2626'; }
 };
 function zPosRender() {
+  if (ZPOS.baseSrc !== ZPOS.days) { ZPOS.baseSrc = ZPOS.days; ZPOS.base = JSON.parse(JSON.stringify(ZPOS.days || {})); }   // yüklendiği hal: yalnız değiştirilen alanlar yazılır
   zSyncGarson();
   if (ZPOS._rk !== ZPOS.ym + '|' + ZPOS.day) zPosRtSync();
   const ym = ZPOS.ym, day = ZPOS.day;
@@ -4865,7 +4885,7 @@ function zPosRender() {
     ga: { bg: '#bbf7d0', c: '#15803d' },       // Garanti - yeşil
     zi: { bg: '#fde047', c: '#854d0e' }        // Ziraat - sarı
   };
-  const camCell = (t, id, v, bg, c) => '<div style="min-width:0"><div style="display:flex;align-items:center;gap:3px;margin:0 0 2px"><div style="flex:1;min-width:0;font-size:9px;font-weight:800;color:' + (c || '#64748b') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div><button type="button" onclick="zNetPick(\'' + id + '\')" style="margin:0;padding:0 4px;border:1px solid #94a3b8;border-radius:6px;background:#fff;font-size:12px;line-height:18px">📸</button><button type="button" onclick="zNetPick(\'' + id + '\',1)" style="margin:0;padding:0 4px;border:1px solid #94a3b8;border-radius:6px;background:#fff;font-size:12px;line-height:18px">🖼</button><button type="button" onclick="zBkAdd(\'' + id + '\')" style="margin:0;padding:0 4px;border:1px solid #2563eb;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;line-height:18px">+2</button></div>' + zPosInp(id, v, bg || '#fff') + window.zBkNote(id, t) + '</div>';
+  const camCell = (t, id, v, bg, c) => '<div style="min-width:0"><div style="display:flex;align-items:center;gap:3px;margin:0 0 2px"><div style="flex:1;min-width:0;font-size:9px;font-weight:800;color:' + (c || '#64748b') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div></div>' + zPosInp(id, v, bg || '#fff') + window.zBkNote(id, t) + '</div>';
   const exCell = (l, b) => camCell(l, 'zex_' + l.replace(/[^a-zA-Z0-9]/g, '_'), extra[l], b.bg, b.c);
   // Her POS kendi Z raporunun altında: POS KREDİ (İş mavi) + Garanti (yeşil) + Ziraat (sarı)
   const mainCards = ZPOS_MAIN.map((p, zi) => {
@@ -4901,11 +4921,11 @@ function zPosRender() {
   const kdPos = zkdPos().map((p, i) => { const k = zkdKey(p), v = kdAll[p.id] || {};
     return '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px">'
       + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="flex:1;min-width:0;font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span>'
+      + '<button type="button" onclick="zKdvOne(' + i + ',1)" style="' + kdBtn + '">📸</button><button type="button" onclick="zKdvOne(' + i + ')" style="' + kdBtn + '">🖼</button>'
       + '<button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
       + grid(cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%10 KDV (oto)', 'zkd_' + k + '_k10', v.k10) + box('POS TOPLAM', 'zkd_' + k + '_tt')
         + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + cell('%20 KDV (oto)', 'zkd_' + k + '_k20', v.k20) + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '<div id="zkd_' + k + '_zl">' + window.zZnoChips((ddata.zno || {})[p.id], i) + '</div></div>'; }).join('');
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Yukarıdaki 📸 ile her POS’un X/Z fişini sırayla çek (en fazla 6). Cihaz, fişin altındaki terminal no’dan (örn. 2D 10043049) otomatik bulunur. Aynı cihazdan birden çok Z çekersen Z NO’ya göre toplanır (aynı Z iki kez çekilirse çift sayılmaz; yanlışı kartın altındaki ✕ ile sil). SABİT’te terminal no olmadığı için elle yazılır. Okunanlar: KDV, nakit, kredi ve e-fatura (kredi/nakit fatura) otomatik işlenir; Z Raporları sekmesindeki aynı cihaza da yazılır. Fişteki “karekod kart” Z KREDİ’ye dahildir, QR FAST’a yazılmaz. Elle yazarsan sadece KDV DAHİL TOPLAM’ı yaz: %10 KDV (÷11) ve %20 KDV (÷6) otomatik hesaplanır.</div>'
-    + '<div style="display:flex;gap:6px;margin:0 0 8px"><button onclick="zKdvCam()" style="flex:1;margin:0;padding:12px 8px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:14px;font-weight:800">📸 Fişleri çek (en fazla 6)</button><button onclick="zKdvGal()" style="margin:0;padding:12px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:13px;font-weight:800;color:#334155">🖼</button></div>'
+  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Cihazın yanındaki 📸 ya da 🖼 ile X/Z fişini okut: yalnızca %10 ve %20 KDV DAHİL toplamları okunur, KDV’ler otomatik hesaplanır (%10 ÷11 · %20 ÷6). Elle de yazabilirsin.</div>'
     + '<input type="file" id="zkd_gal" accept="image/*" multiple hidden onchange="zKdvFiles(this)">'
     + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
     + '<button onclick="zKdvRecalc()" style="width:100%;margin:0 0 8px;padding:9px 6px;border:1px dashed #2563eb;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:800">🔄 Bu günün KDV’lerini toplamdan yeniden hesapla (%10 ÷11 · %20 ÷6)</button>'
@@ -5020,7 +5040,7 @@ window.zPosDay = async () => {
 window.zPosAuto = () => {
   ZPOS.dirty = true; ZPOS.ver = (ZPOS.ver || 0) + 1;
   const st = document.getElementById('zs_st'); if (st) { st.textContent = '● kaydedilecek…'; st.style.color = '#b45309'; }
-  clearTimeout(ZPOS._t); ZPOS._t = setTimeout(() => zPosSave(true), 2000);
+  clearTimeout(ZPOS._t); ZPOS._t = setTimeout(() => zPosSave(true), 400);
 };
 window.zPosKopenBtn = () => {
   const b = document.getElementById('zk_open'); if (!b) return;
@@ -5115,7 +5135,8 @@ window.zPosSave = async (silent) => {
     if (name || ZG_COLS.some(c => row[c]) || row.ciro || row.check) garson.push(row);
   }
   try {
-    const rs = await gs('setZPos', B, ZPOS.ym, ZPOS.day, { main, extra, yemek, topkasa, kdv, zno, bk, garson, syncT: ZPOS.syncT || 0 }, PIN);
+    const rs = await gs('setZPos', B, ZPOS.ym, ZPOS.day, { main, extra, yemek, topkasa, kdv, zno, bk, garson, syncT: ZPOS.syncT || 0, base: ZPOS.base ? (ZPOS.base[String(ZPOS.day)] || {}) : null }, PIN);
+    if (ZPOS.base) ZPOS.base[String(ZPOS.day)] = JSON.parse(JSON.stringify({ main, extra, yemek, kdv, zno, bk }));
     const fg = (rs && rs.garson) || garson;
     ZPOS.rt = ZPOS.rt || {}; fg.forEach(x => { ZPOS.rt[_ng(x.name)] = x.t || 0; });
     ZPOS.syncT = Date.now() - 4000;
@@ -5186,6 +5207,12 @@ window.zZClear = i => {   // seçili POS'un Z rakamlarını siler (POS KREDİ YA
   zPosCalc(); zPosAuto();
   const st = document.getElementById('zs_st'); if (st) { st.textContent = '🗑 ' + p.c + ' Z bilgileri temizlendi · kaydedilecek…'; st.style.color = '#b91c1c'; }
 };
+window.zKdvOne = (i, cam) => {   // tek cihazın fişi: kamera ya da galeri
+  const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; if (cam) f.setAttribute('capture', 'environment');
+  f.hidden = true; f.onchange = () => { ZPOS.kdvI = i; zKdvPhoto(f); f.remove(); };
+  try { skAI().catch(() => {}); } catch (e) {}
+  document.body.appendChild(f); f.click();
+};
 window.zKdvPick = (i, cam) => { ZPOS.kdvI = i; try { skAI().catch(() => {}); } catch (e) {} const e = document.getElementById(cam ? 'zkd_cam' : 'zkd_gal'); if (e) e.click(); };
 // ===== Banka POS günsonu fişi (Garanti BBVA vb.): 📸 ile TOPLAM NET SATIŞ okunup o POS hücresine yazılır =====
 const ZNET_PROMPT = 'Bu, bir banka POS cihazının günsonu (gün sonu / batch kapama / özet belgesi) fişinin fotoğrafı. Fotoğraf yan, ters, eğri, bulanık veya gölgeli olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
@@ -5246,31 +5273,17 @@ window.zKdvPhoto = async inp => {
     const jp = skJpeg(f, 1280), ask = await skAI(), out = await ask(ZKDV_PROMPT, await jp);
     const num = x => { if (x == null || x === '') return null; const n = typeof x === 'number' ? x : zNum(String(x).replace(/\*/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
     const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
-    const o = { n: num(out.nakit), kr: num(out.kredi), qr: num(out.karekod), fn: num(out.efaturaNakit), fk: num(out.efaturaKredi) };
-    // E-FATURA koruması: AI bazen BELGE TİPLERİ altındaki "-KREDİ KARTI" satırını e-fatura sanıyor.
-    // Gerçek e-fatura yokken fk/fn, (kredi+karekod) veya günlük toplam ile aynıysa yok say.
-    {
-      const pay = (o.kr || 0) + (o.qr || 0);
-      const tot = num(out.toplam);
-      if (o.fk != null && (Math.abs(o.fk - pay) < 0.05 || (tot != null && Math.abs(o.fk - tot) < 0.05))) o.fk = null;
-      if (o.fn != null && ((o.n != null && Math.abs(o.fn - o.n) < 0.05) || (tot != null && Math.abs(o.fn - tot) < 0.05 && (o.n == null || o.n === 0)))) o.fn = null;
-    }
-    const hasK = r.k10 != null || r.t10 != null || r.k20 != null || r.t20 != null, hasO = o.n != null || o.kr != null || o.qr != null || o.fn != null || o.fk != null;
-    if (!hasK && !hasO) { note('⚠ ' + pos.c + ': fişte okunabilir bilgi bulunamadı. Daha yakından, düz çekmeyi dene ya da elle yaz.'); return; }
-    const put = (id, n) => { const el = document.getElementById(id); if (el) el.value = n ? String(n) : ''; };
-    const got = [], fmt = zPosFmt;
-    if (hasK) { ['k10', 't10', 'k20', 't20'].forEach(k => put('zkd_' + key + '_' + k, r[k])); got.push('KDV'); }
-    // Ödeme bilgileri → Z Raporları sekmesindeki aynı cihaz: Z NAKİT, Z KREDİ (kredi + karekod), KREDİ FAT., NAKİT FAT. (QR FAST'a DOKUNMAZ)
-    if (o.n != null) { put('zn_' + pos.id, o.n); got.push('Z nakit ' + fmt(o.n)); }
-    if (o.kr != null || o.qr != null) { put('zk_' + pos.id, (o.kr || 0) + (o.qr || 0)); got.push('Z kredi ' + fmt((o.kr || 0) + (o.qr || 0)) + (o.qr ? ' (karekod ' + fmt(o.qr) + ' dahil)' : '')); }
-    if (o.fk != null) { put('zkf_' + pos.id, o.fk); got.push('kredi fatura ' + fmt(o.fk)); }
-    if (o.fn != null) { put('znf_' + pos.id, o.fn); got.push('nakit fatura ' + fmt(o.fn)); }
-    zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);   // okunur okunmaz kaydet (2 sn beklemesin)
-    const tt = num(out.toplam), tk = num(out.topkdv), w = [];
-    if (hasK && tt != null && Math.abs(tt - ((r.t10 || 0) + (r.t20 || 0))) > 1) w.push('fiş toplamı ' + fmt(tt) + ' ile %10+%20 uyuşmuyor');
-    if (hasK && tk != null && Math.abs(tk - ((r.k10 || 0) + (r.k20 || 0))) > 1) w.push('fiş TOPKDV ' + fmt(tk) + ' ile KDV toplamı uyuşmuyor');
-    if (tt != null && (o.n != null || o.kr != null || o.qr != null) && Math.abs(tt - ((o.n || 0) + (o.kr || 0) + (o.qr || 0))) > 1) w.push('nakit+kredi+karekod ' + fmt((o.n || 0) + (o.kr || 0) + (o.qr || 0)) + ' ile fiş toplamı ' + fmt(tt) + ' uyuşmuyor');
-    note((w.length ? '⚠ ' + pos.c + ' okundu, kontrol et: ' + w.join(' · ') : '✓ ' + pos.c + ' okundu, rakamlar tutarlı.') + '\n' + got.join(' · ') + ' işlendi (Z Raporları sekmesine de yazıldı).');
+    const r2 = x => Math.round(x * 100) / 100;
+    if (r.t10 == null && r.t20 == null) { note('⚠ ' + pos.c + ': KDV toplamı okunamadı. Daha yakından, düz çek ya da elle yaz.'); return; }
+    const got = [];
+    [['10', 11], ['20', 6]].forEach(([k, d]) => {
+      const t = r['t' + k]; if (t == null) return;
+      const a = document.getElementById('zkd_' + key + '_t' + k), b = document.getElementById('zkd_' + key + '_k' + k);
+      if (a) a.value = t ? String(t) : ''; if (b) b.value = t ? String(r2(t / d)) : '';
+      got.push('%' + k + ' toplam ' + zPosFmt(t));
+    });
+    zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);
+    note('✓ ' + pos.c + ' okundu: ' + got.join(' · '));
   } catch (e) { note('⚠ Okunamadı: ' + (e.message || e) + ' · elle yazabilirsin.'); } finally { clearInterval(tm); }
 };
 
@@ -5392,7 +5405,7 @@ window.zZnoAdd = i => {
     const v = id => zNum((ov.querySelector('#zza_' + id) || {}).value || 0) || 0, r2 = x => Math.round(x * 100) / 100;
     const t10 = v('t10'), t20 = v('t20');
     const out = { kdv10: t10 ? r2(t10 / 11) : null, toplam10: t10 || null, kdv20: t20 ? r2(t20 / 6) : null, toplam20: t20 || null,
-      nakit: v('zn') || null, kredi: v('zk') || null, karekod: null, efaturaNakit: v('znf') || null, efaturaKredi: v('zkf') || null,
+      nakit: r2(v('zn') + v('znf')) || null, kredi: r2(v('zk') + v('zkf')) || null, karekod: null, efaturaNakit: v('znf') || null, efaturaKredi: v('zkf') || null,
       zno: (ov.querySelector('#zza_zno').value || '').trim() };
     let res; try { res = zKdvApply(out, pos, { manual: true, asked: {} }); } catch (e) { res = null; }
     if (!res) { try { msg('Bir tutar yaz'); } catch (e) {} return; }
@@ -10898,7 +10911,7 @@ ${PX} header.hd img.adl{height:116px!important;width:116px!important;padding:0!i
   }
   // Şifre 30 dakikada bir sorulur: şifre girildikten sonra 30 dk boyunca tekrar sorulmaz, sonra yönetici seçimi + şifre istenir
   const TTL = 30 * 60000;
-  const fresh = () => { try { return Date.now() - (+localStorage.getItem('hm_adm_ts') || 0) < TTL; } catch (e) { return false; } };
+  const fresh = () => { try { return !!localStorage.getItem('hm_adm_ts'); /* süre dolmaz: yalnız Profil Değiştir kapatır */ } catch (e) { return false; } };
   const adminOut = () => { try { admForget(); } catch (e) {} try { localStorage.removeItem('hm_adm_ts'); } catch (e) {} try { PIN = ''; window.__ADM = null; if (M == 'y') M = 'g'; } catch (e) {} };
   const chk = () => { try { if (M === 'y' && PIN && !fresh()) window.setM('y'); } catch (e) {} };
   // NOT: gas-shim.js sayfa kodlarından ÖNCE yüklenir; setM index.html'de tanımlanır ve bizim atamayı ezebilir.
@@ -12029,3 +12042,157 @@ setInterval(() => {
     if (el.checked) alert('Açıldı ✅' + (r.noPhone.length ? '\n\nTelefonu kayıtlı olmayanlara mesaj gitmez:\n' + r.noPhone.join(', ') : ''));
   }).catch(e => { el.checked = !el.checked; alert('Kaydedilemedi: ' + ((e && e.message) || e)); });
 }, 700);
+
+// ===== KREDİ FAT. → Z KREDİ'ye, NAKİT FAT. → Z NAKİT'e eklenir (yazarken) =====
+document.addEventListener('focusin', e => { const t = e.target; if (t && /^z[kn]f_/.test(t.id || '')) t.dataset.prev = t.value; }, true);
+document.addEventListener('input', e => {
+  const t = e.target, m = t && /^z([kn])f_(.+)$/.exec(t.id || ''); if (!m) return;
+  const z = document.getElementById((m[1] === 'k' ? 'zk_' : 'zn_') + m[2]); if (!z) return;
+  const diff = (zNum(t.value || 0) || 0) - (zNum(t.dataset.prev || 0) || 0);
+  t.dataset.prev = t.value;
+  const sum = Math.round(((zNum(z.value || 0) || 0) + diff) * 100) / 100;
+  z.value = sum ? String(sum) : '';
+}, true);
+
+// Ahmet Çancı bir kez YÖNETİM'e alınır (servis listesinden çıkar, kasaföy vb. açık kalır)
+setTimeout(() => gs('mgrMove').catch(() => {}), 8000);
+
+// ===== ✨ Ana sayfa: 3B görselli afiş + açık renk kutular (kaldırmak için bu bölümü sil) =====
+(function () {
+  const esc_ = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const br = () => (typeof B !== 'undefined' && B) || 'opt', adm = () => typeof M !== 'undefined' && M === 'y';
+  let items = [], got = '', last = 0, sig = '', touched = 0, ok = false, why = '', busy = false;
+  const H = 'html body:not(#_a):not(#_b):not(#_c):has(#nv.pnv):not(.pgon)', N = H + ' #nv.pnv', V = H + ' #bnav';
+  const st = document.createElement('style');
+  st.textContent = ''
+    + '#hmAds{max-width:560px;margin:0 auto 12px}#hmAds .tr{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;perspective:900px;padding:6px 6% 16px}#hmAds .tr::-webkit-scrollbar{display:none}'
+    + '#hmAds .sl{position:relative;flex:0 0 100%;aspect-ratio:2/1;scroll-snap-align:center;border-radius:18px;overflow:hidden;background:linear-gradient(135deg,#7f1018,#c8252f);box-shadow:0 12px 18px rgba(0,0,0,.32);will-change:transform}'
+    + '#hmAds img{width:100%;height:100%;object-fit:cover;display:block}#hmAds .tx{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 12px;background:linear-gradient(transparent,rgba(0,0,0,.78));color:#fff;text-shadow:0 2px 6px #000;overflow-wrap:anywhere}#hmAds .tx b{display:block;font-size:22px;color:#ffd864}#hmAds .tx span{font-size:14px}'
+    + '#hmAds .dots{display:flex;justify-content:center;gap:5px}#hmAds .dots i{width:7px;height:7px;border-radius:7px;background:#9db3b8}#hmAds .dots i.on{width:24px;background:#a3242a}'
+    + 'html body #hmAds .ed{width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px dashed #a3242a;background:#fff;color:#a3242a;font-weight:800}';
+  document.head.appendChild(st);
+  const load = async () => {
+    const b = br(); got = b; last = Date.now(); ok = false;
+    try { const d = await firebase.firestore().collection('cfg').doc('reklam_' + b).get(); items = (d.exists && d.data().items) || []; ok = true; why = ''; } catch (e) { why = (e && (e.code || e.message)) || String(e); }
+    sig = '';
+  };
+  const shrink = f => new Promise((res, rej) => {
+    const im = new Image(), u = URL.createObjectURL(f);
+    im.onload = () => { let w = Math.min(1200, im.width), q = .82, out; const c = document.createElement('canvas');
+      do { c.width = w; c.height = Math.round(w * im.height / im.width); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); if (q > .55) q -= .07; else w = Math.round(w * .9); } while (out.length > 190000 && w > 300);
+      URL.revokeObjectURL(u); res(out); };
+    im.onerror = rej; im.src = u;
+  });
+  const edit = async () => {
+    if (!ok) {   // okuma bitmediyse bekle, sonra ekranı kendisi aç
+      if (busy) return; busy = true;
+      const e = document.querySelector('#hmAds .ed'); if (e) e.textContent = '⏳ Afişler okunuyor…';
+      await Promise.race([load(), new Promise(r => setTimeout(r, 15000))]); busy = false; sig = '';
+      if (!ok) { alert('Afişler okunamadı.\nHata: ' + (why || 'sunucudan yanıt gelmedi (internet yavaş olabilir)')); return; }
+    }
+    const b = br(), L = items.map(x => ({ ...x }));
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.75);overflow:auto;padding:16px';
+    const btn = 'style="width:100%;padding:12px;margin-top:8px;border:0;border-radius:12px;font-weight:800;';
+    o.innerHTML = '<div style="background:#fff;color:#111;border-radius:18px;padding:16px;max-width:460px;margin:auto"><b>Reklam afişleri (en fazla 5)</b><div class="ls"></div><button data-a ' + btn + 'background:#e6eff1;color:#111">＋ Afiş ekle</button><p class="er" style="color:#b91c1c;font-size:13px"></p><button data-s ' + btn + 'background:#a3242a;color:#fff">Kaydet</button><button data-x ' + btn + 'background:#fff;color:#374151">Vazgeç</button></div>';
+    const ls = o.querySelector('.ls'), er = o.querySelector('.er'), inp = 'style="width:100%;box-sizing:border-box;margin-top:6px;padding:10px;font-size:15px;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px"';
+    const list = () => {
+      ls.innerHTML = '';
+      L.forEach((x, i) => {
+        const d = document.createElement('div'); d.style.cssText = 'border-top:1px solid #ddd;margin-top:10px;padding-top:6px';
+        d.innerHTML = (x.img ? '<img style="width:100%;border-radius:8px" src="' + esc_(x.img) + '">' : '') + '<input ' + inp + ' placeholder="Başlık" value="' + esc_(x.t) + '"><input ' + inp + ' placeholder="Açıklama" value="' + esc_(x.s) + '"><label style="display:block;margin-top:6px;font-size:13px">Görsel: <input type="file" accept="image/*"></label><button style="border:0;background:none;color:#b91c1c;padding:6px 0">Bu afişi sil</button>';
+        const q = d.querySelectorAll('input');
+        q[0].oninput = () => x.t = q[0].value; q[1].oninput = () => x.s = q[1].value;
+        q[2].onchange = async () => { if (!q[2].files[0]) return; try { x.img = await shrink(q[2].files[0]); er.textContent = ''; list(); } catch (e) { er.textContent = 'Görsel açılamadı, başka bir fotoğraf dene.'; } };
+        d.querySelector('button').onclick = () => { L.splice(i, 1); list(); };
+        ls.appendChild(d);
+      });
+    };
+    list();
+    o.querySelector('[data-a]').onclick = () => { if (L.length < 5) { L.push({ t: '', s: '', img: '' }); list(); } };
+    o.querySelector('[data-x]').onclick = () => o.remove();
+    o.querySelector('[data-s]').onclick = async () => {
+      const out = L.filter(x => x.t || x.s || x.img).map(x => ({ t: x.t || '', s: x.s || '', img: x.img || '' }));
+      try { await firebase.firestore().collection('cfg').doc('reklam_' + b).set({ items: out }); items = out; sig = ''; o.remove(); }
+      catch (e) { er.textContent = 'Kaydedilemedi. İnterneti kontrol edip tekrar dene.'; }
+    };
+    document.body.appendChild(o);
+  };
+  const tilt = tr => {
+    const mid = tr.scrollLeft + tr.clientWidth / 2; let cur = 0, best = 1e9;
+    tr.querySelectorAll('.sl').forEach((s, i) => { const d = (s.offsetLeft - tr.offsetLeft + s.offsetWidth / 2 - mid) / (s.offsetWidth || 1), k = Math.max(-1, Math.min(1, d));
+      s.style.transform = 'rotateY(' + (-28 * k) + 'deg) scale(' + (1 - .1 * Math.abs(k)) + ')'; if (Math.abs(d) < best) { best = Math.abs(d); cur = i; } });
+    tr.dataset.i = cur; document.querySelectorAll('#hmAds .dots i').forEach((e, i) => e.classList.toggle('on', i === cur));
+  };
+  setInterval(() => {
+    const list = document.getElementById('list'); if (!list) return;
+    let box = document.getElementById('hmAds');
+    const on = typeof D !== 'undefined' && D && D.staff && !document.body.classList.contains('pgon') && list.offsetParent !== null;
+    if (!on) { if (box) box.style.display = 'none'; return; }
+    if (got !== br() || Date.now() - last > 300000) load();
+    if (!box) { box = document.createElement('div'); box.id = 'hmAds'; box.style.cssText = 'grid-column:1/-1;width:100%'; sig = ''; }
+    // personelde afiş profil kartının altında, “Hızlı İşlemler”in üstünde; yöneticide eskisi gibi
+    const nv = document.getElementById('nv'), ref = !adm() && nv && nv.classList.contains('pnv') ? nv : list;   // personelde afiş kartın altında
+    if (box.nextElementSibling !== ref) { ref.parentNode.insertBefore(box, ref); sig = ''; }
+    box.style.display = '';
+    const s = br() + adm() + items.map(x => x.t + '|' + x.s + '|' + (x.img || '').length + (x.img || '').slice(-24)).join();
+    if (s === sig) return; sig = s;
+    box.innerHTML = (items.length && !adm() ? '<div class="tr">' + items.map(x => '<div class="sl">' + (x.img ? '<img alt="" src="' + esc_(x.img) + '">' : '') + (x.t || x.s ? '<div class="tx"><b>' + esc_(x.t) + '</b><span>' + esc_(x.s) + '</span></div>' : '') + '</div>').join('') + '</div><div class="dots">' + items.map(() => '<i></i>').join('') + '</div>' : '')
+      + (adm() ? '<button type="button" class="ed">🖼️ Personel afişi ekle / düzenle</button>' : '');
+    const e = box.querySelector('.ed'); if (e) e.onclick = edit;
+    const tr = box.querySelector('.tr'); if (tr) { tr.onscroll = () => tilt(tr); tr.ontouchstart = () => touched = Date.now(); tilt(tr); }
+  }, 700);
+  setInterval(() => {
+    const tr = document.querySelector('#hmAds .tr'); if (!tr || document.hidden || items.length < 2 || Date.now() - touched < 8000) return;
+    const s = tr.children[(Number(tr.dataset.i || 0) + 1) % items.length];
+    tr.scrollTo({ left: s.offsetLeft - tr.offsetLeft - (tr.clientWidth - s.offsetWidth) / 2, behavior: 'smooth' });
+  }, 5000);
+})();
+
+// ===== 🔊 Afiş tam sığar; dokununca büyür, "13 Servis Adımı" afişi sesli + hareketli anlatılır =====
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '#hmAds .sl{aspect-ratio:auto;align-self:center}#hmAds .sl img{height:auto;max-height:75vh;object-fit:contain;cursor:pointer}';
+  document.head.appendChild(st);
+  const X = [.139, .375, .612, .855, .498], Y = [.265, .493, .723, .894];   // afişteki kutuların merkezleri
+  const S = [
+    [0, 0, '1. Güler yüzle karşılama. İçten ve güler yüzlü bir karşılama ile misafirlerimizi ağırlayın.'],
+    [1, 0, '2. Bir dakika içinde menü verme. Masaya oturan misafirlerimize en geç bir dakika içinde menüyü sunun.'],
+    [2, 0, '3. Kaptan order kullanma. Siparişleri eksiksiz ve hızlıca kaptan order sistemine kaydedin.'],
+    [3, 0, '4. Önerili satış ve sipariş tekrarı. Tavsiyelerde bulunun, siparişi teyit etmek için tekrarlayın.'],
+    [0, 1, '5. İçecekler üç ile beş dakika içinde servis edilmeli.'],
+    [1, 1, '6. Doğru servis süreleri. Başlangıçlar yedi ile on dakika, tatlılar beş ile sekiz dakika, ana yemekler on yedi ile yirmi dakika içinde servis edilir.'],
+    [2, 1, '7. Geciken yemek için özür dileme. Gecikme durumunda misafire nazikçe bilgi verin ve özür dileyin.'],
+    [3, 1, '8. İçecek tazeleme. Misafirin bardağını takip edin, çay, su veya içeceğini zamanında tazeleyin.'],
+    [0, 2, '9. Misafiri görecek şekilde durma. Salonda misafirlerin görüş alanında, her an yardıma hazır durun.'],
+    [1, 2, '10. Memnuniyet sorma. Yemek esnasında ve sonrasında misafirin memnuniyetini kontrol edin.'],
+    [2, 2, '11. Çay, kahve ve tatlı sorma. Yemek bitiminde çay, kahve veya tatlı teklif edin.'],
+    [3, 2, '12. İki dakika içinde hesap ödeme. Hesap talebini en geç iki dakika içinde masaya ulaştırın ve tahsil edin.'],
+    [4, 3, '13. Güler yüzle uğurlama. Misafirlerimize teşekkür ederek güler yüzle uğurlayın.']
+  ];
+  const open = src => {
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;inset:0;z-index:100001;background:#000;display:flex;flex-direction:column';
+    o.innerHTML = '<div style="flex:1;overflow:hidden;position:relative"><img alt="" style="position:absolute;left:0;top:0;width:100%;transform-origin:0 0;transition:transform .9s ease"></div><p style="margin:0;padding:10px 14px;color:#fff;font-size:16px;line-height:1.4;text-align:center"></p><div style="display:flex;gap:8px;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px))"><button data-p hidden style="flex:1;padding:14px;border:0;border-radius:12px;background:#a3242a;color:#fff;font-weight:800">▶ Sesli anlat</button><button data-x style="flex:1;padding:14px;border:0;border-radius:12px;background:#fff;color:#111;font-weight:800">Kapat</button></div>';
+    const img = o.querySelector('img'), cap = o.querySelector('p'), play = o.querySelector('[data-p]'), stage = img.parentNode, tts = window.speechSynthesis;
+    let run = 0, tm = 0;
+    const whole = () => { const k = Math.min(1, stage.clientHeight / (img.offsetHeight || 1)); img.style.transform = 'translate(' + (stage.clientWidth * (1 - k) / 2) + 'px,' + Math.max(0, (stage.clientHeight - img.offsetHeight * k) / 2) + 'px) scale(' + k + ')'; };
+    const stop = () => { run++; clearTimeout(tm); if (tts) tts.cancel(); cap.textContent = ''; play.textContent = '▶ Sesli anlat'; whole(); };
+    const step = (i, id) => {
+      if (id !== run) return;
+      if (i >= S.length) { stop(); return; }
+      const [c, r, text] = S[i], k = c === 4 ? 2.1 : 4;
+      if (c < 0) whole(); else img.style.transform = 'translate(' + (stage.clientWidth / 2 - X[c] * img.offsetWidth * k) + 'px,' + (stage.clientHeight / 2 - Y[r] * img.offsetHeight * k) + 'px) scale(' + k + ')';
+      cap.textContent = text;
+      let done = false; const next = () => { if (done || id !== run) return; done = true; clearTimeout(tm); tm = setTimeout(() => step(i + 1, id), 500); };
+      if (tts && window.SpeechSynthesisUtterance) { const u = new SpeechSynthesisUtterance(text.replace(/^\d+\. /, '')); u.lang = 'tr-TR'; u.rate = .95; u.onend = next; tts.speak(u); tm = setTimeout(next, text.length * 110 + 4000); }
+      else tm = setTimeout(next, text.length * 75 + 1000);
+    };
+    play.onclick = () => { if (play.textContent[0] === '■') { stop(); return; } stop(); play.textContent = '■ Durdur'; step(0, run); };
+    o.querySelector('[data-x]').onclick = () => { stop(); o.remove(); };
+    img.onload = () => { play.hidden = Math.abs(img.naturalHeight / img.naturalWidth - 4 / 3) > .006; whole(); };
+    img.src = src; document.body.appendChild(o);
+  };
+  document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('#hmAds .sl img'); if (im) open(im.src); });
+})();
+
