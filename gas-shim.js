@@ -542,6 +542,14 @@ const API = {
     await col('cfg').doc('molawa').set({ on: !!on, t: Date.now() });
     return { noPhone: (await allStaff_()).filter(x => !x.off && !x.phone).map(x => x.name) };
   },
+  async testMolaWa(tel, pin) {
+    own_(pin);
+    const no = phone_(tel).replace(/\D/g, '');
+    if (no.length < 11) throw new Error('Numara eksik ya da hatalı (ör. 0532 111 22 33)');
+    const w = await waGroupText_(no + '@c.us', '☕ Test: molan bitti. Lütfen görevine dön ve uygulamadan “Molayı Bitir”e bas.');
+    if (!w.ok) throw new Error(w.err);
+    return w.unknown ? 'İstek gönderildi, telefonu kontrol et.' : 'Gönderildi ✅ Telefonu kontrol et.';
+  },
   async faturaWaTest(pin) {
     own_(pin); const out = []; let ok = false;
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
@@ -12014,6 +12022,9 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
 setInterval(() => {
   const el = document.getElementById('fw_mola'); if (!el || el.dataset.init) return; el.dataset.init = '1'; el.disabled = true;
   gs('getMolaWa').then(v => { el.checked = v; el.disabled = false; }).catch(() => { el.dataset.init = ''; });
+  const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'a ed'; bt.style.cssText = 'width:100%;margin-bottom:8px'; bt.textContent = '☕ Mola mesajını numarama dene';
+  el.closest('label').after(bt);
+  bt.onclick = () => { const tel = prompt('Test mesajı hangi numaraya gitsin?', '05'); if (tel) gs('testMolaWa', tel, PIN).then(alert).catch(e => alert('Gönderilemedi: ' + ((e && e.message) || e))); };
   el.onchange = () => gs('setMolaWa', el.checked, PIN).then(r => {
     if (el.checked) alert('Açıldı ✅' + (r.noPhone.length ? '\n\nTelefonu kayıtlı olmayanlara mesaj gitmez:\n' + r.noPhone.join(', ') : ''));
   }).catch(e => { el.checked = !el.checked; alert('Kaydedilemedi: ' + ((e && e.message) || e)); });
