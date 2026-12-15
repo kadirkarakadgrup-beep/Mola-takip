@@ -4955,7 +4955,7 @@ function zPosRender() {
     + '<label style="font-size:12px;color:#64748b">Gün</label>'
     + '<select id="z_day" onchange="zPosDay()" style="' + fs + 'min-width:56px">' + dayOpts + '</select>'
     + '<span style="flex:1"></span><button onclick="zPosClose()" style="margin:0;border:0;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:800;background:#dc2626;color:#fff;white-space:nowrap">✕ Kapat</button></div>'
-    + '<div style="display:flex;gap:6px">' + tbtn('g', '👥 Garson<br>Tablosu') + tbtn('z', '🧾 Z<br>Raporları') + tbtn('y', '🍽️ Yemek<br>Çekleri') + tbtn('k', '🧾 KDV<br>Bilgisi') + '</div></div>'
+    + '<div style="display:flex;gap:6px">' + tbtn('g', '👥 Garson<br>Tablosu') + tbtn('z', '🧾 Z<br>Raporları') + tbtn('y', '🍽️ Yemek<br>Çekleri') + tbtn('k', '🧾 KDV<br>Bilgisi') + tbtn('f', '⚠️ Fark<br>Nedenleri') + '</div></div>'
     + '<div id="zt_g">' + gCards + (GN < 17 ? '<button onclick="zPosAddG()" style="width:100%;margin:2px 0 8px;padding:10px;border:1px dashed #16a34a;border-radius:10px;background:#f0fdf4;color:#15803d;font-size:13px;font-weight:800">➕ Garson ekle</button>' : '') + gTot
     + sec('ÖZET KASA')
     + '<div style="background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:6px 8px;font-size:12px">'
@@ -4966,7 +4966,7 @@ function zPosRender() {
     + mainCards + sec('TOPLAM KASA') + tkBox + '</div>'
     + '<div id="zt_y" style="display:none"><div style="font-size:11px;color:#64748b;margin:2px 0 6px">Her satıra POS fişlerinin 1 · 2 · 3 tutarlarını gir.</div>' + yemekCards
     + '<div style="background:#f1f5f9;border-radius:8px;padding:8px;font-size:12px;font-weight:800;display:flex;justify-content:space-between"><span>YEMEK ÇEKLERİ GENEL TOPLAM</span><span id="zy_grand">0,00</span></div></div>'
-    + '<div id="zt_k" style="display:none">' + kdvHtml + '</div>'
+    + '<div id="zt_k" style="display:none">' + kdvHtml + '</div><div id="zt_f" style="display:none"></div>'
     + '<div style="position:sticky;bottom:0;z-index:6;background:#f8fafc;border-top:1px solid #e2e8f0;margin-top:10px;padding:6px 0 2px">'
     + '<button id="zk_open" onclick="zKasaOpenToggle()" style="width:100%;margin:0 0 6px;padding:9px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:12px;font-weight:800">…</button>'
     + '<button onclick="zPosClearFrom()" style="width:100%;margin:0 0 6px;padding:8px;border:1px dashed #dc2626;border-radius:10px;background:#fff;color:#b91c1c;font-size:12px;font-weight:800">🧹 Şu günden itibaren kasaları temizle</button>'
@@ -4988,12 +4988,66 @@ window.zPosClose = async () => {
 };
 window.zPosTab = k => {
   ZPOS.tab = k;
-  ['g', 'z', 'y', 'k'].forEach(x => {
+  ['g', 'z', 'y', 'k', 'f'].forEach(x => {
     const sec = document.getElementById('zt_' + x), b = document.getElementById('zt_b_' + x);
     if (sec) sec.style.display = x === k ? '' : 'none';
     if (b) { b.style.background = x === k ? 'linear-gradient(135deg,#1e293b,#0f172a)' : '#fff'; b.style.color = x === k ? '#fff' : '#334155'; }
   });
   const mf = document.getElementById('mf'); if (mf) mf.scrollTop = 0;
+  if (k === 'f') { try { window.zFarkRender(); } catch (e) {} }
+};
+// ===== Fark Nedenleri: Z toplamı (Z nakit + Z kredi + fatura) ile KDV dökümü (%10 + %20 KDV dahil) neden tutmuyor =====
+window.zFarkRows = (b, days) => {
+  const cfg = (ZPOS_CFG[b] && ZPOS_CFG[b].main) || [], out = [], r2 = n => Math.round((+n || 0) * 100) / 100;
+  Object.keys(days || {}).map(Number).sort((x, y) => x - y).forEach(d => {
+    const dd = days[String(d)] || {}, main = dd.main || {}, kdv = zkdNorm(dd.kdv);
+    cfg.forEach(p => {
+      const m = main[p.id] || {}, kd = kdv[p.id] || {}, zt = r2((m.n || 0) + (m.k || 0) + (m.kf || 0) + (m.nf || 0)), kt = r2((kd.t10 || 0) + (kd.t20 || 0)), fark = r2(kt - zt);
+      if (!zt && !kt) return;
+      const add = (neden, ipucu, tur) => out.push({ b, d, c: p.c, zt, kt, neden, ipucu, tur });
+      if (zt && !kt) add('KDV dökümü yok', 'Bu cihazın X/Z fişini okutup KDV bilgisini gir.', 'y');
+      else if (!zt) add('Z toplamı girilmemiş (KDV dökümü ' + zPosFmt(kt) + ')', 'Z nakit / Z kredi rakamlarını gir.', 'f');
+      else if (Math.abs(fark) > 0.5) add('KDV dökümü farkı ' + (fark > 0 ? '+' : '') + zPosFmt(fark) + ' (KDV ' + zPosFmt(kt) + ')',
+        fark > 0 ? 'KDV dökümü Z toplamından büyük: Z nakit/kredi eksik girilmiş ya da KDV fişi iki kez eklenmiş olabilir.' : 'Z toplamı KDV dökümünden büyük: KDV fişi (ikinci Z/X) eksik ya da Z tutarı fazla girilmiş olabilir.', 'f');
+      if (kd.t10 && Math.abs((kd.k10 || 0) - kd.t10 / 11) > 1) add('%10 KDV tutarı hatalı (beklenen ' + zPosFmt(kd.t10 / 11) + ', yazılan ' + zPosFmt(kd.k10 || 0) + ')', '%10 KDV = KDV dahil toplam ÷ 11', 'k');
+      if (kd.t20 && Math.abs((kd.k20 || 0) - kd.t20 / 6) > 1) add('%20 KDV tutarı hatalı (beklenen ' + zPosFmt(kd.t20 / 6) + ', yazılan ' + zPosFmt(kd.k20 || 0) + ')', '%20 KDV = KDV dahil toplam ÷ 6', 'k');
+    });
+  });
+  return out;
+};
+window.zFarkRender = async () => {
+  const box = document.getElementById('zt_f'); if (!box) return;
+  box.innerHTML = '<div style="padding:16px;text-align:center;color:#64748b;font-size:13px">Yükleniyor…</div>';
+  try { if (ZPOS.dirty) await zPosSave(true); } catch (e) {}
+  const BR = { opt: 'OPT', mavi: 'MVB' };
+  let rows = zFarkRows(B, ZPOS.days);
+  for (const ob of Object.keys(ZPOS_CFG)) if (ob !== B) { try { rows = rows.concat(zFarkRows(ob, await gs('getZPos', ob, ZPOS.ym, PIN))); } catch (e) {} }
+  rows.sort((x, y) => (x.b === y.b ? 0 : x.b === B ? -1 : 1) || x.d - y.d);
+  const mm = String(ZPOS.ym).slice(4, 6), cnt = t => rows.filter(r => r.tur === t).length;
+  const clr = t => t === 'y' ? '#b45309' : t === 'f' ? '#dc2626' : '#7c3aed';
+  let h = '<div style="font-size:11px;color:#64748b;margin:2px 0 8px;line-height:1.4"><b>Z toplam</b> = Z nakit + Z kredi + kredi/nakit fatura · <b>KDV dökümü</b> = %10 + %20 KDV dahil toplam. İkisi tutmayan cihazlar ve nedenleri (iki şube, bu ay):</div>';
+  h += '<div style="display:flex;gap:6px;margin-bottom:8px;font-size:12px;font-weight:800">'
+    + '<span style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#fef3c7;color:#b45309">KDV yok: ' + cnt('y') + '</span>'
+    + '<span style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#fee2e2;color:#dc2626">Fark: ' + cnt('f') + '</span>'
+    + '<span style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#ede9fe;color:#7c3aed">KDV tutarı: ' + cnt('k') + '</span></div>';
+  if (!rows.length) h += '<div style="padding:18px;text-align:center;color:#15803d;font-weight:800">✓ Bu ay Z ile KDV arasında uyuşmazlık yok</div>';
+  else {
+    h += '<table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="background:#1e3a5f;color:#fff;text-align:left"><th style="padding:6px 4px">Tarih</th><th style="padding:6px 4px">Cihaz</th><th style="padding:6px 4px;text-align:right">Z toplam</th><th style="padding:6px 4px">Neden</th></tr>';
+    rows.forEach(r => {
+      h += '<tr data-b="' + r.b + '" data-d="' + r.d + '" onclick="zFarkGo(this)" style="border-bottom:1px solid #e2e8f0;vertical-align:top">'
+        + '<td style="padding:6px 4px;white-space:nowrap;font-weight:700">' + String(r.d).padStart(2, '0') + '.' + mm + '<br><span style="font-size:10px;color:#64748b">' + (BR[r.b] || r.b) + '</span></td>'
+        + '<td style="padding:6px 4px;word-break:break-all">' + r.c + '</td>'
+        + '<td style="padding:6px 4px;text-align:right;white-space:nowrap">' + zPosFmt(r.zt) + '</td>'
+        + '<td style="padding:6px 4px"><b style="color:' + clr(r.tur) + '">' + r.neden + '</b>' + (r.ipucu ? '<br><span style="font-size:10px;color:#64748b">' + r.ipucu + '</span>' : '') + '</td></tr>';
+    });
+    h += '</table><div style="font-size:10px;color:#94a3b8;margin-top:6px">Satıra dokununca o günün KDV sekmesi açılır (açık şube için).</div>';
+  }
+  box.innerHTML = h;
+};
+window.zFarkGo = el => {
+  if (el.dataset.b !== B) return;
+  const sel = document.getElementById('z_day'); if (sel) { sel.value = el.dataset.d; try { zPosDay(); } catch (e) {} }
+  zPosTab('k');
 };
 function zPosFull() {
   const mf = $('mf'), ov = $('ov'); if (!mf || !ov) return;
