@@ -12759,16 +12759,18 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   const css = [
     /* üstte sıkışıp görünen beyaz düğme şeridi (#tools): personel ana ekranında gerekmiyor */
     'html:root body.hasbn:not(.adm) #tools{display:none!important}',
+    /* afiş (reklam kutusu) kaldırıldı */
+    'html:root body #hmAds,html:root body #list .hi #hmAds.mini{display:none!important}',
     /* sağ sütun: foto → isim → komi parası → (ciro/posta) üstte toplanır; fazla boşluk en alttaki 1fr satıra gider */
-    Q + ' #list .hi{grid-template-rows:auto auto auto auto 1fr!important;align-content:stretch!important;row-gap:0!important}',
-    Q + ' #list .hi>b{grid-column:2!important;grid-row:1!important}',
-    Q + ' #list .hi .hi1{grid-column:2!important;grid-row:2!important;margin:8px 0 0!important;line-height:1.15!important}',
-    Q + ' #list .hi #hikomi{grid-column:2!important;grid-row:3!important;justify-self:stretch!important;margin:10px 0 0!important;padding:7px 10px!important;border-radius:14px!important;background:rgba(0,0,0,.45)!important;border:1px solid rgba(243,208,120,.4)!important;text-align:center!important;color:#fff!important;box-sizing:border-box!important}',
+    Q + ' #list .hi{grid-template-columns:1fr!important;grid-template-rows:auto auto auto auto!important;row-gap:0!important;padding:18px 16px 16px!important;justify-items:center!important}',
+    Q + ' #list .hi>b{grid-column:1!important;grid-row:1!important}',
+    Q + ' #list .hi .hi1{grid-column:1!important;grid-row:2!important;margin:8px 0 0!important;line-height:1.15!important}',
+    Q + ' #list .hi #hikomi{grid-column:1!important;grid-row:3!important;justify-self:center!important;width:100%!important;max-width:320px!important;margin:12px 0 0!important;padding:7px 10px!important;border-radius:14px!important;background:rgba(0,0,0,.45)!important;border:1px solid rgba(243,208,120,.4)!important;text-align:center!important;color:#fff!important;box-sizing:border-box!important}',
     Q + ' #list .hi #hikomi small{display:block!important;font-size:10.5px!important;line-height:1.25!important;color:#fde68a!important;font-weight:600!important;margin:0 0 2px!important}',
     Q + ' #list .hi #hikomi b{display:block!important;font-size:19px!important;font-weight:800!important;line-height:1.15!important;color:#fff!important;background:none!important;width:auto!important;height:auto!important;border:0!important;box-shadow:none!important}',
     Q + ' #list .hi #hikomi em{display:block!important;font-style:normal!important;font-size:10.5px!important;font-weight:800!important;color:#86efac!important;margin-top:1px!important}',
-    Q + ' #list .hi .hi2{grid-column:2!important;grid-row:4!important}',
-    Q + ' #list .hi #hmAds.mini{grid-row:1 / span 5!important}'
+    Q + ' #list .hi .hi2{grid-column:1!important;grid-row:4!important}',
+    Q + ' #list .hi .hi2{justify-self:center!important;align-items:center!important;text-align:center!important}'
   ].join('\n');
   const st = document.createElement('style'); st.id = 'hmHeroKomi'; st.textContent = css; document.head.appendChild(st);
   const last = () => { try { const e = document.getElementById('hmHeroKomi'); if (e && (e.parentNode !== document.body || e.nextElementSibling)) document.body.appendChild(e); } catch (x) {} };
