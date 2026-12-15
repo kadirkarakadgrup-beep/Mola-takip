@@ -1,27 +1,28 @@
 {
   "name": "Happy Moon's İzmir",
   "short_name": "Happy Moon's",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#000000",
-  "theme_color": "#B3121B",
+  "theme_color": "#000000",
   "lang": "tr",
   "icons": [
     {
-      "src": "hm192.png?v=2",
+      "src": "hm192.png?v=3",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "hm512.png?v=2",
+      "src": "hm512.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "hm-maskable-512.png?v=2",
+      "src": "hm-maskable-512.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

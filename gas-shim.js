@@ -12752,3 +12752,41 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     return r;
   };
 })();
+
+// ===== 🏠 Personel ana ekran kartı: Emre yazısı profilin hemen altında + haftalık komi (Tip Box alacağı) · üstteki beyaz parça kaldırıldı =====
+(function () {
+  const Q = 'html:root body' + '.hg'.repeat(45);
+  const css = [
+    /* üstte sıkışıp görünen beyaz düğme şeridi (#tools): personel ana ekranında gerekmiyor */
+    'html:root body.hasbn:not(.adm) #tools{display:none!important}',
+    /* sağ sütun: foto → isim → komi parası → (ciro/posta) üstte toplanır; fazla boşluk en alttaki 1fr satıra gider */
+    Q + ' #list .hi{grid-template-rows:auto auto auto auto 1fr!important;align-content:stretch!important;row-gap:0!important}',
+    Q + ' #list .hi>b{grid-column:2!important;grid-row:1!important}',
+    Q + ' #list .hi .hi1{grid-column:2!important;grid-row:2!important;margin:8px 0 0!important;line-height:1.15!important}',
+    Q + ' #list .hi #hikomi{grid-column:2!important;grid-row:3!important;justify-self:stretch!important;margin:10px 0 0!important;padding:7px 10px!important;border-radius:14px!important;background:rgba(0,0,0,.45)!important;border:1px solid rgba(243,208,120,.4)!important;text-align:center!important;color:#fff!important;box-sizing:border-box!important}',
+    Q + ' #list .hi #hikomi small{display:block!important;font-size:10.5px!important;line-height:1.25!important;color:#fde68a!important;font-weight:600!important;margin:0 0 2px!important}',
+    Q + ' #list .hi #hikomi b{display:block!important;font-size:19px!important;font-weight:800!important;line-height:1.15!important;color:#fff!important;background:none!important;width:auto!important;height:auto!important;border:0!important;box-shadow:none!important}',
+    Q + ' #list .hi #hikomi em{display:block!important;font-style:normal!important;font-size:10.5px!important;font-weight:800!important;color:#86efac!important;margin-top:1px!important}',
+    Q + ' #list .hi .hi2{grid-column:2!important;grid-row:4!important}',
+    Q + ' #list .hi #hmAds.mini{grid-row:1 / span 5!important}'
+  ].join('\n');
+  const st = document.createElement('style'); st.id = 'hmHeroKomi'; st.textContent = css; document.head.appendChild(st);
+  const last = () => { try { const e = document.getElementById('hmHeroKomi'); if (e && (e.parentNode !== document.body || e.nextElementSibling)) document.body.appendChild(e); } catch (x) {} };
+  window.addEventListener('load', () => { last(); setTimeout(last, 500); setTimeout(last, 2000); setTimeout(last, 5000); });
+
+  const money = x => (Math.round((Number(x) || 0) * 100) / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const paint = () => {
+    try {
+      const hi = document.querySelector('#list .hi'); let e = document.getElementById('hikomi');
+      const v = window.__tipMine;   // Tip Box: {r:'rec'|'pay', a: tutar, d: gün, p: ödendi mi}
+      if (!hi || !v || v.r !== 'rec' || !(v.a > 0)) { if (e) e.remove(); return; }
+      if (!e) { e = document.createElement('div'); e.id = 'hikomi'; hi.appendChild(e); }
+      else if (e.parentNode !== hi) hi.appendChild(e);
+      const h = '<small>💰 Bu hafta alacağın komi parası</small><b>' + money(v.a) + ' TL</b>' + (v.p ? '<em>✓ Ödendi</em>' : '');
+      if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; }
+    } catch (x) {}
+  };
+  let q = 0; const sched = () => { if (q) return; q = requestAnimationFrame(() => { q = 0; paint(); }); };
+  const att = () => { try { const l = document.getElementById('list'); if (l && !l.dataset.hk) { l.dataset.hk = '1'; new MutationObserver(sched).observe(l, { childList: true, subtree: false }); } } catch (e) {} };
+  setInterval(() => { att(); paint(); }, 1000);
+})();
