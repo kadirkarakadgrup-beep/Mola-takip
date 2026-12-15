@@ -2145,6 +2145,23 @@ const API = {
 
 };
 
+// ===== 🔑 Personel ana ekran butonları: hangi personel hangi butonu görsün, yönetici seçer =====
+// cfg/tileperm_<şube> = { map: { <personelId>: [gizlenen buton anahtarları] }, t }  (kayıt yoksa personel hepsini görür)
+API.getTilePerm = async function (branch) {
+  const d = await col('cfg').doc('tileperm_' + String(branch)).get();
+  return d.exists ? (d.data().map || {}) : {};
+};
+API.setTilePerm = async function (id, deny, branch, pin) {
+  auth_(pin);
+  id = String(id || '').slice(0, 40); if (!id) throw new Error('Personel yok');
+  branch = String(branch || ''); if (branch !== 'opt' && branch !== 'mavi') throw new Error('Şube geçersiz');
+  const ref = col('cfg').doc('tileperm_' + branch), d = await ref.get(), map = d.exists ? (d.data().map || {}) : {};
+  const list = (Array.isArray(deny) ? deny : []).filter(x => typeof x === 'string').map(x => x.slice(0, 30)).slice(0, 40);
+  if (list.length) map[id] = list; else delete map[id];
+  await ref.set({ map: map, t: Date.now() });
+  return 'ok';
+};
+
 // ---------- google.script.run uyumluluğu ----------
 function chain_() {
   let ok = () => {}, fail = () => {};
@@ -11171,8 +11188,6 @@ html:root body .pfb{display:flex;gap:8px}html:root body .pfb .a{flex:1}
   const css = `
 html:root body.adm header.hd img.adl,html:root body.adm header.hd .hn{display:none!important}
 html:root body.adm header.hd #admHi{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
-html:root body.adm header.hd #admHi .admav{width:116px!important;height:116px!important;border-radius:50%!important;display:grid!important;place-items:center;font-size:40px!important;font-weight:800;color:#fde68a;background:linear-gradient(180deg,#7a5a22 0%,#2b1d08 100%);border:3px solid #e9c46a;box-shadow:0 10px 18px rgba(0,0,0,.6),0 0 16px rgba(243,208,120,.4);position:relative;overflow:hidden;cursor:pointer;padding:0}
-html:root body.adm header.hd #admHi .admav img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 html:root body.adm header.hd #admHi .admhi{border:3px solid #e9c46a;background:linear-gradient(180deg,#7a5a22 0%,#4a3414 45%,#2b1d08 100%);color:#fde68a;font-size:23px;font-weight:800;padding:6px 26px 8px;border-radius:999px;text-shadow:0 0 10px rgba(252,211,77,.55),0 2px 3px rgba(0,0,0,.75);box-shadow:inset 0 2px 3px rgba(255,235,170,.35),0 4px 0 #1a1204,0 10px 16px rgba(0,0,0,.7)}
 html:root body.adm header.hd #admHi .admsw{border:2px solid #e9c46a;background:#1b1b22;color:#fde68a;font-size:14px;font-weight:700;padding:8px 18px;border-radius:999px;box-shadow:0 3px 0 #050507,0 6px 10px rgba(0,0,0,.6)}
 html:root body:not(.adm) [data-upl]{display:none!important}
@@ -11187,7 +11202,7 @@ html:root body:not(.adm) [data-upl]{display:none!important}
       if (box && box.dataset.sig === sig) return;
       if (!box) { box = document.createElement('div'); box.id = 'admHi'; hd.appendChild(box); }
       box.dataset.sig = sig;
-      box.innerHTML = '<b class="admav" data-p="' + E(i.id) + '" onclick="phMenu(\'' + E(i.id) + '\')">' + E(i.ini) + '</b><div class="admhi">Merhaba ' + E(i.first) + '</div><button type="button" class="admsw" onclick="admSwitchUser()">🔄 Kullanıcı değiştir</button>';
+      box.innerHTML = '<div class="admhi">Merhaba ' + E(i.first) + '</div><button type="button" class="admsw" onclick="admSwitchUser()">🔄 Kullanıcı değiştir</button>';
     } catch (e) {}
   };
   let q = 0; const sched = () => { if (q) return; q = requestAnimationFrame(() => { q = 0; fix(); }); };
@@ -11203,7 +11218,6 @@ html:root body:not(.adm) [data-upl]{display:none!important}
 ${S} header.hd img.adl,${S} header.hd .lg{display:none!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}
 ${S} header.hd{padding:10px 12px 12px!important;margin-bottom:8px!important;min-height:0!important;height:auto!important;border-radius:26px!important}
 ${S} header.hd #admHi{gap:6px!important}
-${S} header.hd #admHi .admav{width:76px!important;height:76px!important;font-size:28px!important;border-width:2.5px!important}
 ${S} header.hd #admHi .admhi{font-size:19px!important;padding:4px 20px 6px!important;border-width:2px!important}
 ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important;border-width:1.5px!important}
 `;
@@ -12614,4 +12628,127 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   let q = 0; const sched = () => { if (q) return; q = requestAnimationFrame(() => { q = 0; swap(); }); };
   try { new MutationObserver(sched).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
   swap(); setInterval(swap, 1500);
+})();
+
+// ===== 🔑 Personel butonları: yönetici "Personel Listesi"nden kişi başı seçer · ikonlar şimdilik kaldırıldı =====
+(function () {
+  
+  // [anahtar, yönetici ekranındaki ad, butonun onclick'ini tanıyan kalıp]
+  const TILES = [
+    ['pprim', 'Primler', /perfDirect\('prim'\)/],
+    ['prep', 'Ciro / Ortalama', /perfDirect\('rep'\)/],
+    ['avg', 'Ortalama / Ciro', /avgShow\(/],
+    ['gm', 'GM Raporu', /goPg\('gm'\)/],
+    ['kasa', 'Kasaföy', /myKasaUI\(/],
+    ['exam', 'Menü Sınavı', /examUI\(/],
+    ['oyun', 'Oyunlar', /oyunlarUI\(/],
+    ['e86', '86 · Biten Ürünler', /e86UI\(/],
+    ['yorumBoard', 'Google Yorum Lideri', /yorumBoardGo\(/],
+    ['yorumTap', 'Yorum Yükle', /yorumPick\(/],
+    ['masraf', 'Masraf', /masrafUI\(/],
+    ['fatura', 'Fatura Yükle', /faturaUpUI\(/],
+    ['gqr', 'Google QR', /qrUI\(/],
+    ['video', 'Videolar', /goPg\('video'\)/],
+    ['hijyen', 'Hijyen Belgesi', /hemba\.gov\.tr/],
+    ['rlife', 'R Life İndir', /apps\.apple\.com/],
+    ['posta', 'Haftalık Posta', /postaWeek\(/],
+    ['servis', 'Servis', /goPg\('servis'\)/],
+    ['bar', 'Bar', /goPg\('bar'\)/],
+    ['tip', 'Tip Box', /tipUI\(/],
+    ['rez', 'Rezerve', /rezUI\(/]
+  ];
+  const keyOf = b => { const s = b.getAttribute('onclick') || ''; for (let i = 0; i < TILES.length; i++) if (TILES[i][2].test(s)) return TILES[i][0]; return null; };
+
+  /* ---- CSS ---- */
+  const R = 'html:root:root:root:root:root:root body';
+  const css = [
+    R + ' #nv.pnv button.hmtOff{display:none!important}',
+  ].join('\n');
+  const st = document.createElement('style'); st.id = 'hmTilePerm'; st.textContent = css; document.head.appendChild(st);
+  const last = () => { try { const e = document.getElementById('hmTilePerm'); if (e && (e.parentNode !== document.body || e.nextElementSibling)) document.body.appendChild(e); } catch (x) {} };
+  window.addEventListener('load', () => { last(); setTimeout(last, 500); setTimeout(last, 2000); setTimeout(last, 5000); });
+
+  /* ---- Personel ekranı: yöneticinin gizlediği butonları sakla ---- */
+  let PERM = null, PB = '', PT = 0, busy = false;
+  const ck = () => 'tile_perm_' + B;
+  const apply = () => {
+    try {
+      if (typeof M === 'undefined' || M !== 'g') return;
+      const nv = document.getElementById('nv'); if (!nv || !nv.classList.contains('pnv') || nv.classList.contains('ynv')) return;
+      const me = getMe(), deny = (PERM && me && Array.isArray(PERM[me])) ? PERM[me] : [];
+      nv.querySelectorAll('button').forEach(b => { const k = keyOf(b); b.classList.toggle('hmtOff', !!k && deny.indexOf(k) > -1); });
+    } catch (e) {}
+  };
+  const load = force => {
+    try {
+      if (typeof M === 'undefined' || M !== 'g' || !getMe() || busy) return;
+      if (PB !== B) { PB = B; PERM = null; PT = 0; try { PERM = JSON.parse(localStorage.getItem(ck()) || 'null'); } catch (e) {} apply(); }
+      if (!force && Date.now() - PT < 300000) return;
+      busy = true;
+      google.script.run
+        .withFailureHandler(() => { busy = false; PT = Date.now() - 240000; })
+        .withSuccessHandler(m => { PERM = m || {}; PT = Date.now(); busy = false; try { localStorage.setItem(ck(), JSON.stringify(PERM)); } catch (e) {} apply(); })
+        .getTilePerm(B);
+    } catch (e) { busy = false; }
+  };
+  let obs = null;
+  setInterval(() => {
+    try {
+      const nv = document.getElementById('nv');
+      if (nv && obs !== nv) { obs = nv; new MutationObserver(() => { apply(); load(false); }).observe(nv, { childList: true, subtree: true }); }
+      load(false); apply();
+    } catch (e) {}
+  }, 1500);
+
+  /* ---- Yönetici ekranı: kişi bazlı buton yetkisi ---- */
+  window.tilePermUI = function (id) {
+    const s = ((typeof D !== 'undefined' && D && D.staff) || []).find(x => x.id == id); if (!s) return;
+    pop('🔑 ' + nice(s.name) + ' · Butonlar', '<p class="sub">Yükleniyor…</p>', true);
+    $('mo').textContent = 'Kapat'; $('mc').style.display = 'none';
+    google.script.run
+      .withFailureHandler(e => { $('mf').innerHTML = '<p class="sub">' + esc(emsg(e)) + '</p>'; })
+      .withSuccessHandler(map => {
+        const deny = Array.isArray(map && map[id]) ? map[id] : [];
+        const rows = TILES.map(t => '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid rgba(128,128,128,.25);font-weight:700;font-size:15px"><input type="checkbox" data-k="' + t[0] + '"' + (deny.indexOf(t[0]) > -1 ? '' : ' checked') + ' style="width:22px;height:22px;flex:none">' + esc(t[1]) + '</label>').join('');
+        $('mf').innerHTML = '<p class="sub" style="margin:0 0 10px;line-height:1.45">İşaretli butonlar personelin ana ekranında görünür. İşareti kaldırdığın buton gizlenir. (Kişinin bölümüne uymayan butonlar zaten görünmez.)</p>'
+          + '<div style="display:flex;gap:8px;margin-bottom:6px"><button class="a ed" style="flex:1" onclick="tilePermAll(true)">Hepsini aç</button><button class="a off" style="flex:1" onclick="tilePermAll(false)">Hepsini kapat</button></div>'
+          + '<div id="tpl">' + rows + '</div>'
+          + '<button class="a an" style="width:100%;margin-top:12px" onclick="tilePermSave(\'' + String(id).replace(/'/g, '') + '\')">💾 Kaydet</button>';
+      })
+      .getTilePerm(B);
+  };
+  window.tilePermAll = on => { document.querySelectorAll('#tpl input[data-k]').forEach(i => { i.checked = !!on; }); };
+  window.tilePermSave = id => {
+    const deny = Array.from(document.querySelectorAll('#tpl input[data-k]')).filter(i => !i.checked).map(i => i.dataset.k);
+    google.script.run
+      .withFailureHandler(e => msg(emsg(e)))
+      .withSuccessHandler(() => { $('ov').hidden = true; msg('Kaydedildi ✅'); })
+      .setTilePerm(id, deny, B, PIN);
+  };
+
+  /* Personel Listesi: her satıra 🔑, ⋯ menüsüne "Buton yetkileri" ekle */
+  const so = window.stfOpen;
+  if (typeof so === 'function') window.stfOpen = function () {
+    const r = so.apply(this, arguments);
+    try {
+      document.querySelectorAll('#mf .row').forEach(row => {
+        if (row.querySelector('.hmtk')) return;
+        const av = row.querySelector('[data-p]'); if (!av) return;
+        const id = av.getAttribute('data-p'), bt = document.createElement('button');
+        bt.className = 'more hmtk'; bt.textContent = '🔑'; bt.setAttribute('aria-label', 'Buton yetkileri');
+        bt.onclick = () => window.tilePermUI(id);
+        row.insertBefore(bt, row.querySelector('button.more'));
+      });
+    } catch (e) {}
+    return r;
+  };
+  const sh = window.sheet;
+  if (typeof sh === 'function') window.sheet = function (id) {
+    const r = sh.apply(this, arguments);
+    try {
+      const g = document.querySelector('#mf .shg');
+      if (g && !g.querySelector('.hmtk')) g.insertAdjacentHTML('afterbegin', '<button class="a ed hmtk" onclick="$(\'ov\').hidden=true;tilePermUI(\'' + String(id).replace(/'/g, '') + '\')">🔑 Buton yetkileri</button>');
+    } catch (e) {}
+    return r;
+  };
 })();
