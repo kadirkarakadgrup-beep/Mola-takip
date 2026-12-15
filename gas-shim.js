@@ -1,3 +1,51 @@
+// ===== Açılış perdesi: yeni ekran hazır olana kadar eski/yarım görünüm (müdür başlığı, logo vb.) gizlenir =====
+(function () {
+  try {
+    if (document.getElementById('hmBoot')) return;
+    var root = document.body || document.documentElement, d = document.createElement('div'), st = document.createElement('style');
+    d.id = 'hmBoot';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 724 1568" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#161616"/><stop offset=".5" stop-color="#0b0b0b"/><stop offset="1" stop-color="#151515"/></linearGradient></defs>'
+      + '<rect width="724" height="1568" fill="url(#g)"/>'
+      + '<polygon points="0,560 215,600 460,610 270,1300 160,1568 0,1568" fill="#fff" fill-opacity=".035"/>'
+      + '<polygon points="215,600 724,1230 724,1568 440,1568 270,1300 460,610" fill="#fff" fill-opacity=".022"/>'
+      + '<path d="M0 915 L440 1530" stroke="#fff" stroke-opacity=".11" stroke-width="10" fill="none"/>'
+      + '<path d="M0 915 L440 1530" stroke="#fff" stroke-opacity=".045" stroke-width="26" fill="none"/>'
+      + '<path d="M532 85 L508 250" stroke="#fff" stroke-opacity=".12" stroke-width="5" fill="none"/>'
+      + '<path d="M462 605 L270 1300 L160 1568" stroke="#fff" stroke-opacity=".12" stroke-width="3" fill="none"/>'
+      + '<path d="M215 600 L724 1235" stroke="#fff" stroke-opacity=".05" stroke-width="3" fill="none"/></svg>';
+    d.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;background:#0b0b0b url("data:image/svg+xml,' + encodeURIComponent(svg) + '") center/cover no-repeat;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:16vh;box-sizing:border-box;transition:opacity .25s ease;font-family:Roboto,system-ui,-apple-system,sans-serif';
+    d.innerHTML = '<div style="width:80%;max-width:440px;aspect-ratio:5/3;background:#000;display:flex;align-items:center;justify-content:center"><img alt="" style="height:80%;width:auto;max-width:100%;object-fit:contain;display:none"></div>'
+      + '<div style="margin-top:7vh;color:#fff;font-size:28px;font-weight:400;letter-spacing:.01em">Hoşgeldiniz</div>'
+      + '<div style="margin-top:7vh;width:64px;height:64px;box-sizing:border-box;border:6px solid #fff;border-right-color:transparent;border-radius:50%;animation:hmbs .9s linear infinite"></div>';
+    st.textContent = '@keyframes hmbs{to{transform:rotate(360deg)}}';
+    (document.head || document.documentElement).appendChild(st); root.appendChild(d);
+    var t0 = Date.now(), img = d.querySelector('img'), okAt = 0, done = false, imgSet = false;
+    var prep = function (src) {   // logonun koyu kahve zeminini saf siyaha çevirir (örnekteki gibi siyah kutu)
+      var i = new Image();
+      i.onload = function () {
+        try { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; var x = c.getContext('2d'); x.drawImage(i, 0, 0); var m = x.getImageData(0, 0, c.width, c.height), p = m.data; for (var k = 0; k < p.length; k += 4) { if (Math.max(p[k], p[k + 1], p[k + 2]) < 64) { p[k] = p[k + 1] = p[k + 2] = 0; } } x.putImageData(m, 0, 0); img.src = c.toDataURL('image/png'); } catch (e) { img.src = src; }
+        img.style.display = 'block';
+      };
+      i.src = src;
+    };
+    var ready = function () {
+      if (document.readyState !== 'complete') return false;
+      var l = document.getElementById('lgn');
+      if (l && l.style.display !== 'none' && l.querySelector('.lgx,.pkc,.lgc')) return true;   // giriş ekranı hazır
+      try { if (typeof D !== 'undefined' && D && D.staff && (document.querySelector('#list .hi,#admHi') || document.body.classList.contains('pgon'))) return true; } catch (e) {}   // ana ekran / yönetici paneli hazır
+      return false;
+    };
+    var iv = setInterval(function () {
+      try { if (!imgSet && window.__HMLOGO) { imgSet = true; prep(window.__HMLOGO); } } catch (e) {}
+      var now = Date.now();
+      if (!okAt && ready()) okAt = now;
+      if (!done && ((okAt && now - okAt > 250) || now - t0 > 3500)) {   // ekran oturduktan sonra perde kalkar; en geç 3,5 sn
+        done = true; clearInterval(iv); d.style.opacity = '0'; d.style.pointerEvents = 'none';
+        setTimeout(function () { try { d.remove(); st.remove(); } catch (e) {} }, 350);
+      }
+    }, 80);
+  } catch (e) { try { var x = document.getElementById('hmBoot'); if (x) x.remove(); } catch (e2) {} }
+})();
 // Garson olmayıp hesap açan kişiler: ciro 0 görünür ama hesap sayıları tabloya ve toplama girer
 function isZeroAcc(n) {
   const k = String(n || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/Ö/g, 'O').replace(/Ü/g, 'U').replace(/Ş/g, 'S').replace(/Ç/g, 'C').replace(/Ğ/g, 'G').replace(/\s+/g, ' ').trim(), t = k.split(' ');
@@ -33,7 +81,7 @@ const CFG = {
   ]
 };
 
-(function(){var h=document.head,l=function(r,a){var e=document.createElement('link');e.rel=r;for(var k in a)e.setAttribute(k,a[k]);h.appendChild(e);};l('manifest',{href:'manifest.json?v=2'});l('apple-touch-icon',{href:'hm180.png?v=2'});l('icon',{href:'hm192.png?v=2',type:'image/png'});})();
+(function(){var h=document.head,l=function(r,a){var e=document.createElement('link');e.rel=r;for(var k in a)e.setAttribute(k,a[k]);h.appendChild(e);};l('manifest',{href:'manifest.json?v=3'});l('apple-touch-icon',{href:'hm180.png?v=3'});l('icon',{href:'hm192.png?v=3',type:'image/png'});})();
 firebase.initializeApp(FIREBASE_CONFIG);
 const db = firebase.firestore();
 try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}   // HIZ+KOTA: açılışta veri önce cihazdaki önbellekten gelir, sunucudan yalnızca değişenler indirilir
@@ -3827,7 +3875,7 @@ window.sheet=id=>{
 };
 window.admSet=()=>{
   const b=(f,x,c)=>`<button class="a ${c||'ed'}" onclick="${cl}${f}">${x}</button>`;
-  pop('⚙ Ayarlar','<div class="shg">'+b("code('yonetici','Yönetici')",'📲 Yönetici bildirim kodu')+b("test('yonetici')",'🔔 Test bildirimi','off')+b('tok()','🔑 Ntfy token')+b('aiKey()','🔑 Gemini anahtarı')+b('shiftClr()','🗑 Bu şubenin vardiyasını temizle','end')+'</div>');
+  pop('⚙ Ayarlar','<div class="shg">'+b("code('yonetici','Yönetici')",'📲 Yönetici bildirim kodu')+b("test('yonetici')",'🔔 Test bildirimi','off')+b('tok()','🔑 Ntfy token')+b('aiKey()','🔑 Gemini anahtarı')+b('hmTema()','🎨 Görünüm: yeni ↔ eski','off')+b('shiftClr()','🗑 Bu şubenin vardiyasını temizle','end')+'</div>');
   $('mo').textContent='Kapat';
 };
 const d3=window.draw;window.draw=function(){if(M=='y')radioListen('');if(M=='y'&&D){window.hideLogin&&hideLogin();try{admDraw();}catch(e){$('list').innerHTML='<div class="err">'+esc(emsg(e))+'</div>';}pgSync();}else d3();};
@@ -11512,7 +11560,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       + '<div class="fb-h">📦 Depolama <small>(tahmini)</small></div>'
       + (e ? '<div class="fb-big">≈ ' + mb(e.total) + ' <small>kullanılan</small></div>' + bar(e.total, LIM.st, mb) + '<div class="fb-bs">Kalan ≈ <b>' + mb(Math.max(0, LIM.st - e.total)) + '</b> · hesaplanma: ' + E(new Date(e.t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + ' · ' + nf(e.reads) + ' okuma harcadı</div>'
         + '<table class="fb-t"><tr><th>Koleksiyon</th><th>Belge</th><th>Boyut</th></tr>' + colRows + '</table><div class="fb-h2">En büyük belgeler</div><table class="fb-t">' + bigRows + '</table>' : '<div class="fb-bs">Henüz hesaplanmadı.</div>')
-      + '<button type="button" class="fb-btn" id="fb_calc" onclick="fbCalc()">🔄 Depolamayı hesapla</button><div class="fb-bs" id="fb_prog">Tüm koleksiyonlar okunur; belge sayısı kadar Firebase okuması harcar (genelde birkaç yüz–birkaç bin). Günde 1-2 kez yeterli.</div>'
+      + '<button type="button" class="fb-btn" id="fb_calc" onclick="fbCalc()">🔄 Depolamayı hesapla</button><button type="button" class="fb-btn" style="background:#b91c1c;margin-top:0" onclick="fbClean()">🧹 Eski kayıtları temizle</button><div class="fb-bs" id="fb_prog">Tüm koleksiyonlar okunur; belge sayısı kadar Firebase okuması harcar (genelde birkaç yüz–birkaç bin). Günde 1-2 kez yeterli.</div>'
       + '<div class="fb-h">📊 Bu cihazda bugün <small>(' + E(d.d || '') + ')</small></div><div class="fb-l">Okuma</div>' + bar(d.r, LIM.r) + '<div class="fb-l">Yazma</div>' + bar(d.w, LIM.w)
       + '<div class="fb-bs">Bu açılışta: ' + nf(ss.r) + ' okuma · ' + nf(ss.w) + ' yazma · ' + Math.round((Date.now() - ss.t0) / 60000) + ' dk. Sadece bu telefonun sayacıdır; tüm cihazların toplamı için Firebase Console › Firestore › Usage.</div>'
       + '<div class="fb-h">⚡ Performans</div><div class="fb-grid"><div><b>' + (loadMs ? (loadMs / 1000).toFixed(1) + ' sn' : '—') + '</b>açılış</div><div><b>' + nf(nodes) + '</b>sayfa öğesi</div><div><b>' + (heap ? mb(heap) : '—') + '</b>bellek</div><div><b>' + mb(ls.tot) + '</b>cihaz önbelleği</div></div>'
@@ -11539,6 +11587,49 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       try { localStorage.setItem(EST_K, JSON.stringify(out)); } catch (e) {}
       window.fbUsage(); chip();
     } catch (e) { if (pr) pr.textContent = '⚠ Hesaplanamadı: ' + ((e && e.message) || 'hata'); if (btn) { btn.disabled = false; btn.style.opacity = ''; } }
+  };
+
+  // ---- 🧹 Temizlik: cfg belgelerini boyuta göre listeler, yöneticinin seçtiklerini siler (korumalı ayar belgeleri silinemez) ----
+  const PROT = /^(admins|targets|groups|fatura|ntfy|molawa|photos_all|mig_|kasaopen_|examperm_|rezperm_|tipperm_|tipmeta_|tipbase_|tipexcl_|tipper_|tuvalet_hours_|goalias_|regreq_|pinreq_|videos_all|yshift_|postalist_|servis_|posta_morning_|posta_sent_)/;
+  const ageDays = id => {
+    let m = id.match(/(\d{4})-(\d{2})-(\d{2})/) || id.match(/_(\d{4})(\d{2})(\d{2})$/);
+    if (m) return (Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 864e5;
+    m = id.match(/_(\d{4})(\d{2})$/); if (m && +m[2] >= 1 && +m[2] <= 12) return (Date.now() - new Date(+m[1], +m[2], 0).getTime()) / 864e5;
+    return null;
+  };
+  const CL = { rows: [], sel: {}, msg: '', busy: false };
+  const cleanHtml = () => {
+    const rows = CL.rows.map((r, i) => '<tr><td style="width:26px">' + (r.prot ? '🔒' : '<input type="checkbox" onchange="fbCleanTog(' + i + ')"' + (CL.sel[r.id] ? ' checked' : '') + '>') + '</td><td>' + E(r.id).slice(0, 34) + (r.old ? ' <small style="color:#b91c1c">· ' + Math.round(r.age) + ' gün önce</small>' : '') + '</td><td>' + kb(r.b) + '</td></tr>').join('');
+    const n = Object.keys(CL.sel).filter(k => CL.sel[k]).length;
+    return '<div class="fb"><div class="fb-bs" style="margin:0 0 8px;line-height:1.5">“cfg” koleksiyonundaki en büyük belgeler. 🔒 işaretliler ayar/yetki/fatura belgeleridir, silinemez. Kırmızı “gün önce” yazanlar adından tarihi okunan eski kayıtlardır. Hiçbir şey kendiliğinden silinmez: işaretle, Sil’e bas, onay ver.</div>'
+      + (CL.msg ? '<div style="padding:9px;border-radius:10px;margin-bottom:8px;font-weight:700;font-size:13px;background:#dcfce7;color:#166534">' + E(CL.msg) + '</div>' : '')
+      + '<table class="fb-t"><tr><th></th><th>Belge</th><th>Boyut</th></tr>' + rows + '</table>'
+      + '<button type="button" class="fb-btn" style="background:#475569" onclick="fbCleanOld()">☑ 90 günden eski olanları işaretle</button>'
+      + '<button type="button" class="fb-btn" style="background:#b91c1c;margin-top:0"' + (CL.busy ? ' disabled' : '') + ' onclick="fbCleanDel()">🗑 İşaretlileri sil (' + n + ')</button>'
+      + '<button type="button" class="fb-btn" style="background:#e5e7eb;color:#111;margin-top:0" onclick="fbUsage()">← Geri</button></div>';
+  };
+  const cleanShow = () => { pop('🧹 Eski kayıtları temizle', cleanHtml()); const mo = document.getElementById('mo'), mc = document.getElementById('mc'); if (mo) mo.textContent = 'Kapat'; if (mc) mc.style.display = 'none'; };
+  window.fbClean = async () => {
+    if (!confirm('“cfg” koleksiyonu okunacak (belge sayısı kadar okuma harcanır). Devam edilsin mi?')) return;
+    pop('🧹 Eski kayıtları temizle', '<p class="sub">Okunuyor…</p>');
+    try {
+      const sn = await firebase.firestore().collection('cfg').get(), rows = [];
+      sn.forEach(d => { const id = d.id, b = new Blob([JSON.stringify(d.data())]).size + id.length + 32, age = ageDays(id); rows.push({ id: id, b: b, prot: PROT.test(id), age: age, old: age != null && age > 90 }); });
+      rows.sort((a, c) => c.b - a.b); CL.rows = rows.filter(r => !r.prot).slice(0, 60); CL.sel = {}; CL.msg = sn.size + ' belge okundu, silinebilenlerin en büyük 60’ı listelendi.';
+      cleanShow();
+    } catch (e) { pop('🧹 Eski kayıtları temizle', '<p class="sub">⚠ Okunamadı: ' + E((e && e.message) || 'hata') + '</p>'); }
+  };
+  window.fbCleanTog = i => { const r = CL.rows[i]; if (r && !r.prot) CL.sel[r.id] = !CL.sel[r.id]; };
+  window.fbCleanOld = () => { CL.rows.forEach(r => { if (r.old && !r.prot) CL.sel[r.id] = true; }); CL.msg = ''; cleanShow(); };
+  window.fbCleanDel = async () => {
+    const ids = CL.rows.filter(r => CL.sel[r.id] && !r.prot).map(r => r.id);
+    if (!ids.length) { CL.msg = 'Önce silinecek belgeleri işaretle.'; cleanShow(); return; }
+    if (!confirm(ids.length + ' belge KALICI olarak silinecek:\n\n' + ids.slice(0, 12).join('\n') + (ids.length > 12 ? '\n… +' + (ids.length - 12) + ' belge' : '') + '\n\nGeri alınamaz. Silinsin mi?')) return;
+    CL.busy = true; let ok = 0, bad = 0;
+    for (const id of ids) { try { await firebase.firestore().collection('cfg').doc(id).delete(); ok++; } catch (e) { bad++; } }
+    CL.busy = false; CL.rows = CL.rows.filter(r => !(CL.sel[r.id] && ids.indexOf(r.id) >= 0)); CL.sel = {};
+    CL.msg = ok + ' belge silindi' + (bad ? ', ' + bad + ' tanesi silinemedi' : '') + '. Yeni boyutu görmek için Geri › Depolamayı hesapla.';
+    cleanShow();
   };
   // yönetici paneli başlığında kalan depolama rakamı (sadece ana yönetici)
   const chip = () => {
@@ -12305,3 +12396,94 @@ setTimeout(() => gs('mgrMove').catch(() => {}), 8000);
   document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('#hmAds .sl img'); if (im) open(im.src); });
 })();
 
+// ===== 🎨 Happy Group görünümü: siyah zemin · kırmızı #DA3732 · beyaz kartlar · altın yıldız · kahverengi alt menü (geri dönmek için ⚙ Ayarlar › Görünüm) =====
+(function () {
+  const OFF = (() => { try { return localStorage.getItem('hm_tema') === 'eski' || /[?&]tema=eski/.test(location.search); } catch (e) { return false; } })();
+  window.hmTema = () => { try { localStorage.setItem('hm_tema', OFF ? 'yeni' : 'eski'); } catch (e) {} location.reload(); };
+  if (OFF) return;
+  const PX = 'html:root body' + '.hg'.repeat(22);          // önceki tüm katmanları ezer
+  const S = a => a.map(x => PX + ' ' + x).join(',');
+  const R = '#da3732', RD = '#b82a26', LINE = '#e5e3e4', SOFT = '#f2f0f1', BR = '#7c756d', GOLD = '#ecb862';
+  const css = `
+/* zemin: saf siyah */
+${PX}{background:#000!important;color:#fff!important;--bg:#000;--card:#f2f0f1;--card2:#fff;--tx:#111;--mu:#888;--ln:${LINE};--nav:#fff;--navtx:${BR};--chip:#fde8e7;--chiptx:${RD}}
+html:root:has(body${'.hg'.repeat(5)}){background:#000!important}
+
+/* üst kart (personel + yönetici): siyah, altta kırmızı çizgi */
+${S(['#list .hi', 'header.hd'])},${PX}.adm header.hd{background:#000!important;border:1px solid #1f1f1f!important;border-radius:22px!important;box-shadow:inset 0 -3px 0 ${R}!important}
+${S(['#list .hi>b'])}{background:${R}!important;color:#fff!important;border:3px solid #fff!important;box-shadow:0 0 0 2px ${R}!important}
+${S(['#list .hi .hi1'])}{color:#fff!important}
+${S(['#list .hi #himy', '#list .hi #himy div', '#list .hi #himy span'])}{color:#aaa!important}
+${S(['#list .hi #himy .sv2', '#list .hi #himy>div .sv2'])}{color:#fff!important}
+${S(['#list .hi #himy>div'])}{background:#161616!important;border:1px solid #2e2e2e!important;box-shadow:none!important}
+${S(['#list .hi #hipost'])}{background:${R}!important;border:0!important;color:#fff!important;box-shadow:none!important}
+${S(['#list .hi #hipost .sv2'])}{color:#fff!important}
+${S(['header.hd .hn'])}{background:${R}!important;border:0!important;color:#fff!important;box-shadow:none!important;text-shadow:none!important}
+${S(['header.hd img.adl'])}{border:0!important;box-shadow:0 0 0 3px ${R}!important}
+
+/* Hızlı İşlemler kutucukları: beyaz kart */
+${S(['#nv.pnv button', '#nv.pnv button[data-upl]', '#list>button.a:not(.end)'])}{background:#fff!important;color:#111!important;border:1px solid ${LINE}!important;border-radius:18px!important;box-shadow:0 1px 0 #d4d1d2,0 8px 16px -6px rgba(0,0,0,.55)!important;text-shadow:none!important}
+${S(['#nv.pnv button:active', '#list>button.a:not(.end):active'])}{background:${SOFT}!important;transform:scale(.97)!important;box-shadow:0 1px 0 #d4d1d2!important}
+${S(['#nv.pnv button.on'])}{background:${R}!important;color:#fff!important;border-color:${R}!important}
+${S(['#nv.pnv button.t86'])}{background:#fff0ef!important;color:${RD}!important;border:1px solid ${R}!important}
+${S(['#nv.pnv button i', '#nv.pnv button i.hasimg', '.adm #nv.pnv.ynv button i', '.adm #nv.pnv.ynv button i.hasimg'])}{background:none!important;box-shadow:none!important;border:0!important}
+${S(['#nv.pnv button i .ic3d'])}{filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))!important}
+${S(['#nv.pnv::before'])}{color:#fff!important}
+
+/* şube seçici */
+${S(['.top'])}{background:#141414!important;border:1px solid #2a2a2a!important;box-shadow:none!important}
+${S(['.top .tab'])}{color:#aaa!important;background:transparent!important;border:0!important;box-shadow:none!important}
+${S(['.top .tab.on', '.top .tab.m.on'])}{background:${R}!important;color:#fff!important;border:0!important;box-shadow:none!important}
+
+/* tarih rozeti */
+${S(['.dt', '#list>.dt', '#list>.dt[data-f]'])}{background:#fff!important;color:#111!important;border:1px solid ${LINE}!important;box-shadow:none!important}
+
+/* Telsiz · Mesaj · Postalar · Menü */
+${S(['#list .admbar .a'])}{background:#fff!important;color:#111!important;border:1px solid ${LINE}!important;box-shadow:0 1px 0 #d4d1d2!important;text-shadow:none!important}
+${S(['#list .admbar .a.an'])}{background:${R}!important;color:#fff!important;border:0!important}
+${S(['#list .admbar .a.off'])}{background:${GOLD}!important;color:#111!important;border:0!important}
+${S(['#list .admbar .a.ed'])}{background:#161616!important;color:#fff!important;border:1px solid #333!important}
+
+/* sayaçlar */
+${S(['#list .stats .st'])}{background:${SOFT}!important;border:0!important;border-radius:20px!important;box-shadow:none!important}
+${S(['#list .stats .st b'])}{color:#111!important}
+${S(['#list .stats .st.g b'])}{color:#15803d!important}
+${S(['#list .stats .st.r b'])}{color:${R}!important}
+${S(['#list .stats .st span'])}{color:#555!important}
+${S(['.sec2', '.sec'])}{color:#fff!important}
+${S(['.sec2 span'])}{background:${R}!important;color:#fff!important;border:0!important}
+
+/* mola kartları */
+${S(['#list .grid .card', '#list .card'])}{background:${SOFT}!important;border:1px solid ${LINE}!important;box-shadow:none!important;color:#111!important}
+${S(['#list .card .nm'])}{color:#111!important}
+${S(['#list .card .tm'])}{color:#15803d!important;text-shadow:none!important}
+${S(['#list .card.pz .tm'])}{color:#b45309!important}
+${S(['#list .card .chip'])}{background:#fff!important;color:#8a5a00!important;border:1px solid ${LINE}!important}
+${S(['#list .card .chip.cur'])}{background:#fff!important;color:#333!important}
+${S(['#list .card .chip.left', '#list .card .sub'])}{background:#fde8e7!important;color:${RD}!important}
+${S(['#list .card button.a.end'])}{background:#111!important;color:#fff!important;border:0!important;box-shadow:none!important}
+
+/* ana butonlar */
+${S(['button.a.mola', '#list .grid.one .card .btns button.a.mola'])}{background:${R}!important;color:#fff!important;border:0!important;box-shadow:0 4px 0 #9d211d!important;text-shadow:none!important}
+${S(['#list>button.a.x', '#list .btns button.a.x', '.mb button.a.x'])}{background:#1a1a1a!important;color:#fff!important;border:1px solid #333!important;box-shadow:none!important}
+
+/* sayfa kutuları */
+${S(['#pg .kp>div', '#pg .ctw', '#pg .gow', '#tipcard'])}{border:1px solid #2b2b2b!important;box-shadow:none!important}
+${S(['#pg .srcseg button'])}{background:#141414!important;color:#ddd!important;border:1px solid #333!important}
+${S(['#pg .srcseg button.on'])}{background:${R}!important;color:#fff!important;border:0!important}
+${S(['#pg .pgh button.a'])}{border:1px solid #333!important;box-shadow:none!important}
+
+/* alt menü: beyaz çubuk, kahverengi ikon/yazı, seçili kırmızı */
+${S(['#bnav'])}{left:0!important;right:0!important;bottom:0!important;border-radius:0!important;border:0!important;border-top:1px solid ${LINE}!important;background:#fff!important;box-shadow:0 -4px 16px rgba(0,0,0,.35)!important;padding-bottom:env(safe-area-inset-bottom,0px)!important}
+${S(['#bnav button'])}{color:${BR}!important;font-weight:700!important;background:transparent!important;border:0!important;box-shadow:none!important}
+${S(['#bnav button.on'])}{color:${R}!important}
+${S(['#bnav button:not(.on) i.hasimg .ic3d'])}{filter:sepia(.85) saturate(.8) brightness(.72)!important}
+${S(['#bnav button.on i.hasimg .ic3d'])}{filter:none!important}
+${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;background:transparent!important}
+`;
+  const st = document.createElement('style'); st.id = 'hmRedTheme'; st.textContent = css;
+  const put = () => { try { const e = document.getElementById('hmRedTheme') || st; document.head.appendChild(e); } catch (x) {} };
+  put(); window.addEventListener('load', () => { put(); setTimeout(put, 400); setTimeout(put, 1500); setTimeout(put, 4000); });
+  try { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); } catch (e) {}
+  try { setInterval(() => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (m.getAttribute('content') !== '#000000') m.setAttribute('content', '#000000'); }); }, 4000); } catch (e) {}
+})();
