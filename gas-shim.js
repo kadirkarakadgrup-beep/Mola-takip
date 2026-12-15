@@ -1,8 +1,14 @@
 // Garson olmayıp hesap açan kişiler: ciro 0 görünür ama hesap sayıları tabloya ve toplama girer
 function isZeroAcc(n) {
   const k = String(n || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/Ö/g, 'O').replace(/Ü/g, 'U').replace(/Ş/g, 'S').replace(/Ç/g, 'C').replace(/Ğ/g, 'G').replace(/\s+/g, ' ').trim(), t = k.split(' ');
-  return ['AHMET CANCI', 'KADIR KARA', 'MAHMUT YILDAN'].some(z => { const u = z.split(' '); return k == z || (t.length >= 2 && (t.every(w => u.indexOf(w) >= 0) || u.every(w => t.indexOf(w) >= 0))); });
+  return ['AHMET CANCI', 'KADIR KARA', 'MAHMUT YILDAN', 'KEMAL CAN SUREN', 'MELIH TUTURMAZ'].some(z => { const u = z.split(' '); return k == z || (t.length >= 2 && (t.every(w => u.indexOf(w) >= 0) || u.every(w => t.indexOf(w) >= 0))); });
 }
+// Ahmet Çancı: yönetimde kayıtlı ama posta alınca satış yapar; satışı olduğunda listelerde görünür
+function isAhmetC(n) { const k = String(n || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/Ç/g, 'C').replace(/\s+/g, ' ').trim(); return k.indexOf('AHMET') >= 0 && k.indexOf('CANCI') >= 0; }
+const fold_ = n => String(n || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/Ç/g, 'C').replace(/Ş/g, 'S').replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ğ/g, 'G').replace(/\s+/g, ' ').trim();
+function isMelihT(n) { const k = fold_(n); return k.indexOf('MELIH') >= 0 && k.indexOf('TUTURMAZ') >= 0; }
+function isSalesMgr_(n) { return isAhmetC(n) || isMelihT(n); }   // yönetimde kayıtlı ama posta alınca satış/kasaföy yapanlar
+function isHidRow_(r) { return isZeroAcc(r.name) && !(isSalesMgr_(r.name) && Number(r.ciro) > 0); }   // ciro/ortalama listesinde gizlenecek satır
 (function(){
 // Mola Takip - Firebase Firestore arka ucu. index.html'deki google.script.run çağrılarını karşılar.
 const FIREBASE_CONFIG = {
@@ -2352,6 +2358,7 @@ function pTiles(){
   const me=((D&&D.staff)||[]).find(x=>x.id==getMe()),srv=!!me&&!!me.sec&&srvOf_(me),hos=!!me&&/^HOSTES/.test(String(me.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'));
   const t=[['mola','🕐','Mola',"goPg('mola')"],['ml','☕','Moladakiler','molaList()'],['vard','🗓️','Haftalık Şhift',"goPg('vard')"]];
   if(srv){t.push(['pprim',PRIM_I,'Primler',"perfDirect('prim')"]);t.push(['prep','📈','Ciro / Ortalama',"perfDirect('rep')"]);t.push(['gm','⭐','GM Raporu',"goPg('gm')"]);if(window.__kasaOpen)t.push(['kasa','📋','Kasaföy','myKasaUI()']);if(exOK())t.push(['exam','📝','Menü Sınavı','examUI()']);t.push(['oyun','🎮','Oyunlar','oyunlarUI()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
+  if(!srv&&me&&isSalesMgr_(me.name)&&window.__kasaOpen)t.push(['kasa','📋','Kasaföy','myKasaUI()']);   // Ahmet Çancı (YÖNETİM) de posta alınca kasaföy girer
   if(hos){t.push(['yorumTap','⭐','Yorum Yükle','yorumPick()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
   if(window.masrafVis&&masrafVis())t.push(['masraf','💸','Masraf','masrafUI()']);   // Bar · Temizlik · Komi(Runner)
   if(me)t.push(['fatura','🧾','Fatura Yükle','faturaUpUI()']); // tüm personel: müşteri fatura bilgisi + fiş fotoğrafı
@@ -2558,10 +2565,15 @@ function yshRows_(st){
     const r=rows[key]||(rows[key]={id:'y_'+key,name:m.name,sec:'YÖNETİM',ord:900+i,mgr:true,shd:{}});
     w.dates.forEach((d,j)=>{r.shd[d]=m.week[j]||'';});
   });});
+  // Ahmet Çancı (her şube) · Kemal Can Süren + Melih Tuturmaz (Mavi Bahçe) her zaman YÖNETİM vardiyasında listelensin (Excel'de/kayıtta yoksa boş satır)
+  if(st.some(x=>x.sh))[['Ahmet Çancı','',/AHMET.*CANCI/],['Kemal Can Süren','mavi',/KEMAL.*CAN.*SUREN/],['Melih Tuturmaz','mavi',/MELIH.*TUTURMAZ/]].forEach(a=>{
+    if(a[1]&&a[1]!=b)return;const ff=x=>String(x||'').toLocaleUpperCase('tr').replace(/İ/g,'I').replace(/Ç/g,'C').replace(/Ş/g,'S').replace(/Ü/g,'U').replace(/Ö/g,'O').replace(/Ğ/g,'G').replace(/\s+/g,' ').trim();
+    if(st.some(x=>a[2].test(ff(x.name)))||Object.keys(rows).some(k=>a[2].test(ff(rows[k].name))))return;
+    rows[a[0].toLocaleUpperCase('tr')]={id:'y_'+a[0],name:a[0],sec:'YÖNETİM',ord:900,mgr:true,shd:{}};});
   return Object.keys(rows).map(k=>{const r=rows[k];r.sh=cur.map(d=>r.shd[d]||'');return r;});
 }
 function vardArr_(st){   // Kadir Kara + Mahmut Yıldan + Ahmet Çancı en altta YÖNETİM; EĞİTİM personeli SERVİS'in altına
-  const sk=s=>String(s.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I').trim(),sv=st.find(s=>sk(s).indexOf('SERV')==0),MO=['AHMET','KADIR','MAHMUT'];
+  const sk=s=>String(s.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I').trim(),sv=st.find(s=>sk(s).indexOf('SERV')==0),MO=['AHMET','KADIR','MAHMUT','KEMAL','MELIH'];
   return st.map(s=>{
     if(isZeroAcc(s.name)){const f=String(s.name).toLocaleUpperCase('tr').trim().split(' ')[0].replace(/İ/g,'I').replace(/Ç/g,'C');return Object.assign({},s,{sec:'YÖNETİM',ord:2e9+Math.max(0,MO.indexOf(f))});}
     if(sv&&sk(s).indexOf('EGIT')==0)return Object.assign({},s,{sec:sv.sec,ord:1e6+(s.ord||0)});
@@ -2624,7 +2636,7 @@ async function renderPg(cache,vv0,ret){
       }
     }else if(v=='rep'&&jr){
       const m=goModel(),L=m.names.map(n=>{const t=m.tot[n];return {name:n,ciro:t[1],hesap:t[0],ort:t[0]?t[1]/t[0]:0};}).filter(r=>(r.ciro>0&&r.hesap>=5)||(isZeroAcc(r.name)&&r.hesap>0)),hid=m.names.length-L.length;
-      window.__jrRows=L.filter(r=>!isZeroAcc(r.name));const ALL=m.names.reduce((a,n)=>({hesap:a.hesap+m.tot[n][0],ciro:a.ciro+m.tot[n][1]}),{hesap:0,ciro:0});window.__jrAll=ALL;
+      window.__jrRows=L.filter(r=>!isHidRow_(r));const ALL=m.names.reduce((a,n)=>({hesap:a.hesap+m.tot[n][0],ciro:a.ciro+m.tot[n][1]}),{hesap:0,ciro:0});window.__jrAll=ALL;
       const yrs=new Set(m.all.map(k=>k.slice(0,4))).size>1,lab=k=>{const t=adFmtD(k);return yrs?t:t.slice(0,5);},opts=sel=>(m.all.indexOf(sel)<0?'<option value="'+sel+'" selected>'+lab(sel)+'</option>':'')+m.all.map(k=>'<option value="'+k+'"'+(k==sel?' selected':'')+'>'+lab(k)+'</option>').join('');
       const exN=m.ds.length-(m.on?m.on.length:m.ds.length);
       title='📁 Personel Performans';per='';
@@ -3837,8 +3849,8 @@ function lbRow(rk,r,main,sub,pct,cls,trend,key,adm,kd){
 }
 function lbCiro(L,adm,sub,all){
   const ci=sub=='ciro',val=r=>Number(ci?r.ciro:r.ort);
-  const ZA=L.filter(r=>isZeroAcc(r.name)),xh0=ZA.reduce((a,r)=>a+Number(r.hesap||0),0),xc0=ZA.reduce((a,r)=>a+Number(r.ciro||0),0);   // listede görünmez, takım toplamına (ciro + hesap) eklenir
-  L=L.filter(r=>!isZeroAcc(r.name)).sort((a,b)=>val(b)-val(a));
+  const ZA=L.filter(r=>isHidRow_(r)),xh0=ZA.reduce((a,r)=>a+Number(r.hesap||0),0),xc0=ZA.reduce((a,r)=>a+Number(r.ciro||0),0);   // listede görünmez, takım toplamına (ciro + hesap) eklenir
+  L=L.filter(r=>!isHidRow_(r)).sort((a,b)=>val(b)-val(a));
   const vc=L.reduce((a,r)=>a+Number(r.ciro||0),0),vh=L.reduce((a,r)=>a+Number(r.hesap||0),0),tc=all?all.ciro:vc+xc0,th=all?all.hesap:vh+xh0,xc=tc-vc,xh=th-vh,avg=th?tc/th:0,me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||'');
   let h='<div class="kp"><div><b>'+tl2(avg)+'</b><span>Takım ortalaması (TL)</span></div><div><b>'+tl2(tc)+'</b><span>Toplam ciro (TL)</span></div><div><b>'+L.length+'</b><span>Garson</span></div></div>';
   h+='<div class="ctw"><table class="ct"><tr><th>#</th><th class="l">Garson</th><th class="'+(ci?'':'on')+'" onclick="setSub(\'ort\')">Ortalama'+(ci?'':' ▾')+'</th><th class="'+(ci?'on':'')+'" onclick="setSub(\'ciro\')">Ciro'+(ci?' ▾':'')+'</th><th>Hesap</th>'+(adm?'<th></th>':'')+'</tr>';
@@ -4862,7 +4874,7 @@ function zPosRender() {
   let garson = ZPOS_GARSON_DEFAULT.map(n => { const g = _byName[_normG(n)]; return g ? Object.assign({}, g, { name: n }) : { name: n }; });
   Object.keys(_byName).forEach(k => {
     if (ZPOS_GARSON_DEFAULT.some(n => _normG(n) === k)) return;
-    if (['BETÜL DUMAN', 'AHMET ÇANCI'].indexOf(zNormN(_byName[k].name)) >= 0 && !zGHas(_byName[k])) return;   // listeden silindi; verisi boşsa görünmesin
+    if (['BETÜL DUMAN'].indexOf(zNormN(_byName[k].name)) >= 0 && !zGHas(_byName[k])) return;   // listeden silindi; verisi boşsa görünmesin
     if (typeof B !== 'undefined' && B === 'mavi' && !zGHas(_byName[k])) return;   // serviste olmayan ve verisi boş olanlar listeden çıkar
     garson.push(_byName[k]);
   });
