@@ -12575,7 +12575,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   const F = "Anton,Impact,'Arial Narrow',sans-serif";
   const css = [
     L + ' .lgx h1{display:none!important}',
-    L + ' .lgx p{display:block!important;margin:22px 0 16px!important;font:400 34px/1.1 ' + F + '!important;letter-spacing:.14em!important;text-transform:uppercase!important;background:linear-gradient(180deg,#fff7c2 0%,#ffd43b 45%,#f59e0b 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent!important;filter:drop-shadow(1px 1px 0 #92400e) drop-shadow(2px 2px 0 #92400e) drop-shadow(3px 3px 0 #78350f) drop-shadow(4px 4px 0 #5a2a0a) drop-shadow(5px 9px 8px rgba(0,0,0,.75))}',
+    L + ' .lgx p{display:block!important;margin:22px 0 16px!important;font:400 34px/1.1 ' + F + '!important;letter-spacing:.14em!important;text-transform:uppercase!important;background:none!important;-webkit-text-fill-color:#d6262b!important;color:#d6262b!important;filter:none!important;text-shadow:none!important}',
     A + '{background:#0b0b0b ' + BG + ' center/cover no-repeat!important;color:#f5f5f5!important}',
     A + ' h1{display:none!important}',
     A + ' .lgl{margin-top:6vh!important}',
