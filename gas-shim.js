@@ -12180,7 +12180,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   };
   setInterval(sw, 400);
   // durum çubuğu rengi: giriş açıkken siyah, sonra eski kırmızı
-  setInterval(() => { try { const l = document.getElementById('lgn'), lv = !!l && l.style.display !== 'none'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', lv ? '#000000' : '#B3121B')); } catch (e) {} }, 600);
+  setInterval(() => { try { const l = document.getElementById('lgn'), lv = !!l && l.style.display !== 'none'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', '#000000')); } catch (e) {} }, 600);
 })();
 
 // ===== Yönetici ana sayfa: Rezerve düğmesi (Tuvalet Kontrol'ün yanında) + Molada kartı daha küçük =====
@@ -12486,4 +12486,60 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   put(); window.addEventListener('load', () => { put(); setTimeout(put, 400); setTimeout(put, 1500); setTimeout(put, 4000); });
   try { document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#000000')); } catch (e) {}
   try { setInterval(() => { document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (m.getAttribute('content') !== '#000000') m.setAttribute('content', '#000000'); }); }, 4000); } catch (e) {}
+})();
+
+// ===== 🎨 Düzenleme: giriş zemini = açılış ekranı zemini · "Personel Girişi" yazısı kaldırıldı · ana ekran başlığı müşteri uygulaması gibi · sabit renk =====
+(function () {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 724 1568" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#161616"/><stop offset=".5" stop-color="#0b0b0b"/><stop offset="1" stop-color="#151515"/></linearGradient></defs>'
+    + '<rect width="724" height="1568" fill="url(#g)"/>'
+    + '<polygon points="0,560 215,600 460,610 270,1300 160,1568 0,1568" fill="#fff" fill-opacity=".035"/>'
+    + '<polygon points="215,600 724,1230 724,1568 440,1568 270,1300 460,610" fill="#fff" fill-opacity=".022"/>'
+    + '<path d="M0 915 L440 1530" stroke="#fff" stroke-opacity=".11" stroke-width="10" fill="none"/>'
+    + '<path d="M0 915 L440 1530" stroke="#fff" stroke-opacity=".045" stroke-width="26" fill="none"/>'
+    + '<path d="M532 85 L508 250" stroke="#fff" stroke-opacity=".12" stroke-width="5" fill="none"/>'
+    + '<path d="M462 605 L270 1300 L160 1568" stroke="#fff" stroke-opacity=".12" stroke-width="3" fill="none"/>'
+    + '<path d="M215 600 L724 1235" stroke="#fff" stroke-opacity=".05" stroke-width="3" fill="none"/></svg>';
+  const BG = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  const PX = 'html:root body' + '.hg'.repeat(26);
+  const L = 'html:root:root:root:root:root:root:root:root:root:root body #lgn';
+  const R = '#da3732';
+  const css = [
+    /* giriş ekranı: kırmızı-siyah kareli zemin yerine açılış ekranındaki koyu zemin */
+    L + '{background:#0b0b0b ' + BG + ' center/cover no-repeat!important}',
+    L + '::before{display:none!important;content:none!important;background:none!important}',
+    /* "PERSONEL GİRİŞİ" başlığı kaldırıldı */
+    L + ' .lgh h1{display:none!important}',
+    L + ' .lgh{margin-bottom:6px}',
+    'html,html:root body{background:#000!important}',
+    /* ana ekran üst kartı: müşteri uygulamasındaki gibi (logo üstte, altında selam) */
+    PX + ' #list .hi{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:0 14px!important;padding:0 16px 16px!important;overflow:hidden!important;background:#0b0b0b ' + BG + ' center/cover no-repeat!important;border:1px solid #1f1f1f!important;border-radius:22px!important;box-shadow:none!important;animation:none!important}',
+    PX + ' #list .hi::before{content:"";flex:0 0 100%;height:92px;margin:0 -16px 8px;background:var(--hmlogo,none) center/contain no-repeat}',
+    PX + ' #list .hi>b{width:58px!important;height:58px!important;min-width:58px!important;font-size:20px!important;border:3px solid #fff!important;box-shadow:0 0 0 2px ' + R + '!important;animation:none!important}',
+    PX + ' #list .hi>div{flex:1!important;min-width:0!important;text-align:left!important}',
+    PX + ' #list .hi .hi1{font-size:24px!important;font-weight:500!important;color:#fff!important}',
+    PX + ' #list .hi .hi1 small{display:block;font-size:14px;font-weight:400;color:#9ca3af;margin-bottom:2px}',
+    PX + ' #list .hi .hi2{color:#d1d5db!important}'
+  ].join('\n');
+  const st = document.createElement('style'); st.id = 'hmFixV2'; st.textContent = css;
+  const last = () => { try { const e = document.getElementById('hmFixV2'); if (e && (e.parentNode !== document.body || e.nextElementSibling)) document.body.appendChild(e); } catch (x) {} };
+  document.head.appendChild(st);
+  window.addEventListener('load', () => { last(); setTimeout(last, 500); setTimeout(last, 2000); setTimeout(last, 5000); });
+
+  /* logo: CSS değişkeni olarak ver */
+  const lg = setInterval(() => { try { const s = window.__HMLOGO || ((document.querySelector('.hd .lg') || {}).src || ''); if (s) { document.documentElement.style.setProperty('--hmlogo', 'url("' + s + '")'); clearInterval(lg); } } catch (e) {} }, 300);
+
+  /* "Merhaba, Alp 👋" -> "Günaydın! / Alp" (saate göre) */
+  const greet = () => { const h = new Date().getHours(); return h < 5 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar'; };
+  const fix = () => {
+    try {
+      document.querySelectorAll('#list .hi .hi1').forEach(e => {
+        if (e.dataset.g) return;
+        const m = /^Merhaba,\s*([^\s]+)/.exec(e.textContent || ''); if (!m) return;
+        e.dataset.g = '1'; e.innerHTML = '<small>' + greet() + '!</small>' + m[1].replace(/[<>&]/g, '');
+      });
+    } catch (x) {}
+  };
+  setInterval(fix, 500);
+  /* durum çubuğu: her zaman siyah, titreme yok */
+  setInterval(() => { try { document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (m.getAttribute('content') !== '#000000') m.setAttribute('content', '#000000'); }); } catch (e) {} }, 1000);
 })();
