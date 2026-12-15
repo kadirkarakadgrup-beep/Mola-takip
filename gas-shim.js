@@ -7522,7 +7522,7 @@ function postaCanvas(rows, dt) {
 window.vardShareImg = async function () {      // Excel vardiya tablosuyla aynı görünüm (renkli başlangıç, bitiş, servis altında posta)
   const wk = window.__vwkCur || 0, t0 = new Date(istIso2(0) + 'T00:00:00Z'); t0.setUTCDate(t0.getUTCDate() - (t0.getUTCDay() + 6) % 7 + wk * 7);
   const dates = []; for (let i = 0; i < 7; i++) { const d = new Date(t0); d.setUTCDate(t0.getUTCDate() + i); dates.push(d.toISOString().slice(0, 10)); }
-  let st = stfX(); if (st.some(s => s.sec)) st = st.filter(s => s.sec);
+  let st = typeof shiftStaff_ == 'function' ? shiftStaff_() : stfX().filter(s => s.sec);   // ekrandaki Şhift tablosuyla aynı kişiler (İrem Deniz dahil)
   try { st = st.concat((window.yshRows_ || (() => []))(st)); st = (window.vardArr_ || (x => x))(st); } catch (e) {}   // yönetim (personel kaydı olmayanlar) görselde de çıksın
   st.sort((x, y) => ((x.ord || 1e9) - (y.ord || 1e9)) || x.name.localeCompare(y.name, 'tr'));
   const sk = s => String(s.sec || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').trim(), so = [];
