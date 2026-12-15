@@ -11560,6 +11560,9 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const wk = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   // ürün anahtarları: stok kodu ('.' → '_'), aynı kod tekrar ederse son ek
   const seen = {}, CATS = ZC.map(c => ({ n: c.c, it: c.i.map(x => { let k = String(x[1] || x[0]).replace(/[^0-9A-Za-z]/g, '_'); if (seen[k]) { seen[k]++; k += '_' + seen[k]; } else seen[k] = 1; return { k: k, n: x[0], code: x[1], u: x[2] }; }) }));
+  // Easymix ürünleri (SKT listesindeki PR001–PR023): Zayi'de KOKTEYL ŞURUPLARI'nın altında ayrı grup
+  const EZX = [["TOMMYS MARGARITA","PR001"],["EASYMIX MOSCOW MULE","PR002"],["EASYMIX PASSION MARTINI","PR003"],["EASYMIX W.S. SATSUMA","PR004"],["EASYMIX LIBIDO","PR005"],["EASYMIX TUXEDO","PR006"],["EASYMIX VAI VAI","PR007"],["EASYMIX PURPLE BASIL","PR008"],["EASYMIX CITRUS BLEND","PR009"],["EASYMIX WHITE PEACH","PR010"],["EASYMIX CRANBERRY HIBISCUS","PR011"],["EASYMIX GRASS","PR012"],["EASYMIX ROOIBOS PEACH","PR013"],["EASYMIX STRAWBERRY HIBISCUS","PR014"],["EASYMIX COOL LIME","PR015"],["EASYMIX RASPBERRY ACAI","PR016"],["EASYMIX WATERMELON","PR017"],["EASYMIX ORANGE MANGO","PR018"],["EASYMIX VARYASYON","PR019"],["EASYMIX MASTICHA TINCTURE","PR020"],["EASYMIX ELDERFLOWER TINCTURE","PR021"],["EASYMIX LIQUID SMOKE TINCTURE","PR022"],["EASYMIX VANILYA SURUBU","PR023"]];
+  { const ki = CATS.findIndex(c => c.n === 'KOKTEYL ŞURUPLARI'); CATS.splice(ki < 0 ? CATS.length : ki + 1, 0, { n: 'EASYMIX', it: EZX.map(x => ({ k: x[1], n: x[0], code: x[1], u: 'Litre', ex: 1 })) }); }
   const fold = s => String(s || '').toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o');
   const iso0 = nowISO().split('-');
   const Z = { y: +iso0[0], m: +iso0[1], day: +iso0[2], data: { days: {}, last: {} }, ym: '', dirty: {}, q: '', open: {}, busy: false, note: '' };
@@ -11667,7 +11670,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       const ws = wb.worksheets[0]; if (!ws) throw new Error('Şablon açılamadı');
       const txt = c => { const v = c && c.value; if (v == null) return ''; if (typeof v === 'object') return String(v.richText ? v.richText.map(t => t.text).join('') : (v.result != null ? v.result : (v.text || ''))); return String(v); };
       const rows = []; for (let r = 3; r <= ws.rowCount; r++) { const b = txt(ws.getCell(r, 2)).trim(), c = txt(ws.getCell(r, 3)).trim(), d = txt(ws.getCell(r, 4)).trim(); if (!b) continue; if (c === 'STOK KODU' || (!c && !d)) continue; rows.push(r); }
-      const flat = []; CATS.forEach(c => c.it.forEach(x => flat.push(x)));
+      const flat = []; CATS.forEach(c => c.it.forEach(x => { if (!x.ex) flat.push(x); }));
       if (rows.length !== flat.length) throw new Error('şablon satırları listeyle uyuşmuyor (' + rows.length + '/' + flat.length + ')');
       const b1 = ws.getCell(1, 2); b1.value = new Date(Date.UTC(Z.y, Z.m - 1, 1)); b1.numFmt = 'dd.mm.yyyy';
       ws.getCell(2, 2).value = 'BAR ZAYİ LİSTESİ · ' + br;
@@ -11676,6 +11679,20 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
         for (let d = 1; d <= 31; d++) { const c = ws.getCell(r, 4 + d), v = d <= nD ? Number((ds[String(d)] || {})[x.k]) || 0 : 0; if (v > 0) { c.value = v; sum += v; } else c.value = null; }
         ws.getCell(r, 36).value = { formula: 'SUM(E' + r + ':AI' + r + ')', result: Math.round(sum * 100) / 100 };
       });
+      const ext = []; CATS.forEach(c => c.it.forEach(x => { if (x.ex) ext.push(x); }));
+      if (ext.length) {   // Easymix satırları şablonun altına, aynı biçimle eklenir
+        try {
+          let nr = ws.rowCount + 1; const cs = rows[rows.length - 1];
+          let hs = 0; for (let r = 3; r <= ws.rowCount && !hs; r++) { const b = txt(ws.getCell(r, 2)).trim(), c = txt(ws.getCell(r, 3)).trim(), d = txt(ws.getCell(r, 4)).trim(); if (b && !c && !d) hs = r; }
+          const cp = (from, to) => { for (let c = 1; c <= 36; c++) { try { ws.getCell(to, c).style = JSON.parse(JSON.stringify(ws.getCell(from, c).style || {})); } catch (e) {} } if (ws.getRow(from).height) ws.getRow(to).height = ws.getRow(from).height; };
+          if (hs) { cp(hs, nr); ws.getCell(nr, 2).value = 'EASYMIX'; nr++; }
+          ext.forEach(x => {
+            cp(cs, nr); ws.getCell(nr, 2).value = x.n; ws.getCell(nr, 3).value = x.code; ws.getCell(nr, 4).value = x.u; let sum = 0;
+            for (let d = 1; d <= 31; d++) { const c = ws.getCell(nr, 4 + d), v = d <= nD ? Number((ds[String(d)] || {})[x.k]) || 0 : 0; if (v > 0) { c.value = v; sum += v; } else c.value = null; }
+            ws.getCell(nr, 36).value = { formula: 'SUM(E' + nr + ':AI' + nr + ')', result: Math.round(sum * 100) / 100 }; nr++;
+          });
+        } catch (e) {}
+      }
       const buf = await wb.xlsx.writeBuffer(), blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'GUNLUK_ZAYI_BAR_' + br.replace(/\s/g, '') + '_' + AYA[Z.m - 1] + '_' + Z.y + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
       Z.note = '✅ ' + AY[Z.m - 1] + ' ayı zayi, GÜNLÜK ZAYİ şablonuna işlenip indirildi'; redraw();
