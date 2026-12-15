@@ -5021,11 +5021,10 @@ window.zFarkRender = async () => {
   try { if (ZPOS.dirty) await zPosSave(true); } catch (e) {}
   const BR = { opt: 'OPT', mavi: 'MVB' };
   let rows = zFarkRows(B, ZPOS.days);
-  for (const ob of Object.keys(ZPOS_CFG)) if (ob !== B) { try { rows = rows.concat(zFarkRows(ob, await gs('getZPos', ob, ZPOS.ym, PIN))); } catch (e) {} }
-  rows.sort((x, y) => (x.b === y.b ? 0 : x.b === B ? -1 : 1) || x.d - y.d);
+  rows.sort((x, y) => x.d - y.d);   // her şube kendi ekranında ayrı: Optimum ↔ Mavi Bahçe
   const mm = String(ZPOS.ym).slice(4, 6), cnt = t => rows.filter(r => r.tur === t).length;
   const clr = t => t === 'y' ? '#b45309' : t === 'f' ? '#dc2626' : '#7c3aed';
-  let h = '<div style="font-size:11px;color:#64748b;margin:2px 0 8px;line-height:1.4"><b>Z toplam</b> = Z nakit + Z kredi + kredi/nakit fatura · <b>KDV dökümü</b> = %10 + %20 KDV dahil toplam. İkisi tutmayan cihazlar ve nedenleri (iki şube, bu ay):</div>';
+  let h = '<div style="font-size:11px;color:#64748b;margin:2px 0 8px;line-height:1.4"><b>Z toplam</b> = Z nakit + Z kredi + kredi/nakit fatura · <b>KDV dökümü</b> = %10 + %20 KDV dahil toplam. İkisi tutmayan cihazlar ve nedenleri (<b>' + (BR[B] === 'OPT' ? 'Optimum' : BR[B] === 'MVB' ? 'Mavi Bahçe' : B) + '</b>, bu ay):</div>';
   h += '<div style="display:flex;gap:6px;margin-bottom:8px;font-size:12px;font-weight:800">'
     + '<span style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#fef3c7;color:#b45309">KDV yok: ' + cnt('y') + '</span>'
     + '<span style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#fee2e2;color:#dc2626">Fark: ' + cnt('f') + '</span>'
