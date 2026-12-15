@@ -2271,6 +2271,7 @@ const isoT=o=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Istanbul'}).form
 const postaGet=async o=>{const d=isoT(o),k=B+d,c=PCH[k];if(c&&Date.now()-c.t<30000)return;const r=await gs('getPosta',B,d);PCH[k]={t:Date.now(),m:(r&&r.m)||{}};};
 const pDays=()=>{const t0=isoT(0),dow=(new Date(t0+'T00:00:00Z').getUTCDay()+6)%7,days=[];for(let i=0;i<14;i++){const d=new Date(t0+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-dow+i);days.push(d.toISOString().slice(0,10));}return days;};
 const postaLoad=(days,ttl)=>Promise.all(days.map(async d=>{const k=B+d,c=PCH[k];if(c&&Date.now()-c.t<ttl)return;try{const r=await gs('getPosta',B,d);PCH[k]={t:Date.now(),m:(r&&r.m)||{}};}catch(e){}}));
+window.__PCH=PCH;window.__postaLoad=postaLoad;
 function postaFill(s0){
   const sc=String(s0.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I').replace(/Ğ/g,'G');
   const srv=!sc||sc.indexOf('SERV')==0||sc.indexOf('EGIT')==0;   // servis / eğitim / bölümsüz: satır hep görünür
@@ -2371,7 +2372,7 @@ let PGV='mola',PSIG='',PRQ=0,PERFSUB='';
 let BARCFG={sube:'',shops:null,staff:[],busy:false};
 function barIsBar(st){return !!st&&(/(^|\s)BAR/.test(String(st.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'))||(BARCFG.staff||[]).indexOf(st.id)>-1);}
 function repVis(){if(M=='y')return true;const st=(D&&D.staff)||[],me=st.find(x=>x.id==getMe());if(!me)return false;if(!st.some(x=>x.sec))return true;return srvOf_(me)||mgrSec_(me);}
-function kasaVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return !!me&&!!me.sec&&(srvOf_(me)||mgrSec_(me));}   // Kasaföy: sadece SERVİS bölümü
+function kasaVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return !!me&&((!!me.sec&&(srvOf_(me)||mgrSec_(me)))||isSalesMgr_(me.name));}   // Kasaföy: SERVİS + YÖNETİM + Ahmet Çancı / Melih Tuturmaz
 function barVis(){if(M=='y')return true;const me=((D&&D.staff)||[]).find(x=>x.id==getMe());return barIsBar(me);}
 const NV=document.createElement('div');NV.id='nv';NV.className='nv';document.querySelector('.hd').after(NV);
 try{const hd0=document.querySelector('.hd');
@@ -2406,7 +2407,7 @@ function pTiles(){
   const me=((D&&D.staff)||[]).find(x=>x.id==getMe()),srv=!!me&&!!me.sec&&srvOf_(me),hos=!!me&&/^HOSTES/.test(String(me.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I'));
   const t=[['mola','🕐','Mola',"goPg('mola')"],['ml','☕','Moladakiler','molaList()'],['vard','🗓️','Haftalık Şhift',"goPg('vard')"]];
   if(srv){t.push(['pprim',PRIM_I,'Primler',"perfDirect('prim')"]);t.push(['prep','📈','Ciro / Ortalama',"perfDirect('rep')"]);t.push(['gm','⭐','GM Raporu',"goPg('gm')"]);if(window.__kasaOpen)t.push(['kasa','📋','Kasaföy','myKasaUI()']);if(exOK())t.push(['exam','📝','Menü Sınavı','examUI()']);t.push(['oyun','🎮','Oyunlar','oyunlarUI()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
-  if(!srv&&me&&isSalesMgr_(me.name)&&window.__kasaOpen)t.push(['kasa','📋','Kasaföy','myKasaUI()']);   // Ahmet Çancı (YÖNETİM) de posta alınca kasaföy girer
+  if(!srv&&me&&isSalesMgr_(me.name))t.push(['kasa','📋','Kasaföy','myKasaUI()']);   // Ahmet Çancı (YÖNETİM) de posta alınca kasaföy girer
   if(hos){t.push(['yorumTap','⭐','Yorum Yükle','yorumPick()']);t.push(['yorumBoard','🏆','Google Yorum Lideri','yorumBoardGo()']);}
   if(window.masrafVis&&masrafVis())t.push(['masraf','💸','Masraf','masrafUI()']);   // Bar · Temizlik · Komi(Runner)
   if(me)t.push(['fatura','🧾','Fatura Yükle','faturaUpUI()']); // tüm personel: müşteri fatura bilgisi + fiş fotoğrafı
@@ -2647,10 +2648,13 @@ function vardHtml(){
   const dts=DAYS.map((d,i)=>{const x=new Date(mon);x.setDate(mon.getDate()+i);return x.toLocaleDateString('tr-TR',{day:'numeric',month:'short'});});
   if(wk&&!st.some(s=>s.shd&&wIso.some(d=>s.shd[d])))return wn+vtabs+'<p class="sub" style="padding:10px">Bu hafta için vardiya kaydı yok.</p>';
   const ad=M=='y',hd='<tr><th class="nmc">Personel</th>'+DAYS.map((d,i)=>'<th class="'+(i==tdx?'td':'')+'">'+dts[i]+'<br><span class="dn">'+VD_SH[i]+'</span></th>').join('')+'<th class="mc">Mesai<br><span class="dn">net, 9 sa</span></th></tr>';
+  const vp=(s,d)=>{try{const c=window.__PCH&&window.__PCH[B+d];if(!c||!c.m)return '';const k=Object.keys(c.m).find(p=>c.m[p]==s.id);return k?'<span class="vpo">'+esc(k)+'</span>':'';}catch(e){return '';}};
+  { const T=window.__vpT=window.__vpT||{},now=Date.now(),miss=wIso.filter(d=>{const c=window.__PCH&&window.__PCH[B+d];return (!c||now-c.t>120000)&&now-(T[B+d]||0)>60000;});
+    if(miss.length&&window.__postaLoad){miss.forEach(d=>{T[B+d]=now;});window.__postaLoad(miss,60000).then(()=>{if(typeof PGV!='undefined'&&PGV=='vard'&&typeof renderPg=='function')renderPg(true);}).catch(()=>{});} }
   const rows=st.map(s=>{
     const sh=(s.sec&&sk(s)!==ps)?'<tr><td class="secr" colspan="9">'+esc(s.sec)+'</td></tr>':'';if(s.sec)ps=sk(s);
     let ot=0,hs=0;
-    const tds=DAYS.map((d,i)=>{const c=vdCell(wk?(s.shd&&s.shd[wIso[i]]):(s.sh&&s.sh[i]));ot+=c.ot;hs+=c.h;return '<td class="c '+c.cls+(i==tdx?' tdy':'')+'">'+c.a+'</td>';}).join('');
+    const tds=DAYS.map((d,i)=>{const c=vdCell(wk?(s.shd&&s.shd[wIso[i]]):(s.sh&&s.sh[i]));ot+=c.ot;hs+=c.h;return '<td class="c '+c.cls+(i==tdx?' tdy':'')+'">'+c.a+vp(s,wIso[i])+'</td>';}).join('');
     ot=Math.round(ot*100)/100;
     return sh+'<tr'+(s.id==me&&M=='g'?' class="mine"':'')+'><td class="nmc">'+esc(nice(s.name).toLocaleUpperCase('tr'))+(ad&&!s.mgr?'<div class="vda"><button onclick="shEdit(\''+s.id+'\')">✏️</button><button onclick="shDel(\''+s.id+'\')">🗑</button></div>':'')+'</td>'+tds
       +'<td class="mt">'+(ot?'<b'+(ot<0?' class="neg"':'')+'>'+(ot>0?'+':'-')+vdF(Math.abs(ot))+'</b><small>'+vdF(hs)+' sa</small>':'<b class="z">–</b><small>'+(hs?vdF(hs)+' sa':'')+'</small>')+'</td></tr>';
@@ -12503,6 +12507,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   const PX = 'html:root body' + '.hg'.repeat(26);
   const L = 'html:root:root:root:root:root:root:root:root:root:root body #lgn';
   const R = '#da3732';
+  const P2 = 'html:root body' + '.hg'.repeat(30);
   const css = [
     /* giriş ekranı: kırmızı-siyah kareli zemin yerine açılış ekranındaki koyu zemin */
     L + '{background:#0b0b0b ' + BG + ' center/cover no-repeat!important}',
@@ -12518,7 +12523,20 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     PX + ' #list .hi>div{flex:1!important;min-width:0!important;text-align:left!important}',
     PX + ' #list .hi .hi1{font-size:24px!important;font-weight:500!important;color:#fff!important}',
     PX + ' #list .hi .hi1 small{display:block;font-size:14px;font-weight:400;color:#9ca3af;margin-bottom:2px}',
-    PX + ' #list .hi .hi2{color:#d1d5db!important}'
+    PX + ' #list .hi .hi2{color:#d1d5db!important}',
+    /* ===== yerleşim: sol afiş (kartın tüm yüksekliği) | sağ: foto ortada, altında selam, altında Ciro/Ortalama/Tip Box/Posta ===== */
+    P2 + ' #list .hi{display:grid!important;grid-template-columns:46% 1fr!important;column-gap:10px!important;align-items:start!important;padding:12px!important}',
+    P2 + ' #list .hi::before{display:none!important;content:none!important}',
+    P2 + ' #list .hi>div{display:contents!important}',
+    P2 + ' #list .hi>b{grid-column:2!important;grid-row:1!important;justify-self:center!important;margin:0!important}',
+    P2 + ' #list .hi .hi1{grid-column:2!important;grid-row:2!important;justify-self:center!important;text-align:center!important;margin:6px 0 0!important}',
+    P2 + ' #list .hi .hi2{grid-column:2!important;grid-row:3!important;position:static!important;width:100%!important;max-width:none!important;margin:8px 0 0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;text-align:left!important;white-space:normal!important}',
+    P2 + ' #list .hi .hi2 #himy,' + P2 + ' #list .hi .hi2 #hipost,' + P2 + ' #list .hi .hi2 #hitip{width:100%!important;max-width:100%!important;box-sizing:border-box!important;align-self:stretch!important;margin:0 0 6px!important}',
+    P2 + ' #list .hi #hmAds.mini{grid-column:1!important;grid-row:1 / span 3!important;position:relative!important;left:auto!important;top:auto!important;width:auto!important;height:auto!important;min-height:300px!important;align-self:stretch!important;margin:0!important}',
+    P2 + ' #list .hi #hmAds.mini .tr{position:absolute!important;inset:0!important;height:100%!important}',
+    P2 + ' #list .hi #hmAds.mini .sl{height:100%!important}',
+    'table.vd td.c .vpo{display:block;margin:2px auto 0;width:max-content;max-width:100%;font-size:9px;font-weight:800;line-height:1.2;padding:1px 4px;border-radius:5px;background:#1f2937;color:#fff;letter-spacing:.02em}',
+    P2 + ' #list .hi #hmAds.mini .sl img{width:100%!important;height:100%!important;max-height:none!important;object-fit:contain!important;object-position:top center!important}'
   ].join('\n');
   const st = document.createElement('style'); st.id = 'hmFixV2'; st.textContent = css;
   const last = () => { try { const e = document.getElementById('hmFixV2'); if (e && (e.parentNode !== document.body || e.nextElementSibling)) document.body.appendChild(e); } catch (x) {} };
