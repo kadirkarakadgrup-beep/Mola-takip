@@ -428,6 +428,54 @@ async function waRezSend_(text, branch) {
   if (!c.gRezOn || !gid || !c.gId || !c.gTok) return { ok: false, off: true, err: 'Rezerve grubu ayarlı değil' };
   return await waGroupText_(gid, text);
 }
+// ===== 🚫 86 listesi → WhatsApp grubu (Green API): yeni biten ürün = tek mesaj · geri gelen = "aktif" mesajı · sabah 08–10 arası uygulama açılınca tüm liste =====
+const E86CAT_ = { bar: ['🍸', 'Bar 86'], mutfak: ['🍳', 'Mutfak 86'] };
+const e86CatOf_ = x => (x && x.cat === 'bar') ? 'bar' : 'mutfak';   // kategorisi olmayan eski kayıtlar Mutfak sayılır
+async function e86Cfg_() { const d = await col('cfg').doc('e86_wa').get(); return d.exists ? d.data() : {}; }
+async function e86Send_(branch, text) {
+  const c = await e86Cfg_(), gid = (c.groups && c.groups[branch]) || '';
+  if (!c.on || !gid) return { ok: false, off: true, err: '86 WhatsApp grubu ayarlı değil' };
+  return await waGroupText_(gid, text);
+}
+function e86Day_() { try { return new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'Europe/Istanbul' }); } catch (e) { return ''; } }
+function e86Msg_(branch, list) {
+  const sec = k => {
+    const L = list.filter(x => e86CatOf_(x) === k).sort((a, b) => String(a.n).localeCompare(String(b.n), 'tr'));
+    return E86CAT_[k][0] + ' *' + E86CAT_[k][1] + '*' + (L.length ? ' (' + L.length + ')\n' + L.map(x => '• ' + x.n).join('\n') : '\n— yok');
+  };
+  return '🚫 *86 LİSTESİ* · ' + branchName_(branch) + '\n📅 ' + e86Day_() + '\n\n' + sec('bar') + '\n\n' + sec('mutfak');
+}
+async function e86Wa_(branch, kind, it) {
+  const c = E86CAT_[e86CatOf_(it)];
+  const t = kind === 'new'
+    ? '🚫 *' + c[1] + '* · ' + branchName_(branch) + '\n' + c[0] + ' ' + it.n + ' bitti' + (it.by ? '\n✍ ' + it.by : '')
+    : '✅ *' + c[1] + ' · AKTİF* · ' + branchName_(branch) + '\n' + c[0] + ' ' + it.n + ' tekrar geldi, artık aktif';
+  return await e86Send_(branch, t);
+}
+let e86MornBusy_ = false;
+async function e86Morning_() {   // her cihaz dener; günde şube başına yalnız biri (işlemle) gönderir
+  if (e86MornBusy_) return; e86MornBusy_ = true;
+  try {
+    const o = tp_(), h = +o.hour % 24; if (h < 8 || h >= 10) return;
+    const c = await e86Cfg_(); if (!c.on) return;
+    const day = today_(), ref = col('cfg').doc('e86_wa');
+    for (const b of ['opt', 'mavi']) {
+      if (!(c.groups && c.groups[b]) || (c.morn && c.morn[b] === day)) continue;
+      let mine = false;
+      await db.runTransaction(async tx => {
+        mine = false; const sn = await tx.get(ref), d = sn.exists ? sn.data() : {}, m = Object.assign({}, d.morn || {});
+        if (m[b] === day) return; m[b] = day; mine = true; tx.set(ref, { morn: m }, { merge: true });
+      });
+      if (!mine) continue;
+      const d2 = await col('cfg').doc('e86_' + b).get(), list = (d2.exists ? d2.data().list : []) || [];
+      if (!list.length) continue;   // biten ürün yoksa mesaj atmaz
+      const r = await e86Send_(b, e86Msg_(b, list));
+      if (!r.ok) { try { await ref.set({ morn: { [b]: '' } }, { merge: true }); } catch (e) {} }   // gitmediyse yeniden denensin
+    }
+  } catch (e) {} finally { e86MornBusy_ = false; }
+}
+setTimeout(e86Morning_, 6000); setInterval(e86Morning_, 5 * 60000);
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') e86Morning_(); });
 async function waGroupTest_(branch) {
   const c0 = await gaCfg_(), c = Object.assign({}, c0, { gChat: fatChat_(c0, branch) });
   if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Grup ayarlı değil' };
@@ -1538,30 +1586,59 @@ const API = {
     const d = await col('cfg').doc('e86_' + branch).get();
     return d.exists ? (d.data().list || []) : [];
   },
-  async add86(branch, name, by) {
+  async add86(branch, name, by, cat) {
     barSube_(branch);
     name = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 60);
     if (!name) throw new Error('Ürün adı yaz');
     by = String(by || '').trim().slice(0, 40);
-    const ref = col('cfg').doc('e86_' + branch);
+    cat = cat === 'bar' ? 'bar' : 'mutfak';
+    const ref = col('cfg').doc('e86_' + branch); let added = false;
     await db.runTransaction(async tx => {
+      added = false;
       const snap = await tx.get(ref);
       const list = (snap.exists ? snap.data().list : []) || [];
-      if (!list.some(x => norm_(x.n) === norm_(name)))
-        list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: name, by, t: Date.now() });
+      if (!list.some(x => norm_(x.n) === norm_(name))) {
+        list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: name, by, cat, t: Date.now() });
+        added = true;
+      }
       tx.set(ref, { list: list.slice(-100), t: Date.now() });
     });
+    if (added) { try { await e86Wa_(branch, 'new', { n: name, by, cat }); } catch (e) {} }   // yeni biten ürün: WhatsApp'a tek mesaj
     return 'ok';
   },
   async del86(branch, id) {
     barSube_(branch);
-    const ref = col('cfg').doc('e86_' + branch);
+    const ref = col('cfg').doc('e86_' + branch); let gone = null;
     await db.runTransaction(async tx => {
-      const snap = await tx.get(ref);
-      const list = ((snap.exists ? snap.data().list : []) || []).filter(x => x.id !== id);
-      tx.set(ref, { list, t: Date.now() });
+      gone = null;
+      const snap = await tx.get(ref), all = (snap.exists ? snap.data().list : []) || [];
+      gone = all.find(x => x.id === id) || null;
+      tx.set(ref, { list: all.filter(x => x.id !== id), t: Date.now() });
     });
+    if (gone) { try { await e86Wa_(branch, 'back', gone); } catch (e) {} }   // ürün tekrar geldi: "aktif" mesajı
     return 'ok';
+  },
+  // ----- 86 → WhatsApp grubu ayarı (yönetici) -----
+  async e86WaGet(pin) {
+    auth_(pin); const c = await e86Cfg_();
+    return { on: !!c.on, groups: Object.assign({ opt: '', mavi: '' }, c.groups || {}) };
+  },
+  async e86WaSet(pin, on, go, gm) {
+    auth_(pin);
+    const chk = (x, n) => { x = String(x || '').trim().slice(0, 60); if (x && !/^[\d-]+@g\.us$/.test(x)) throw new Error(n + ' grup kimliği 1203…@g.us biçiminde olmalı'); return x; };
+    go = chk(go, 'Optimum'); gm = chk(gm, 'Mavi Bahçe');
+    if (on && !go && !gm) throw new Error('Açmak için en az bir şubenin grup kimliğini yaz');
+    await col('cfg').doc('e86_wa').set({ on: !!on, groups: { opt: go, mavi: gm }, t: Date.now() }, { merge: true });
+    return 'ok';
+  },
+  async e86WaSend(branch, pin) {   // listeyi elle, hemen gönder
+    auth_(pin); barSube_(branch);
+    const list = (await this.get86(branch)) || [];
+    if (!list.length) throw new Error('86 listesi boş, gönderilecek ürün yok');
+    const r = await e86Send_(branch, e86Msg_(branch, list));
+    if (r.off) throw new Error('86 WhatsApp grubu kapalı ya da bu şube için grup yazılmamış');
+    if (!r.ok) throw new Error(r.err || 'Gönderilemedi');
+    return r.unknown ? 'İstek gitti, gruba bak.' : 'Gönderildi ✅';
   },
   async getKasaDay(branch) {   // geçerli kasa günü: 00:00-02:00 arası önceki gün; günsonu alınmışsa bir sonraki gün
     barSube_(branch);
@@ -4525,7 +4602,7 @@ function zPosInp(id, v, bg) {
   return '<input id="' + id + '" type="text" inputmode="decimal" autocomplete="off" value="' + (Number(v) ? v : '') + '" style="width:100%;min-width:0;box-sizing:border-box;background:' + b + ';color:#111;border:1px solid #cbd5e1;border-radius:6px;padding:7px 4px;font-size:14px;text-align:right;margin:0" oninput="zPosCalc();zPosAuto()">';
 }
 // ===== 🚫 86 listesi (biten ürünler) =====
-let E86 = { list: [], t: 0, b: '' };
+let E86 = { list: [], t: 0, b: '', cat: 'bar', wa: null, waLoading: false };
 const e86eh = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const e86Load = async force => {
   if (!force && E86.b == B && Date.now() - E86.t < 120000) return;
@@ -4553,7 +4630,7 @@ window.e86Fill = () => {
     const L = E86.b == B ? E86.list : [];
     e.innerHTML = '<div onclick="e86UI()" style="margin:0 0 12px;padding:10px 12px;border-radius:14px;background:rgba(220,38,38,.14);border:1px solid rgba(248,113,113,.45);color:#fecaca">'
       + '<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span style="flex:1">🚫 86 · Biten ürünler' + (L.length ? ' (' + L.length + ')' : '') + '</span><span style="background:#dc2626;color:#fff;border-radius:999px;padding:4px 10px;font-size:12px">＋ Ekle</span></div>'
-      + (L.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + L.map(x => '<span style="background:rgba(0,0,0,.35);border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:700;color:#fff">' + e86eh(x.n) + '</span>').join('') + '</div>'
+      + (L.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + L.map(x => '<span style="background:rgba(0,0,0,.35);border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:700;color:#fff">' + (x.cat == 'bar' ? '🍸 ' : '🍳 ') + e86eh(x.n) + '</span>').join('') + '</div>'
         : '<div style="font-size:12px;margin-top:4px;opacity:.8">Şu an biten ürün yok. Biten bir şey olursa dokunup ekle.</div>')
       + '</div>';
   };
@@ -4569,16 +4646,38 @@ setInterval(() => {
 }, 500);
 function e86Render() {
   const mf = document.getElementById('mf'); if (!mf || $('ov').hidden || $('mt').textContent.indexOf('86') < 0) return;
+  const keep = document.getElementById('e86_in'), kv = keep ? keep.value : '';
   const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? m + ' dk önce' : Math.round(m / 60) + ' sa önce'; };
-  const L = E86.list.slice().sort((a, b) => b.t - a.t);
+  const cat = E86.cat || 'bar', L = E86.list.slice().sort((a, b) => b.t - a.t);
+  const tb = (k, lab) => '<button type="button" onclick="e86Cat(\'' + k + '\')" style="flex:1;border:2px solid ' + (cat == k ? '#dc2626' : '#cbd5e1') + ';background:' + (cat == k ? '#fee2e2' : '#fff') + ';color:#111;border-radius:10px;padding:9px 6px;font-weight:800;font-size:14px">' + lab + '</button>';
+  const row = x => '<div style="display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;margin-bottom:6px"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis">🚫 ' + e86eh(x.n) + '</div><div style="font-size:11px;color:#64748b">' + e86eh(x.by || '') + (x.by ? ' · ' : '') + ago(x.t) + '</div></div>'
+    + '<button class="a" style="background:linear-gradient(135deg,#16a34a,#15803d);padding:8px 10px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap" onclick="e86Del(\'' + x.id + '\')">✓ Geldi</button></div>';
+  const grp = k => { const G = L.filter(x => (x.cat === 'bar' ? 'bar' : 'mutfak') == k); return '<div style="font-weight:800;font-size:13px;margin:10px 0 6px;color:#7f1d1d">' + E86CAT_UI[k] + ' (' + G.length + ')</div>' + (G.length ? G.map(row).join('') : '<p class="sub" style="color:#64748b;margin:0 0 4px">Yok.</p>'); };
+  const wa = E86.wa;
+  const admin = (M == 'y' && PIN) ? '<div style="margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px"><div style="font-weight:800;font-size:13px;margin-bottom:6px">📲 WhatsApp paylaşımı (yönetici)</div>'
+    + '<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:6px;color:#111"><input type="checkbox" id="e86_on" ' + (wa && wa.on ? 'checked' : '') + ' style="width:20px;height:20px"> Otomatik paylaşım açık</label>'
+    + '<input id="e86_go" placeholder="Optimum grup kimliği (1203…@g.us)" value="' + e86eh(wa ? wa.groups.opt : '') + '" style="width:100%;box-sizing:border-box;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:9px;font-size:13px;margin:0 0 6px">'
+    + '<input id="e86_gm" placeholder="Mavi Bahçe grup kimliği (1203…@g.us)" value="' + e86eh(wa ? wa.groups.mavi : '') + '" style="width:100%;box-sizing:border-box;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:9px;font-size:13px;margin:0 0 6px">'
+    + '<div style="display:flex;gap:6px"><button class="a ed" style="flex:1" onclick="e86WaSave()">💾 Kaydet</button><button class="a an" style="flex:1" onclick="e86WaNow()">📤 Listeyi şimdi gönder</button></div>'
+    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Yeni biten ürün anında tek mesaj olur, geri gelince "aktif" mesajı gider. Sabah 08:00–10:00 arası uygulama açılınca tüm liste Bar 86 / Mutfak 86 diye gönderilir. Fatura/posta için kullandığın Green API bilgileri geçerlidir.</p></div>' : '';
   mf.innerHTML = '<div style="background:#f8fafc;color:#111;border-radius:14px;padding:10px;max-width:100%;box-sizing:border-box">'
-    + '<div style="display:flex;gap:6px;margin-bottom:10px"><input id="e86_in" type="text" maxlength="60" placeholder="Biten ürün (örn. Efes Draft)" autocomplete="off" style="flex:1;min-width:0;box-sizing:border-box;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:15px;margin:0" onkeydown="if(event.key===\'Enter\')e86Add()">'
+    + '<div style="display:flex;gap:6px;margin-bottom:8px">' + tb('bar', '🍸 Bar') + tb('mutfak', '🍳 Mutfak') + '</div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="e86_in" type="text" maxlength="60" placeholder="' + (cat == 'bar' ? 'Biten bar ürünü (örn. Efes Draft)' : 'Biten mutfak ürünü (örn. Tavuk)') + '" autocomplete="off" style="flex:1;min-width:0;box-sizing:border-box;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:15px;margin:0" onkeydown="if(event.key===\'Enter\')e86Add()">'
     + '<button class="a" style="background:linear-gradient(135deg,#dc2626,#b91c1c);padding:0 14px;border-radius:8px;font-weight:800" onclick="e86Add()">＋ Ekle</button></div>'
-    + (L.length ? L.map(x => '<div style="display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;margin-bottom:6px"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis">🚫 ' + e86eh(x.n) + '</div><div style="font-size:11px;color:#64748b">' + e86eh(x.by || '') + (x.by ? ' · ' : '') + ago(x.t) + '</div></div>'
-      + '<button class="a" style="background:linear-gradient(135deg,#16a34a,#15803d);padding:8px 10px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap" onclick="e86Del(\'' + x.id + '\')">✓ Geldi</button></div>').join('')
-      : '<p class="sub" style="color:#64748b">Biten ürün yok.</p>')
-    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Herkes ekleyebilir. Ürün tekrar gelince "✓ Geldi" ile listeden kaldır.</p></div>';
+    + grp('bar') + grp('mutfak')
+    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Herkes ekleyebilir. Ürün tekrar gelince "✓ Geldi" ile listeden kaldır.</p>' + admin + '</div>';
+  const inp = document.getElementById('e86_in'); if (inp && kv) inp.value = kv;
+  if (M == 'y' && PIN && !E86.waLoading && !E86.wa) { E86.waLoading = true; gs('e86WaGet', PIN).then(v => { E86.wa = v; E86.waLoading = false; e86Render(); }).catch(() => { E86.waLoading = false; E86.wa = { on: false, groups: { opt: '', mavi: '' } }; }); }
 }
+const E86CAT_UI = { bar: '🍸 Bar 86', mutfak: '🍳 Mutfak 86' };
+window.e86Cat = k => { E86.cat = k; e86Render(); const i = document.getElementById('e86_in'); if (i) i.focus(); };
+window.e86WaSave = async () => {
+  try { await gs('e86WaSet', PIN, !!document.getElementById('e86_on').checked, document.getElementById('e86_go').value, document.getElementById('e86_gm').value); E86.wa = null; msg('Kaydedildi ✅'); }
+  catch (e) { msg(emsg(e)); }
+};
+window.e86WaNow = async () => {
+  try { const r = await gs('e86WaSend', B, PIN); msg(r); } catch (e) { msg(emsg(e)); }
+};
 window.e86UI = async () => {
   pop('🚫 86 · Biten ürünler · ' + BR[B], '<p class="sub">Yükleniyor…</p>', true);
   await e86Load(true); e86Render();
@@ -4586,7 +4685,7 @@ window.e86UI = async () => {
 window.e86Add = async () => {
   const el = document.getElementById('e86_in'); const n = el ? el.value.trim() : '';
   if (!n) { msg('Ürün adı yaz'); return; }
-  try { await gs('add86', B, n, e86Who()); await e86Load(true); e86Render(); window.e86Fill && e86Fill(); }
+  try { await gs('add86', B, n, e86Who(), E86.cat || 'bar'); const i0 = document.getElementById('e86_in'); if (i0) i0.value = ''; await e86Load(true); e86Render(); window.e86Fill && e86Fill(); }
   catch (e) { msg(emsg(e)); }
 };
 window.e86Del = async id => {
