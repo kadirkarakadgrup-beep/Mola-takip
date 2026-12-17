@@ -672,6 +672,13 @@ const API = {
       const w = await waRezSend_('✅ Test: ' + nm + ' rezerve mesajları bu gruba gelecek.', b);
       if (w.ok) { ok = true; out.push(nm + ' rezerve: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else if (!w.off) out.push(nm + ' rezerve: ' + w.err);
     }
+    const ec = await e86Cfg_();   // 86 grupları
+    for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
+      const gid = (ec.groups && ec.groups[b]) || ''; if (!gid) continue;
+      if (!ec.on) { out.push(nm + ' 86: “86 mesajlarını gruplara gönder” kapalı'); continue; }
+      const w = await waGroupText_(gid, '✅ Test: ' + nm + ' 86 (biten ürün) mesajları bu gruba gelecek.');
+      if (w.ok) { ok = true; out.push(nm + ' 86: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else out.push(nm + ' 86: ' + w.err);
+    }
     const pc = await gaCfg_();   // posta grupları
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
       const gid = (pc.gPosB && pc.gPosB[b]) || ''; if (!gid) continue;
@@ -4653,13 +4660,8 @@ function e86Render() {
   const row = x => '<div style="display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;margin-bottom:6px"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis">🚫 ' + e86eh(x.n) + '</div><div style="font-size:11px;color:#64748b">' + e86eh(x.by || '') + (x.by ? ' · ' : '') + ago(x.t) + '</div></div>'
     + '<button class="a" style="background:linear-gradient(135deg,#16a34a,#15803d);padding:8px 10px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap" onclick="e86Del(\'' + x.id + '\')">✓ Geldi</button></div>';
   const grp = k => { const G = L.filter(x => (x.cat === 'bar' ? 'bar' : 'mutfak') == k); return '<div style="font-weight:800;font-size:13px;margin:10px 0 6px;color:#7f1d1d">' + E86CAT_UI[k] + ' (' + G.length + ')</div>' + (G.length ? G.map(row).join('') : '<p class="sub" style="color:#64748b;margin:0 0 4px">Yok.</p>'); };
-  const wa = E86.wa;
-  const admin = (M == 'y' && PIN) ? '<div style="margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px"><div style="font-weight:800;font-size:13px;margin-bottom:6px">📲 WhatsApp paylaşımı (yönetici)</div>'
-    + '<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:6px;color:#111"><input type="checkbox" id="e86_on" ' + (wa && wa.on ? 'checked' : '') + ' style="width:20px;height:20px"> Otomatik paylaşım açık</label>'
-    + '<input id="e86_go" placeholder="Optimum grup kimliği (1203…@g.us)" value="' + e86eh(wa ? wa.groups.opt : '') + '" style="width:100%;box-sizing:border-box;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:9px;font-size:13px;margin:0 0 6px">'
-    + '<input id="e86_gm" placeholder="Mavi Bahçe grup kimliği (1203…@g.us)" value="' + e86eh(wa ? wa.groups.mavi : '') + '" style="width:100%;box-sizing:border-box;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:9px;font-size:13px;margin:0 0 6px">'
-    + '<div style="display:flex;gap:6px"><button class="a ed" style="flex:1" onclick="e86WaSave()">💾 Kaydet</button><button class="a an" style="flex:1" onclick="e86WaNow()">📤 Listeyi şimdi gönder</button></div>'
-    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Yeni biten ürün anında tek mesaj olur, geri gelince "aktif" mesajı gider. Sabah 08:00–10:00 arası uygulama açılınca tüm liste Bar 86 / Mutfak 86 diye gönderilir. Fatura/posta için kullandığın Green API bilgileri geçerlidir.</p></div>' : '';
+  const admin = (M == 'y' && PIN) ? '<div style="margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px"><button class="a an" style="width:100%" onclick="e86WaNow()">📤 Listeyi şimdi WhatsApp grubuna gönder</button>'
+    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Grup ayarı: Fatura › 📲 Otomatik WhatsApp ayarı › 🚫 86 grupları. Yeni biten ürün anında tek mesaj olur, geri gelince “aktif” mesajı gider; sabah 08:00–10:00 arası uygulama açılınca tüm liste gider.</p></div>' : '';
   mf.innerHTML = '<div style="background:#f8fafc;color:#111;border-radius:14px;padding:10px;max-width:100%;box-sizing:border-box">'
     + '<div style="display:flex;gap:6px;margin-bottom:8px">' + tb('bar', '🍸 Bar') + tb('mutfak', '🍳 Mutfak') + '</div>'
     + '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="e86_in" type="text" maxlength="60" placeholder="' + (cat == 'bar' ? 'Biten bar ürünü (örn. Efes Draft)' : 'Biten mutfak ürünü (örn. Tavuk)') + '" autocomplete="off" style="flex:1;min-width:0;box-sizing:border-box;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:15px;margin:0" onkeydown="if(event.key===\'Enter\')e86Add()">'
@@ -4667,14 +4669,9 @@ function e86Render() {
     + grp('bar') + grp('mutfak')
     + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Herkes ekleyebilir. Ürün tekrar gelince "✓ Geldi" ile listeden kaldır.</p>' + admin + '</div>';
   const inp = document.getElementById('e86_in'); if (inp && kv) inp.value = kv;
-  if (M == 'y' && PIN && !E86.waLoading && !E86.wa) { E86.waLoading = true; gs('e86WaGet', PIN).then(v => { E86.wa = v; E86.waLoading = false; e86Render(); }).catch(() => { E86.waLoading = false; E86.wa = { on: false, groups: { opt: '', mavi: '' } }; }); }
 }
 const E86CAT_UI = { bar: '🍸 Bar 86', mutfak: '🍳 Mutfak 86' };
 window.e86Cat = k => { E86.cat = k; e86Render(); const i = document.getElementById('e86_in'); if (i) i.focus(); };
-window.e86WaSave = async () => {
-  try { await gs('e86WaSet', PIN, !!document.getElementById('e86_on').checked, document.getElementById('e86_go').value, document.getElementById('e86_gm').value); E86.wa = null; msg('Kaydedildi ✅'); }
-  catch (e) { msg(emsg(e)); }
-};
 window.e86WaNow = async () => {
   try { const r = await gs('e86WaSend', B, PIN); msg(r); } catch (e) { msg(emsg(e)); }
 };
@@ -12188,7 +12185,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   window.faturaAdminUI = function () { markSeen(); return o.apply(this, arguments); };
 
   // ---------- Ana yönetici: otomatik WhatsApp ayarı ----------
-  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gFatB: {}, gHost: '', gMedia: '', gWcB: {}, gWcOn: false, gRezB: {}, gRezOn: false, gPosB: {}, gPosOn: false, pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
+  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gFatB: {}, gHost: '', gMedia: '', gWcB: {}, gWcOn: false, gRezB: {}, gRezOn: false, gPosB: {}, gPosOn: false, e86On: false, e86O: '', e86M: '', pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
   const drawWa = () => {
     const m = mf(); if (!m) return;
     const T = (k, d) => WA.t[k] != null ? WA.t[k] : d, S = 'width:100%;box-sizing:border-box;margin-bottom:8px';
@@ -12207,6 +12204,8 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       + wc('fw_gro', '📍 Optimum', T('gro', (WA.gRezB || {}).opt), 'rz_opt') + wc('fw_grm', '📍 Mavi Bahçe', T('grm', (WA.gRezB || {}).mavi), 'rz_mavi') + CK('fw_gron', WA.gRezOn, 'Rezerve mesajlarını gruplara gönder')
       + '<div style="font-weight:800;margin:14px 0 2px">📋 Posta grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her sabah 08:00\'den sonra uygulamayı açan ilk cihaz o günün postasını gruba gönderir. Ayrıca haftalık posta dağıtımı yapılınca ve bir günün postası değiştirilince (yaklaşık 90 sn sonra, değişmediyse tekrar göndermez) o şubenin grubuna posta görseli otomatik gider. Grubu boş olan şubeye gitmez.</p>'
       + wc('fw_gpo', '📍 Optimum', T('gpo', (WA.gPosB || {}).opt), 'ps_opt') + wc('fw_gpm', '📍 Mavi Bahçe', T('gpm', (WA.gPosB || {}).mavi), 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder') + CK('fw_mola', false, '☕ Molası bitene WhatsApp mesajı gönder')
+      + '<div style="font-weight:800;margin:14px 0 2px">🚫 86 (biten ürün) grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni biten ürün anında tek mesaj olarak, geri gelince “aktif” diye gider. Sabah 08:00–10:00 arası uygulama açılınca tüm liste “Bar 86 / Mutfak 86” diye şubenin grubuna gider. Grubu boş olan şubeye gitmez.</p>'
+      + wc('fw_e86o', '📍 Optimum', T('e86o', WA.e86O), 'e8_opt') + wc('fw_e86m', '📍 Mavi Bahçe', T('e86m', WA.e86M), 'e8_mavi') + CK('fw_e86on', WA.e86On, '86 mesajlarını gruplara gönder')
       + (WA.groups.length ? '<div style="font-weight:800;margin:10px 0 6px">Grubunu seç:</div><div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
       + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
       + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
@@ -12216,12 +12215,13 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     shell('📲 Otomatik WhatsApp', '<p class="sub">Yükleniyor…</p>');
     WA.msg = ''; WA.ok = false; WA.t = {}; WA.groups = [];
     try { Object.assign(WA, await gs('faturaWaGet', PIN)); } catch (e) { WA.msg = (e && e.message) || 'Yüklenemedi'; }
+    try { const q = await gs('e86WaGet', PIN); WA.e86On = !!q.on; WA.e86O = (q.groups || {}).opt || ''; WA.e86M = (q.groups || {}).mavi || ''; } catch (e) {}
     drawWa();
   };
-  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm'), gro: g('fw_gro'), grm: g('fw_grm'), gpo: g('fw_gpo'), gpm: g('fw_gpm'), gfo: g('fw_gfo'), gfm: g('fw_gfm') }; };
+  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm'), gro: g('fw_gro'), grm: g('fw_grm'), gpo: g('fw_gpo'), gpm: g('fw_gpm'), gfo: g('fw_gfo'), gfm: g('fw_gfm'), e86o: g('fw_e86o'), e86m: g('fw_e86m') }; };
   window.faturaWaSave = async () => {
     const ck = id => !!(document.getElementById(id) || {}).checked, v = waRead(); WA.t = v;
-    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, '', v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron'), v.gpo, v.gpm, ck('fw_gpon'), v.gfo, v.gfm); Object.assign(WA, await gs('faturaWaGet', PIN)); WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
+    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, '', v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron'), v.gpo, v.gpm, ck('fw_gpon'), v.gfo, v.gfm); Object.assign(WA, await gs('faturaWaGet', PIN)); await gs('e86WaSet', PIN, ck('fw_e86on'), v.e86o, v.e86m); WA.e86On = ck('fw_e86on'); WA.e86O = v.e86o; WA.e86M = v.e86m; WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Kaydedilemedi'; WA.ok = false; }
     drawWa();
   };
@@ -12232,7 +12232,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     catch (e) { WA.msg = (e && e.message) || 'Gruplar alınamadı'; WA.ok = false; }
     drawWa();
   };
-  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; const k = WA.pick === 'wc_opt' ? 'gwo' : WA.pick === 'wc_mavi' ? 'gwm' : WA.pick === 'rz_opt' ? 'gro' : WA.pick === 'rz_mavi' ? 'grm' : WA.pick === 'ps_opt' ? 'gpo' : WA.pick === 'ps_mavi' ? 'gpm' : WA.pick === 'ft_opt' ? 'gfo' : WA.pick === 'ft_mavi' ? 'gfm' : 'gfo'; WA.t = Object.assign({}, WA.t, { [k]: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
+  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; const k = WA.pick === 'wc_opt' ? 'gwo' : WA.pick === 'wc_mavi' ? 'gwm' : WA.pick === 'rz_opt' ? 'gro' : WA.pick === 'rz_mavi' ? 'grm' : WA.pick === 'ps_opt' ? 'gpo' : WA.pick === 'ps_mavi' ? 'gpm' : WA.pick === 'ft_opt' ? 'gfo' : WA.pick === 'ft_mavi' ? 'gfm' : WA.pick === 'e8_opt' ? 'e86o' : WA.pick === 'e8_mavi' ? 'e86m' : 'gfo'; WA.t = Object.assign({}, WA.t, { [k]: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
   window.faturaWaTest = async () => {
     try { const r = await gs('faturaWaTest', PIN); WA.msg = (r && r !== 'ok' ? r + '. ' : '') + 'Test isteği gönderildi. 1-2 dakika içinde WhatsApp\'a düşmezse ayarları kontrol et. (Önce Kaydet’e bas.)'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Gönderilemedi'; WA.ok = false; }
