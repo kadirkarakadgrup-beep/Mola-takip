@@ -5186,7 +5186,7 @@ window.zFarkRows = (b, days) => {
   Object.keys(days || {}).map(Number).sort((x, y) => x - y).forEach(d => {
     const dd = days[String(d)] || {}, main = dd.main || {}, kdv = zkdNorm(dd.kdv);
     cfg.forEach(p => {
-      const m = main[p.id] || {}, kd = kdv[p.id] || {}, ef = r2((m.kf || 0) + (m.nf || 0)), zt = r2((m.n || 0) + (m.k || 0)), kt = r2((kd.t10 || 0) + (kd.t20 || 0)), fark = r2(kt - zt);   // e-faturalar (kredi/nakit fatura) KDV dökümüne yansımaz: karşılaştırmaya katılmaz
+      const m = main[p.id] || {}, kd = kdv[p.id] || {}, ef = r2((m.kf || 0) + (m.nf || 0)), zt = r2((m.n || 0) + (m.k || 0) - ef), kt = r2((kd.t10 || 0) + (kd.t20 || 0)), fark = r2(kt - zt);   // Z nakit/kredi e-fatura tutarını da içerir ama e-faturalar KDV dökümüne yansımaz: kredi+nakit fatura kadarı Z'den düşülür
       if (!zt && !kt) return;
       const add = (neden, ipucu, tur) => out.push({ b, d, c: p.c, zt, kt, neden, ipucu, tur });
       if (zt && !kt) add('KDV dökümü yok', 'Bu cihazın X/Z fişini okutup KDV bilgisini gir.', 'y');
@@ -5208,7 +5208,7 @@ window.zFarkRender = async () => {
   rows.sort((x, y) => x.d - y.d);   // her şube kendi ekranında ayrı: Optimum ↔ Mavi Bahçe
   const mm = String(ZPOS.ym).slice(4, 6), cnt = t => rows.filter(r => r.tur === t).length;
   const clr = t => t === 'y' ? '#b45309' : t === 'f' ? '#dc2626' : '#7c3aed';
-  let h = '<div style="font-size:11px;color:#64748b;margin:2px 0 8px;line-height:1.4"><b>Z toplam</b> = Z nakit + Z kredi (e-faturalar hariç, çünkü KDV dökümüne yansımaz) · <b>KDV dökümü</b> = %10 + %20 KDV dahil toplam. İkisi tutmayan cihazlar ve nedenleri (<b>' + (BR[B] === 'OPT' ? 'Optimum' : BR[B] === 'MVB' ? 'Mavi Bahçe' : B) + '</b>, bu ay):</div>';
+  let h = '<div style="font-size:11px;color:#64748b;margin:2px 0 8px;line-height:1.4"><b>Z toplam</b> = Z nakit + Z kredi − kredi/nakit fatura (e-faturalar KDV dökümüne yansımaz) · <b>KDV dökümü</b> = %10 + %20 KDV dahil toplam. İkisi tutmayan cihazlar ve nedenleri (<b>' + (BR[B] === 'OPT' ? 'Optimum' : BR[B] === 'MVB' ? 'Mavi Bahçe' : B) + '</b>, bu ay):</div>';
   h += '<div style="display:flex;gap:6px;margin-bottom:8px;font-size:12px;font-weight:800">'
     + '<span style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#fef3c7;color:#b45309">KDV yok: ' + cnt('y') + '</span>'
     + '<span style="flex:1;text-align:center;padding:6px;border-radius:8px;background:#fee2e2;color:#dc2626">Fark: ' + cnt('f') + '</span>'
