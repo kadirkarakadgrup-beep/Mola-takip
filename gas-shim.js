@@ -13139,7 +13139,8 @@ API.setPrimTbl = async function (data, pin) {
 
   // ---- Ekran ----
   let ST = null, TAB = 'opt', META = '';
-  const isAdm = () => { try { return typeof M !== 'undefined' && M === 'y' && typeof PIN !== 'undefined' && !!PIN; } catch (e) { return false; } };
+  const isAdm = () => { try { return typeof M !== 'undefined' && M === 'y'; } catch (e) { return false; } };   // yönetici modunda herkes görür
+  const hasPin = () => { try { return typeof PIN !== 'undefined' && !!PIN; } catch (e) { return false; } };
   const css = '.ptb .ptc{border:1px solid rgba(148,163,184,.3);border-radius:14px;padding:10px;margin:0 0 12px;background:rgba(148,163,184,.07)}'
     + '.ptb .pth{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;font-size:15px;margin:0 0 8px;gap:8px;flex-wrap:wrap}'
     + '.ptb .pth small{font-weight:600;opacity:.8;font-size:12px}'
@@ -13203,7 +13204,7 @@ API.setPrimTbl = async function (data, pin) {
   };
   window.primTab = t => { TAB = t === 'mavi' ? 'mavi' : 'opt'; draw(); };
   window.primTblUI = function () {
-    if (!isAdm()) { try { msg('Önce yönetici girişi yap'); } catch (e) {} return; }
+    if (!isAdm() || !hasPin()) { try { msg('Önce yönetici girişi yap'); } catch (e) {} return; }
     TAB = (typeof B !== 'undefined' && B === 'mavi') ? 'mavi' : 'opt';
     pop('📊 Yönetici Prim Tablosu', '<p class="sub">Yükleniyor…</p>', true);
     $('mo').textContent = 'Kapat'; $('mc').style.display = 'none';
@@ -13218,7 +13219,7 @@ API.setPrimTbl = async function (data, pin) {
       .getPrimTbl(PIN);
   };
   window.primSave = function () {
-    if (!isAdm() || !ST) return;
+    if (!isAdm() || !hasPin() || !ST) return;
     google.script.run
       .withFailureHandler(e => msg(emsg(e)))
       .withSuccessHandler(() => { META = 'Son kayıt: ' + new Date().toLocaleString('tr-TR'); msg('Prim tablosu kaydedildi ✅'); })
@@ -13242,7 +13243,7 @@ API.setPrimTbl = async function (data, pin) {
     try {
       const nv = document.getElementById('nv'); if (!nv) return;
       const mine = nv.querySelector('[data-prim]');
-      if (!isAdm() || !(nv.classList.contains('ynv') || nv.classList.contains('pnv') || document.body.classList.contains('adm'))) { if (mine) mine.remove(); return; }
+      if (!isAdm()) { if (mine) mine.remove(); return; }
       const tv = nv.querySelector('[data-tv]');
       if (mine) { if (tv && mine.nextElementSibling !== tv) tv.insertAdjacentElement('beforebegin', mine); return; }
       const b = document.createElement('button');
@@ -13264,3 +13265,5 @@ API.setPrimTbl = async function (data, pin) {
   // yedek: menü başka yoldan açılsa da (başlık "Yönetim menüsü") buton eklenir
   setInterval(() => { try { const mf = document.getElementById('mf'), mt = document.getElementById('mt'); if (mf && mt && /Yönetim menüsü/.test(mt.textContent || '')) addBtn(); } catch (e) {} }, 700);
 })();
+// sürüm etiketi: yeni dosyanın yüklendiğini görmek için (üst kartın sağ üstü)
+setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v115'; } catch (e) {} }, 2600);
