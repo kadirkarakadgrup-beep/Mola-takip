@@ -338,7 +338,12 @@ async function waSend_(text) {
 // ---------- WhatsApp GRUBU (Green API; fotoğraflı) ----------
 const gaUrl_ = (c, m) => String((m === 'sendFileByUpload' && c.gMedia) ? c.gMedia : (c.gHost || 'https://api.green-api.com')).replace(/\/+$/, '') + '/waInstance' + encodeURIComponent(c.gId) + '/' + m + '/' + encodeURIComponent(c.gTok);
 const b64Blob_ = (b64, type) => { const bin = atob(String(b64).replace(/^data:[^,]*,/, '')), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: type || 'image/jpeg' }); };
-async function gaCfg_() { const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return c; }
+// Şubeye göre Green API numarası: Mavi Bahçe için ayrı instance tanımlıysa (gMv) Mavi Bahçe mesajları onunla gider, yoksa ortak (Optimum) numara kullanılır
+async function gaCfg_(branch) {
+  const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
+  if (branch === 'mavi' && c.gMv && c.gMv.id && c.gMv.tok) return Object.assign({}, c, { gId: c.gMv.id, gTok: c.gMv.tok, gHost: c.gMv.host || '', gMedia: c.gMv.media || '' });
+  return c;
+}
 async function waGroupFile_(c, blob, name, caption) {
   const fd = new FormData(); fd.append('chatId', c.gChat); fd.append('fileName', name); fd.append('file', blob, name); if (caption) fd.append('caption', caption);
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, err: 'İnternet yok' };
@@ -365,7 +370,7 @@ async function combineImgs_(imgs, stamp) {   // birden çok fotoğrafı (+ üstt
 }
 const fatChat_ = (c, branch) => { const b = c.gFatB || {}; return (b.opt || b.mavi) ? (b[branch] || '') : (c.gChat || ''); };   // şubenin fatura grubu (şube grupları hiç girilmediyse eski tek grup)
 async function waGroupSend_(imgs, caption, stamp, branch) {
-  const c0 = await gaCfg_(), gid = fatChat_(c0, branch), c = Object.assign({}, c0, { gChat: gid });
+  const c0 = await gaCfg_(branch), gid = fatChat_(c0, branch), c = Object.assign({}, c0, { gChat: gid });
   if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Grup ayarlı değil' };
   let list = imgs; try { const one = await combineImgs_(imgs, stamp); if (one) list = [one]; } catch (e) {}   // olmazsa ayrı ayrı gider
   let res = { ok: true };
@@ -375,8 +380,8 @@ async function waGroupSend_(imgs, caption, stamp, branch) {
   }
   return res;
 }
-async function waGroupText_(chatId, text) {
-  const c = await gaCfg_(); if (!c.gId || !c.gTok || !chatId) return { ok: false, err: 'Grup ayarlı değil' };
+async function waGroupText_(chatId, text, branch) {
+  const c = await gaCfg_(branch); if (!c.gId || !c.gTok || !chatId) return { ok: false, err: 'Grup ayarlı değil' };
   const url = gaUrl_(Object.assign({}, c, { gMedia: '' }), 'sendMessage'), body = JSON.stringify({ chatId: chatId, message: text });
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, err: 'İnternet yok' };
   try {
@@ -397,12 +402,12 @@ async function molaWaTick_() {
     const list = (await allStaff_()).filter(x => x.phone && !x.off && due(x.active));
     if (!list.length) return;
     const on = await col('cfg').doc('molawa').get(), c = await gaCfg_();
-    if (!on.exists || !on.data().on || !c.gId || !c.gTok) return;
+    if (!on.exists || !on.data().on || ((!c.gId || !c.gTok) && !(c.gMv && c.gMv.id))) return;
     for (const x of list) {
       let mine = false;
       await upd_(x.id, s => { mine = false; if (due(s.active)) { s.active.waSent = true; mine = true; } });   // iki cihaz aynı mesajı atmasın
       const no = phone_(x.phone).replace(/\D/g, '');
-      if (mine && no.length >= 11) await waGroupText_(no + '@c.us', '☕ ' + String(x.name || '').split(' ')[0] + ', molan bitti. Lütfen görevine dön ve uygulamadan “Molayı Bitir”e bas.');
+      if (mine && no.length >= 11) await waGroupText_(no + '@c.us', '☕ ' + String(x.name || '').split(' ')[0] + ', molan bitti. Lütfen görevine dön ve uygulamadan “Molayı Bitir”e bas.', x.branch);
     }
   } catch (e) {} finally { molaBusy_ = false; }
 }
@@ -418,15 +423,15 @@ const zM3_ = (b, m, s) => {
 const zMerge_ = (d, cur) => { if (!d || !d.base) return d; const o = Object.assign({}, d); ['main', 'extra', 'yemek', 'kdv', 'zno', 'bk'].forEach(k => { o[k] = zM3_(d.base[k], d[k], cur[k]) || {}; }); return o; };
 
 async function waWcSend_(text, branch) {
-  const c = await gaCfg_(), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
+  const c = await gaCfg_(branch), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
   if (!c.gWcOn || !gid || !c.gId || !c.gTok) return { ok: false, err: 'Tuvalet grubu ayarlı değil' };
-  return await waGroupText_(gid, text);
+  return await waGroupText_(gid, text, branch);
 }
 const waWcB_ = (b, t) => waWcSend_(t, b);
 async function waRezSend_(text, branch) {
-  const c = await gaCfg_(), gid = (c.gRezB && c.gRezB[branch]) || '';
+  const c = await gaCfg_(branch), gid = (c.gRezB && c.gRezB[branch]) || '';
   if (!c.gRezOn || !gid || !c.gId || !c.gTok) return { ok: false, off: true, err: 'Rezerve grubu ayarlı değil' };
-  return await waGroupText_(gid, text);
+  return await waGroupText_(gid, text, branch);
 }
 // ===== 🚫 86 listesi → WhatsApp grubu (Green API): yeni biten ürün = tek mesaj · geri gelen = "aktif" mesajı · sabah 08–10 arası uygulama açılınca tüm liste =====
 const E86CAT_ = { bar: ['🍸', 'Bar 86'], mutfak: ['🍳', 'Mutfak 86'] };
@@ -435,7 +440,7 @@ async function e86Cfg_() { const d = await col('cfg').doc('e86_wa').get(); retur
 async function e86Send_(branch, text) {
   const c = await e86Cfg_(), gid = (c.groups && c.groups[branch]) || '';
   if (!c.on || !gid) return { ok: false, off: true, err: '86 WhatsApp grubu ayarlı değil' };
-  return await waGroupText_(gid, text);
+  return await waGroupText_(gid, text, branch);
 }
 function e86Day_() { try { return new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'Europe/Istanbul' }); } catch (e) { return ''; } }
 function e86Msg_(branch, list) {
@@ -477,7 +482,7 @@ async function e86Morning_() {   // her cihaz dener; günde şube başına yaln�
 setTimeout(e86Morning_, 6000); setInterval(e86Morning_, 5 * 60000);
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') e86Morning_(); });
 async function waGroupTest_(branch) {
-  const c0 = await gaCfg_(), c = Object.assign({}, c0, { gChat: fatChat_(c0, branch) });
+  const c0 = await gaCfg_(branch), c = Object.assign({}, c0, { gChat: fatChat_(c0, branch) });
   if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Grup ayarlı değil' };
   const cv = document.createElement('canvas'); cv.width = 520; cv.height = 200; const x = cv.getContext('2d');
   x.fillStyle = '#16a34a'; x.fillRect(0, 0, 520, 200); x.fillStyle = '#fff'; x.font = 'bold 34px sans-serif'; x.fillText('✅ Mola Takip testi', 40, 95); x.font = '22px sans-serif'; x.fillText('Fatura fotoğrafları bu gruba gelecek' + (branch ? ' · ' + (branch === 'mavi' ? 'Mavi Bahçe' : 'Optimum') : ''), 40, 140);
@@ -625,8 +630,8 @@ const API = {
     const ix = col('cfg').doc('fatura_idx_' + branch), d = await ix.get(); if (d.exists) await ix.set({ items: (d.data().items || []).filter(x => x.id !== id) });
     return 'ok';
   },
-  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key, gOn: !!c.gOn, gId: c.gId || '', gChat: c.gChat || '', gFatB: Object.assign({}, c.gFatB || {}), gHost: c.gHost || '', gMedia: c.gMedia || '', gWcB: Object.assign({ opt: c.gWc || '' }, c.gWcB || {}), gWcOn: !!c.gWcOn, gRezB: Object.assign({}, c.gRezB || {}), gRezOn: !!c.gRezOn, gPosB: Object.assign({}, c.gPosB || {}), gPosOn: !!c.gPosOn, hasGTok: !!c.gTok }; },
-  async faturaWaSet(pin, gid, gtok, gchat, ghost, gon, gmedia, gwo, gwm, gwon, gro, grm, gron, gpo, gpm, gpon, gfo, gfm) {
+  async faturaWaGet(pin) { own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}; return { phone: c.phone || '', on: !!c.on, hasKey: !!c.key, gOn: !!c.gOn, gId: c.gId || '', gMvId: (c.gMv && c.gMv.id) || '', gMvHost: (c.gMv && c.gMv.host) || '', gMvMedia: (c.gMv && c.gMv.media) || '', hasGMvTok: !!(c.gMv && c.gMv.tok), gChat: c.gChat || '', gFatB: Object.assign({}, c.gFatB || {}), gHost: c.gHost || '', gMedia: c.gMedia || '', gWcB: Object.assign({ opt: c.gWc || '' }, c.gWcB || {}), gWcOn: !!c.gWcOn, gRezB: Object.assign({}, c.gRezB || {}), gRezOn: !!c.gRezOn, gPosB: Object.assign({}, c.gPosB || {}), gPosOn: !!c.gPosOn, hasGTok: !!c.gTok }; },
+  async faturaWaSet(pin, gid, gtok, gchat, ghost, gon, gmedia, gwo, gwm, gwon, gro, grm, gron, gpo, gpm, gpon, gfo, gfm, gmid, gmtok, gmhost, gmmedia) {
     own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
     gid = String(gid || '').replace(/[^\d]/g, '').slice(0, 20) || c.gId || '';
     gtok = String(gtok || '').trim().slice(0, 100) || c.gTok || '';
@@ -634,15 +639,24 @@ const API = {
     gchat = chk(gchat, 'Fatura'); gwo = chk(gwo, 'Optimum tuvalet'); gwm = chk(gwm, 'Mavi Bahçe tuvalet'); gro = chk(gro, 'Optimum rezerve'); grm = chk(grm, 'Mavi Bahçe rezerve'); gpo = chk(gpo, 'Optimum posta'); gpm = chk(gpm, 'Mavi Bahçe posta'); gfo = chk(gfo, 'Optimum fatura'); gfm = chk(gfm, 'Mavi Bahçe fatura');
     ghost = String(ghost || '').trim().replace(/\/+$/, '').slice(0, 80); if (ghost && !/^https:\/\/[\w.-]+$/.test(ghost)) throw new Error('API adresi https://… biçiminde olmalı');
     gmedia = String(gmedia || '').trim().replace(/\/+$/, '').slice(0, 80); if (gmedia && !/^https:\/\/[\w.-]+$/.test(gmedia)) throw new Error('Dosya adresi https://… biçiminde olmalı');
+    // Mavi Bahçe için ayrı numara (ikinci Green API instance): boş bırakılırsa ortak numara kullanılır
+    const mv0 = c.gMv || {};
+    gmid = String(gmid || '').replace(/[^\d]/g, '').slice(0, 20) || mv0.id || '';
+    gmtok = String(gmtok || '').trim().slice(0, 100) || mv0.tok || '';
+    gmhost = String(gmhost || '').trim().replace(/\/+$/, '').slice(0, 80); if (gmhost && !/^https:\/\/[\w.-]+$/.test(gmhost)) throw new Error('Mavi Bahçe API adresi https://… biçiminde olmalı');
+    gmmedia = String(gmmedia || '').trim().replace(/\/+$/, '').slice(0, 80); if (gmmedia && !/^https:\/\/[\w.-]+$/.test(gmmedia)) throw new Error('Mavi Bahçe dosya adresi https://… biçiminde olmalı');
+    if (!!gmid !== !!gmtok) throw new Error('Mavi Bahçe için instance no ve token birlikte gerekli');
+    const gMv = gmid ? { id: gmid, tok: gmtok, host: gmhost, media: gmmedia } : null;
     if (gon && (!gid || !gtok || !(gfo || gfm))) throw new Error('Fatura için instance no, token ve en az bir şubenin fatura grubu gerekli');
     if (gwon && (!gid || !gtok || !(gwo || gwm))) throw new Error('Tuvalet mesajı için instance no, token ve en az bir tuvalet grubu gerekli');
     if (gron && (!gid || !gtok || !(gro || grm))) throw new Error('Rezerve mesajı için instance no, token ve en az bir rezerve grubu gerekli');
     if (gpon && (!gid || !gtok || !(gpo || gpm))) throw new Error('Posta mesajı için instance no, token ve en az bir posta grubu gerekli');
-    await col('cfg').doc('fatura_wa').set({ phone: '', key: '', on: false, gId: gid, gTok: gtok, gChat: '', gFatB: { opt: gfo, mavi: gfm }, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: '', gWcB: { opt: gwo, mavi: gwm }, gWcOn: !!gwon, gRezB: { opt: gro, mavi: grm }, gRezOn: !!gron, gPosB: { opt: gpo, mavi: gpm }, gPosOn: !!gpon }); return 'ok';
+    await col('cfg').doc('fatura_wa').set({ phone: '', key: '', on: false, gId: gid, gTok: gtok, gMv: gMv, gChat: '', gFatB: { opt: gfo, mavi: gfm }, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: '', gWcB: { opt: gwo, mavi: gwm }, gWcOn: !!gwon, gRezB: { opt: gro, mavi: grm }, gRezOn: !!gron, gPosB: { opt: gpo, mavi: gpm }, gPosOn: !!gpon }); return 'ok';
   },
-  async faturaWaGroups(pin, gid, gtok, ghost) {   // Green API'deki gruplarını listele (ayar ekranında seçmek için)
+  async faturaWaGroups(pin, gid, gtok, ghost, which) {   // Green API'deki gruplarını listele (ayar ekranında seçmek için)
     own_(pin); const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
-    const cc = { gId: String(gid || '').replace(/[^\d]/g, '') || c.gId || '', gTok: String(gtok || '').trim() || c.gTok || '', gHost: String(ghost || '').trim() || c.gHost || '' };
+    const mvc = which === 'mavi' ? (c.gMv || {}) : null;
+    const cc = mvc ? { gId: String(gid || '').replace(/[^\d]/g, '') || mvc.id || c.gId || '', gTok: String(gtok || '').trim() || mvc.tok || c.gTok || '', gHost: String(ghost || '').trim() || mvc.host || c.gHost || '' } : { gId: String(gid || '').replace(/[^\d]/g, '') || c.gId || '', gTok: String(gtok || '').trim() || c.gTok || '', gHost: String(ghost || '').trim() || c.gHost || '' };
     if (!cc.gId || !cc.gTok) throw new Error('Önce instance no ve token yaz');
     let L; try { const r = await fetch(gaUrl_(cc, 'getContacts')); L = await r.json(); } catch (e) { throw new Error('Liste okunamadı (tarayıcı engelledi olabilir). Grup kimliğini Green API konsolundan kopyalayıp elle yaz.'); }
     if (!Array.isArray(L)) throw new Error('Green API: ' + ((L && (L.message || L.error)) || 'yanıt anlaşılamadı'));
@@ -676,14 +690,14 @@ const API = {
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
       const gid = (ec.groups && ec.groups[b]) || ''; if (!gid) continue;
       if (!ec.on) { out.push(nm + ' 86: “86 mesajlarını gruplara gönder” kapalı'); continue; }
-      const w = await waGroupText_(gid, '✅ Test: ' + nm + ' 86 (biten ürün) mesajları bu gruba gelecek.');
+      const w = await waGroupText_(gid, '✅ Test: ' + nm + ' 86 (biten ürün) mesajları bu gruba gelecek.', b);
       if (w.ok) { ok = true; out.push(nm + ' 86: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else out.push(nm + ' 86: ' + w.err);
     }
     const pc = await gaCfg_();   // posta grupları
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
       const gid = (pc.gPosB && pc.gPosB[b]) || ''; if (!gid) continue;
       if (!pc.gPosOn) { out.push(nm + ' posta: “Postaları otomatik gruba gönder” kapalı'); continue; }
-      const w = await waGroupText_(gid, '✅ Test: ' + nm + ' posta görselleri bu gruba gelecek.');
+      const w = await waGroupText_(gid, '✅ Test: ' + nm + ' posta görselleri bu gruba gelecek.', b);
       if (w.ok) { ok = true; out.push(nm + ' posta: ' + (w.unknown ? 'istek gitti (gruba bak)' : 'gönderildi')); } else out.push(nm + ' posta: ' + w.err);
     }
     for (const [b, nm] of [['opt', 'Optimum'], ['mavi', 'Mavi Bahçe']]) {
@@ -7722,7 +7736,7 @@ window.postaShare = async function () {
 };
 window.postaGroupSend = async function (dates, auto) {      // postaları WhatsApp grubuna görsel olarak gönderir (Green API)
   try {
-    const c = await gaCfg_(), gid = (c.gPosB && c.gPosB[B]) || '';
+    const c = await gaCfg_(B), gid = (c.gPosB && c.gPosB[B]) || '';
     if (!c.gPosOn || !gid || !c.gId || !c.gTok) return { ok: false, off: true, sent: 0 };
     let hs = {}; try { const dd = await col('cfg').doc('posta_sent_' + B).get(); hs = dd.exists ? dd.data() : {}; } catch (e) {}
     const pl = (await gs('getPostaList', B)) || []; let sent = 0, skip = 0, err = '';
@@ -7760,7 +7774,7 @@ const postaMorning = async () => {
     if (st.d === today && ((st.n || 0) >= 4 || Date.now() - (st.t || 0) < 20 * 60000)) return;   // en fazla günde 4 deneme, 20 dk arayla
     st = { d: today, n: st.d === today ? (st.n || 0) + 1 : 1, t: Date.now(), done: '' };
     const save = () => { try { localStorage.setItem(pmKey(), JSON.stringify(st)); } catch (e) {} }; save();
-    const c = await gaCfg_(), gid = (c.gPosB && c.gPosB[B]) || '';
+    const c = await gaCfg_(B), gid = (c.gPosB && c.gPosB[B]) || '';
     if (!c.gPosOn || !gid || !c.gId || !c.gTok) return;
     const ref = col('cfg').doc('posta_morning_' + B), cur = await ref.get();
     if (cur.exists && cur.data().day === today) { st.done = today; save(); return; }          // başka cihaz göndermiş
@@ -12185,7 +12199,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   window.faturaAdminUI = function () { markSeen(); return o.apply(this, arguments); };
 
   // ---------- Ana yönetici: otomatik WhatsApp ayarı ----------
-  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gChat: '', gFatB: {}, gHost: '', gMedia: '', gWcB: {}, gWcOn: false, gRezB: {}, gRezOn: false, gPosB: {}, gPosOn: false, e86On: false, e86O: '', e86M: '', pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
+  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gMvId: '', gMvHost: '', gMvMedia: '', hasGMvTok: false, gChat: '', gFatB: {}, gHost: '', gMedia: '', gWcB: {}, gWcOn: false, gRezB: {}, gRezOn: false, gPosB: {}, gPosOn: false, e86On: false, e86O: '', e86M: '', pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
   const drawWa = () => {
     const m = mf(); if (!m) return;
     const T = (k, d) => WA.t[k] != null ? WA.t[k] : d, S = 'width:100%;box-sizing:border-box;margin-bottom:8px';
@@ -12193,10 +12207,13 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     const B = (mode, t) => '<button type="button" class="a off" style="width:100%;margin-bottom:8px" onclick="faturaWaGroups(\'' + mode + '\')">' + t + '</button>';
     const CK = (id, on, t) => '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:700"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '> ' + t + '</label>';
     const wc = (id, title, v, mode) => '<div style="border-top:1px dashed #cbd5e1;margin:8px 0;padding-top:8px"><div style="font-weight:800;margin-bottom:4px">' + title + '</div>' + I(id, 'Grup kimliği (1203…@g.us)', v) + B(mode, '🔎 Grubu listeden seç') + '</div>';
-    m.innerHTML = '<p class="sub" style="margin:0 0 10px;line-height:1.5">WhatsApp gönderimi Green API (green-api.com) ile yapılır. Green API\'ye bağlı numara, mesaj atılacak gruplara üye olmalı.</p>'
+    m.innerHTML = '<p class="sub" style="margin:0 0 10px;line-height:1.5">WhatsApp gönderimi Green API (green-api.com) ile yapılır. Green API\'ye bağlı numara, mesaj atılacak gruplara üye olmalı. Aşağıdaki Instance/Token Optimum (ve ayrı numarası olmayan şube) içindir; Mavi Bahçe için ayrı numara aşağıda tanımlanır.</p>'
       + '<div style="font-weight:800;margin-bottom:4px">📷 Fatura fotoğrafları</div>'
       + I('fw_gh', 'API adresi (apiUrl, konsolda yazar)', T('gh', WA.gHost)) + I('fw_gm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('gm', WA.gMedia))
-      + I('fw_gid', 'Instance no (idInstance)', T('gid', WA.gId)) + I('fw_gtok', WA.hasGTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance)', WA.t.gtok || '')
+      + I('fw_gid', 'Instance no (idInstance) · Optimum', T('gid', WA.gId)) + I('fw_gtok', WA.hasGTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance)', WA.t.gtok || '')
+      + '<div style="border:2px solid #f59e0b;border-radius:12px;padding:10px;margin:10px 0"><div style="font-weight:800;margin-bottom:4px">📱 Mavi Bahçe için AYRI numara</div><div class="sub" style="margin:0 0 8px;line-height:1.4">Burayı doldurursan Mavi Bahçe\'nin tüm mesajları (fatura, tuvalet, rezerve, posta, 86, mola) bu numaradan gider; Optimum yukarıdaki numaradan gider. Boş bırakırsan ikisi de yukarıdaki numarayı kullanır.</div>'
+      + I('fw_mgh', 'API adresi (apiUrl, konsolda yazar)', T('mgh', WA.gMvHost)) + I('fw_mgm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('mgm', WA.gMvMedia))
+      + I('fw_mgid', 'Instance no (idInstance) · Mavi Bahçe', T('mgid', WA.gMvId)) + I('fw_mgtok', WA.hasGMvTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance) · Mavi Bahçe', WA.t.mgtok || '') + '</div>'
       + wc('fw_gfo', '📍 Optimum fatura grubu', T('gfo', (WA.gFatB || {}).opt || (((WA.gFatB || {}).mavi) ? '' : WA.gChat)), 'ft_opt') + wc('fw_gfm', '📍 Mavi Bahçe fatura grubu', T('gfm', (WA.gFatB || {}).mavi), 'ft_mavi') + CK('fw_gon', WA.gOn, 'Fotoğrafları şubenin grubuna gönder')
       + '<div style="font-weight:800;margin:14px 0 2px">🚽 Tuvalet kontrol grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her şubenin kendi grubu olur. Grubu boş olan şubeye mesaj gitmez. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
       + wc('fw_gwo', '📍 Optimum', T('gwo', (WA.gWcB || {}).opt), 'wc_opt') + wc('fw_gwm', '📍 Mavi Bahçe', T('gwm', (WA.gWcB || {}).mavi), 'wc_mavi') + CK('fw_gwon', WA.gWcOn, 'Tuvalet mesajlarını gruplara gönder')
@@ -12218,17 +12235,17 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     try { const q = await gs('e86WaGet', PIN); WA.e86On = !!q.on; WA.e86O = (q.groups || {}).opt || ''; WA.e86M = (q.groups || {}).mavi || ''; } catch (e) {}
     drawWa();
   };
-  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm'), gro: g('fw_gro'), grm: g('fw_grm'), gpo: g('fw_gpo'), gpm: g('fw_gpm'), gfo: g('fw_gfo'), gfm: g('fw_gfm'), e86o: g('fw_e86o'), e86m: g('fw_e86m') }; };
+  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), mgh: g('fw_mgh'), mgm: g('fw_mgm'), mgid: g('fw_mgid'), mgtok: g('fw_mgtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm'), gro: g('fw_gro'), grm: g('fw_grm'), gpo: g('fw_gpo'), gpm: g('fw_gpm'), gfo: g('fw_gfo'), gfm: g('fw_gfm'), e86o: g('fw_e86o'), e86m: g('fw_e86m') }; };
   window.faturaWaSave = async () => {
     const ck = id => !!(document.getElementById(id) || {}).checked, v = waRead(); WA.t = v;
-    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, '', v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron'), v.gpo, v.gpm, ck('fw_gpon'), v.gfo, v.gfm); Object.assign(WA, await gs('faturaWaGet', PIN)); await gs('e86WaSet', PIN, ck('fw_e86on'), v.e86o, v.e86m); WA.e86On = ck('fw_e86on'); WA.e86O = v.e86o; WA.e86M = v.e86m; WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
+    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, '', v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron'), v.gpo, v.gpm, ck('fw_gpon'), v.gfo, v.gfm, v.mgid, v.mgtok, v.mgh, v.mgm); Object.assign(WA, await gs('faturaWaGet', PIN)); await gs('e86WaSet', PIN, ck('fw_e86on'), v.e86o, v.e86m); WA.e86On = ck('fw_e86on'); WA.e86O = v.e86o; WA.e86M = v.e86m; WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
     catch (e) { WA.msg = (e && e.message) || 'Kaydedilemedi'; WA.ok = false; }
     drawWa();
   };
   window.faturaWaGroups = async mode => {
     WA.pick = mode || 'main'; WA.t = waRead();
     WA.msg = '⏳ Gruplar aranıyor…'; WA.ok = true; drawWa();
-    try { WA.groups = (await gs('faturaWaGroups', PIN, WA.t.gid, WA.t.gtok, WA.t.gh)) || []; WA.msg = WA.groups.length ? 'Aşağıdan grubunu seç.' : 'Grup bulunamadı (numara grupta mı?).'; WA.ok = !!WA.groups.length; }
+    try { const mv = /_mavi$/.test(WA.pick); WA.groups = (await gs('faturaWaGroups', PIN, mv ? WA.t.mgid : WA.t.gid, mv ? WA.t.mgtok : WA.t.gtok, mv ? WA.t.mgh : WA.t.gh, mv ? 'mavi' : '')) || []; WA.msg = WA.groups.length ? 'Aşağıdan grubunu seç.' : 'Grup bulunamadı (numara grupta mı?).'; WA.ok = !!WA.groups.length; }
     catch (e) { WA.msg = (e && e.message) || 'Gruplar alınamadı'; WA.ok = false; }
     drawWa();
   };
