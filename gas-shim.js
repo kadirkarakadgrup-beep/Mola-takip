@@ -1,3 +1,4 @@
+window.__VER = 'v115-a';   // dosya yüklendi (sonuna kadar çalışırsa v115 olur; takılırsa v115-a kalır)
 // ===== Açılış perdesi: yeni ekran hazır olana kadar eski/yarım görünüm (müdür başlığı, logo vb.) gizlenir =====
 (function () {
   try {
@@ -13266,4 +13267,4 @@ API.setPrimTbl = async function (data, pin) {
   setInterval(() => { try { const mf = document.getElementById('mf'), mt = document.getElementById('mt'); if (mf && mt && /Yönetim menüsü/.test(mt.textContent || '')) addBtn(); } catch (e) {} }, 700);
 })();
 // sürüm etiketi: yeni dosyanın yüklendiğini görmek için (üst kartın sağ üstü)
-setTimeout(() => { try { const v = document.querySelector('.vt'); if (v) v.textContent = 'v115'; } catch (e) {} }, 2600);
+window.__VER = 'v115';   // dosyanın SONUNA kadar çalıştı (üstteki sürüm bekçisi bunu gösterir)
