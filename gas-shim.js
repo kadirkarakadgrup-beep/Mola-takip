@@ -5173,7 +5173,8 @@ function zPosRender() {
     + '<div id="zs_st" style="font-size:11px;font-weight:700;color:#64748b;text-align:center;margin-bottom:4px">otomatik kaydedilir</div>'
     + '<div style="display:flex;gap:6px">'
     + '<button class="a" style="flex:1;padding:10px 4px;font-size:13px;background:linear-gradient(135deg,#16a34a,#15803d)" onclick="zPosSave()">💾 Kaydet</button>'
-    + '<button class="a ed" style="flex:1;padding:10px 4px;font-size:13px" onclick="zPosXls()">⬇ Excel</button>'
+    + '<button class="a ed" style="flex:1;padding:10px 4px;font-size:13px" onclick="zPosXls()">⬇ Bu gün</button>'
+    + '<button class="a ed" style="flex:1;padding:10px 4px;font-size:13px" onclick="zPosXls(true)">⬇ Tümünü indir</button>'
     + '<button class="a" style="flex:1.3;padding:10px 4px;font-size:13px;background:linear-gradient(135deg,#b45309,#92400e)" onclick="zPosCloseDay()">🔒 Günsonu Al</button>'
     + '<button style="flex:.8;margin:0;border:0;border-radius:10px;padding:10px 4px;font-size:13px;font-weight:800;background:#475569;color:#fff" onclick="zPosClose()">✕ Kapat</button>'
     + '</div></div></div>';
@@ -5794,54 +5795,58 @@ const loadExcelJS = () => __exjs || (__exjs = new Promise((res, rej) => {
   s.onerror = () => { __exjs = null; rej(new Error('ExcelJS yüklenemedi')); };
   document.head.appendChild(s);
 }));
-async function kasaStyledXlsx(wsObj, sheetName, fileName) {
+async function kasaStyledXlsxMulti(sheets, fileName) {
   const EJ = await loadExcelJS();
   const K = KSTYLE;
   const wb = new EJ.Workbook();
-  const ws = wb.addWorksheet(sheetName, {
-    views: [{ zoomScale: 40, zoomScaleNormal: 40 }],
-    pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1 }
-  });
-  ws.properties.defaultRowHeight = 39.75;
-  K.W.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-  [45.9, 49.3, 44.1, 50.6, 32.1].forEach((w, i) => { ws.getColumn(11 + i).width = w; });   // K..O: KDV tablosu sütun genişlikleri ("2" sayfasındaki gibi)
-  K.H.forEach((h, i) => { ws.getRow(i + 1).height = h; });
-  for (let r = 0; r < K.R.length; r++) for (let c = 0; c < K.R[r].length; c++) {
-    const st = K.S[K.R[r][c]], cell = ws.getCell(r + 1, c + 1);
-    const fo = st[0], fl = st[1], bd = st[2], al = st[3], nf = st[4];
-    cell.font = { name: fo[0], size: fo[1], bold: !!fo[2], color: { argb: fo[3] } };
-    if (fl) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fl }, bgColor: { argb: fl } };
-    const b = {};
-    ['left', 'right', 'top', 'bottom'].forEach((k, i) => { if (bd[i]) b[k] = { style: bd[i][0], color: { argb: bd[i][1] } }; });
-    if (Object.keys(b).length) cell.border = b;
-    const a = {}; if (al[0]) a.horizontal = al[0]; if (al[1]) a.vertical = al[1]; if (al[2]) a.wrapText = true;
-    if (Object.keys(a).length) cell.alignment = a;
-    if (nf && nf !== 'General') cell.numFmt = nf;
-  }
-  { const e = { style: 'thin', color: { argb: 'FF000000' } };   // J21:M28 (EKMEK GEVREK / KART HARCAMA): ince ızgara
-    for (let r = 21; r <= 28; r++) for (let c = 10; c <= 13; c++) ws.getCell(r, c).border = { left: e, right: e, top: e, bottom: e };
-    for (let c = 10; c <= 13; c++) { const cl = ws.getCell(20, c); cl.border = Object.assign({}, cl.border, { bottom: e }); } }
-  Object.keys(wsObj).forEach(a => {
-    if (a[0] === '!') return;
-    const c = wsObj[a], cell = ws.getCell(a);
-    cell.value = c.f ? { formula: c.f, result: c.v } : c.v;
-    if (c.x) {   // özel stil (KDV bloğu)
-      const x = c.x;
-      cell.font = { name: 'Arial Tur', size: x.sz || 22, bold: !!x.b, color: { argb: x.c || 'FF000000' } };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: x.fill || 'FFFFFFFF' }, bgColor: { argb: x.fill || 'FFFFFFFF' } };
-      const bs = x.bd || ['thin', 'thin', 'thin', 'thin'], bk = { argb: 'FF000000' };
-      cell.border = { left: { style: bs[0], color: bk }, right: { style: bs[1], color: bk }, top: { style: bs[2], color: bk }, bottom: { style: bs[3], color: bk } };
-      cell.alignment = { horizontal: x.al || 'center', vertical: 'center' };
-      if (x.nf) cell.numFmt = x.nf;
+  for (const sh of sheets) {
+    const ws = wb.addWorksheet(sh.sheetName, {
+      views: [{ zoomScale: 40, zoomScaleNormal: 40 }],
+      pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1 }
+    });
+    ws.properties.defaultRowHeight = 39.75;
+    K.W.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    [45.9, 49.3, 44.1, 50.6, 32.1].forEach((w, i) => { ws.getColumn(11 + i).width = w; });   // K..O: KDV tablosu sütun genişlikleri ("2" sayfasındaki gibi)
+    K.H.forEach((h, i) => { ws.getRow(i + 1).height = h; });
+    for (let r = 0; r < K.R.length; r++) for (let c = 0; c < K.R[r].length; c++) {
+      const st = K.S[K.R[r][c]], cell = ws.getCell(r + 1, c + 1);
+      const fo = st[0], fl = st[1], bd = st[2], al = st[3], nf = st[4];
+      cell.font = { name: fo[0], size: fo[1], bold: !!fo[2], color: { argb: fo[3] } };
+      if (fl) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fl }, bgColor: { argb: fl } };
+      const b = {};
+      ['left', 'right', 'top', 'bottom'].forEach((k, i) => { if (bd[i]) b[k] = { style: bd[i][0], color: { argb: bd[i][1] } }; });
+      if (Object.keys(b).length) cell.border = b;
+      const a = {}; if (al[0]) a.horizontal = al[0]; if (al[1]) a.vertical = al[1]; if (al[2]) a.wrapText = true;
+      if (Object.keys(a).length) cell.alignment = a;
+      if (nf && nf !== 'General') cell.numFmt = nf;
     }
-  });
-  (wsObj['!merges'] || []).forEach(m => ws.mergeCells(m.s.r + 1, m.s.c + 1, m.e.r + 1, m.e.c + 1));
+    { const e = { style: 'thin', color: { argb: 'FF000000' } };   // J21:M28 (EKMEK GEVREK / KART HARCAMA): ince ızgara
+      for (let r = 21; r <= 28; r++) for (let c = 10; c <= 13; c++) ws.getCell(r, c).border = { left: e, right: e, top: e, bottom: e };
+      for (let c = 10; c <= 13; c++) { const cl = ws.getCell(20, c); cl.border = Object.assign({}, cl.border, { bottom: e }); } }
+    const wsObj = sh.wsObj;
+    Object.keys(wsObj).forEach(a => {
+      if (a[0] === '!') return;
+      const c = wsObj[a], cell = ws.getCell(a);
+      cell.value = c.f ? { formula: c.f, result: c.v } : c.v;
+      if (c.x) {   // özel stil (KDV bloğu)
+        const x = c.x;
+        cell.font = { name: 'Arial Tur', size: x.sz || 22, bold: !!x.b, color: { argb: x.c || 'FF000000' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: x.fill || 'FFFFFFFF' }, bgColor: { argb: x.fill || 'FFFFFFFF' } };
+        const bs = x.bd || ['thin', 'thin', 'thin', 'thin'], bk = { argb: 'FF000000' };
+        cell.border = { left: { style: bs[0], color: bk }, right: { style: bs[1], color: bk }, top: { style: bs[2], color: bk }, bottom: { style: bs[3], color: bk } };
+        cell.alignment = { horizontal: x.al || 'center', vertical: 'center' };
+        if (x.nf) cell.numFmt = x.nf;
+      }
+    });
+    (wsObj['!merges'] || []).forEach(m => ws.mergeCells(m.s.r + 1, m.s.c + 1, m.e.r + 1, m.e.c + 1));
+  }
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const l = document.createElement('a');
   l.href = URL.createObjectURL(blob); l.download = fileName; document.body.appendChild(l); l.click();
   setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000);
 }
+async function kasaStyledXlsx(wsObj, sheetName, fileName) { return kasaStyledXlsxMulti([{ wsObj: wsObj, sheetName: sheetName }], fileName); }
 // ===== Excel'den aktar: aylık kasa föyü (1, 2, 3 … 31 sayfaları) → uygulamaya günlük kasa kayıtları =====
 const KIMP_EX = { '1427-52870738': 41, '1128-57307617': 42, '0988-10043049': 43, '2D10008634': 44, '2D10008641': 45, 'PS9481-57307617': 47, 'PS0275-10043049': 48, 'PS4861-2D10008634': 49, 'PS4860-2D10008641': 50, 'PS-02945336': 51, '04848224': 46 };
 function kasaParseSheet(ws) {
@@ -5927,7 +5932,7 @@ window.zPosImportFile = async file => {
     }, 'Devam');
   } catch (e) { msg('Aktarma hatası: ' + (e.message || e)); }
 };
-window.zPosXls = async () => {
+window.zPosXls = async (all) => {
   zSyncGarson();
   // TEK GÜN: seçili günün sayfası · şablonla aynı hücre adresleri; sadece girilen değerler yazılır, formül/toplam/fark hücreleri boş
   const ym = ZPOS.ym, y = ym.slice(0, 4), m = ym.slice(4);
@@ -6085,6 +6090,15 @@ window.zPosXls = async () => {
     ws['!cols'] = [{ wch: 22 }, { wch: 13 }, { wch: 15 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 12 }, { wch: 14 }];
     return ws;
   };
+  if (all) {   // TÜMÜ: kayıtlı tüm günler tek dosyada, her gün ayrı sayfa
+    const dk = Object.keys(days).map(Number).filter(d => d >= 1 && d <= maxD && (Object.keys((days[String(d)] || {}).main || {}).length || ((days[String(d)] || {}).garson || []).length)).sort((a, b) => a - b);
+    if (!dk.length) { msg('Bu ayda kayıtlı kasa günü yok'); return; }
+    try {
+      await kasaStyledXlsxMulti(dk.map(d => ({ wsObj: build(d), sheetName: String(d) })), 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '_TUMU.xlsx');
+      msg('✓ ' + dk.length + ' günlük kasa föyü tek dosyada indirildi');
+    } catch (e) { msg('Excel hata: ' + (e.message || e)); }
+    return;
+  }
   const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '-' + (ZPOS.day < 10 ? '0' : '') + ZPOS.day + '.xlsx';
   try {
     // Tek sayfa (seçili gün) · şablonla aynı renk/kenarlık/yazı tipi/ölçüler
@@ -11463,7 +11477,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
         return '<div class="mas-r"><div class="mas-tm">' + E(tm(x.t)) + '</div><div class="mas-mi"><b>' + ico(x.item) + E(x.item) + (q > 0 && (q !== 1 || u) ? ' × ' + E(String(q).replace('.', ',')) : '') + '</b><small>👤 ' + E(NZ(x.byName || '—')) + (u && q > 1 ? ' · ' + tl(u) + ' TL/adet' : '') + (x.note ? ' · ' + E(x.note) : '') + '</small></div><div class="mas-am">' + tl(x.amount) + ' TL</div>' + (can ? '<button type="button" class="mas-d" data-i="' + E(x.id) + '" onclick="masSil(this.dataset.i)">✕</button>' : '') + '</div>';
       }).join('');
     }
-    const mons = monthsOf(), xl = '<div class="mas-xr"><select id="mas_mon" class="mas-sel" onchange="masMon()">' + mons.map(k => '<option value="' + k + '"' + (k === mk ? ' selected' : '') + '>' + E(monLbl(k)) + '</option>').join('') + '</select><button type="button" class="mas-xl" onclick="masXls()">⬇ Excel indir</button></div>';
+    const mons = monthsOf(), xl = '<div class="mas-xr"><select id="mas_mon" class="mas-sel" onchange="masMon()">' + mons.map(k => '<option value="' + k + '"' + (k === mk ? ' selected' : '') + '>' + E(monLbl(k)) + '</option>').join('') + '</select><button type="button" class="mas-xl" onclick="masXls()">⬇ Bu ay</button><button type="button" class="mas-xl" onclick="masXlsAll()">⬇ Tümünü indir</button></div>';
     return '<div class="mas">' + (S.note ? '<div class="mas-note">' + E(S.note) + '</div>' : '') + (S.fis ? fisPanel() : '<div class="mas-camr"><button type="button" class="mas-cam" onclick="masFis(\'cam\')">📷 Kameradan fiş</button><button type="button" class="mas-cam" onclick="masFis(\'gal\')">🖼️ Galeriden fiş</button></div>') + '<div class="mas-items">' + chips + '</div>' + form
       + '<div class="mas-tot"><div><b>' + tl(sumToday) + ' TL</b>Bugün</div><div><b>' + tl(sumMon) + ' TL</b>' + E(AY[mo - 1]) + ' ayı toplam</div></div>' + xl + '<div class="mas-gh">📅 Gün gün · ' + E(monLbl(mk)) + '</div>' + rows + '</div>';
   };
@@ -11591,6 +11605,61 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
     sc.onload = () => window.ExcelJS ? res(window.ExcelJS) : rej(new Error('ExcelJS yok')); sc.onerror = () => rej(new Error('Excel kütüphanesi yüklenemedi (internet?)')); document.head.appendChild(sc);
   });
+  window.masXlsAll = async () => {
+    try {
+      keep();
+      const all = (S.all || []).slice();
+      if (!all.length) { S.note = '⚠ Kayıtlı masraf yok'; draw(); return; }
+      S.note = 'Tüm aylar Excel hazırlanıyor…'; draw();
+      const EJ = await loadEJ(), br = B == 'mavi' ? 'Mavi Bahçe' : 'Optimum', nf = '#,##0.00';
+      const wb = new EJ.Workbook();
+      const hdr = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } }, tot = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFC000' } };
+      const sum = wb.addWorksheet('Tüm Aylar Özet', { views: [{ showGridLines: false }] });
+      const mons = [...new Set(all.map(x => monK(x.t)))].sort(), sumRows = [];
+      mons.forEach(mk => {
+        const a = mk.split('-'), y = +a[0], mo = +a[1];
+        const L = all.filter(x => monK(x.t) === mk).sort((u, v) => u.t - v.t);
+        const ws = wb.addWorksheet(monLbl(mk).slice(0, 31), { views: [{ showGridLines: false }] });
+        ws.columns = [{ width: 12 }, { width: 8 }, { width: 26 }, { width: 10 }, { width: 16 }, { width: 16 }, { width: 26 }];
+        ws.mergeCells(1, 1, 1, 7); ws.getCell(1, 1).value = monLbl(mk).toLocaleUpperCase('tr') + ' AYI MASRAFLARI'; ws.getCell(1, 1).font = { bold: true, size: 16 }; ws.getCell(1, 1).fill = tot; ws.getCell(1, 1).alignment = { horizontal: 'center' };
+        ws.mergeCells(2, 1, 2, 7); ws.getCell(2, 1).value = br + " · Happy Moon's · gün gün"; ws.getCell(2, 1).alignment = { horizontal: 'center' };
+        ['TARİH', 'SAAT', 'ÜRÜN', 'ADET', 'BİRİM FİYAT (TL)', 'TUTAR (TL)', 'MASRAFI YAPAN'].forEach((t, i) => { const c = ws.getCell(4, i + 1); c.value = t; c.font = { bold: true }; c.fill = hdr; c.alignment = { horizontal: 'center', wrapText: true }; });
+        const byD = {}; L.forEach(x => { const d = dayK(x.t); (byD[d] = byD[d] || []).push(x); });
+        let r = 5; const dayCells = [];
+        Object.keys(byD).sort().forEach(dk => {
+          const first = r, dd = +dk.slice(6, 8);
+          byD[dk].forEach(x => {
+            const q = Number(x.qty) || 1, u = Number(x.unit) || (Number(x.amount) || 0) / q, tms = new Date(x.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+            ws.getCell(r, 1).value = p2(dd) + '.' + a[1] + '.' + y; ws.getCell(r, 2).value = tms; ws.getCell(r, 3).value = x.item + (x.note ? ' (' + x.note + ')' : ''); ws.getCell(r, 4).value = q;
+            ws.getCell(r, 5).value = r2(u); ws.getCell(r, 5).numFmt = nf;
+            ws.getCell(r, 6).value = { formula: 'D' + r + '*E' + r, result: r2(Number(x.amount) || 0) }; ws.getCell(r, 6).numFmt = nf;
+            ws.getCell(r, 7).value = NZ(x.byName || ''); r++;
+          });
+          const dsum = byD[dk].reduce((q, x) => q + (Number(x.amount) || 0), 0);
+          ws.mergeCells(r, 1, r, 5); ws.getCell(r, 1).value = p2(dd) + '.' + a[1] + '.' + y + ' ' + wd(y, mo, dd) + ' · GÜN TOPLAMI'; ws.getCell(r, 1).font = { bold: true }; ws.getCell(r, 1).alignment = { horizontal: 'right' };
+          ws.getCell(r, 6).value = { formula: 'SUM(F' + first + ':F' + (r - 1) + ')', result: r2(dsum) }; ws.getCell(r, 6).numFmt = nf; ws.getCell(r, 6).font = { bold: true };
+          dayCells.push('F' + r); r++;
+        });
+        const mt = L.reduce((q, x) => q + (Number(x.amount) || 0), 0);
+        ws.mergeCells(r, 1, r, 5); ws.getCell(r, 1).value = monLbl(mk).toLocaleUpperCase('tr') + ' AYI TOPLAM :'; ws.getCell(r, 1).font = { bold: true }; ws.getCell(r, 1).alignment = { horizontal: 'right' }; ws.getCell(r, 1).fill = tot;
+        ws.getCell(r, 6).value = { formula: dayCells.length ? dayCells.join('+') : '0', result: r2(mt) }; ws.getCell(r, 6).numFmt = nf; ws.getCell(r, 6).font = { bold: true }; ws.getCell(r, 6).fill = tot;
+        sumRows.push([monLbl(mk), L.length, r2(mt)]);
+      });
+      sum.columns = [{ width: 22 }, { width: 12 }, { width: 18 }];
+      sum.mergeCells(1, 1, 1, 3); sum.getCell(1, 1).value = 'TÜM AYLAR · MASRAF ÖZETİ'; sum.getCell(1, 1).font = { bold: true, size: 16 }; sum.getCell(1, 1).fill = tot; sum.getCell(1, 1).alignment = { horizontal: 'center' };
+      sum.mergeCells(2, 1, 2, 3); sum.getCell(2, 1).value = br + " · Happy Moon's"; sum.getCell(2, 1).alignment = { horizontal: 'center' };
+      ['AY', 'KAYIT', 'TOPLAM (TL)'].forEach((t, i) => { const c = sum.getCell(4, i + 1); c.value = t; c.font = { bold: true }; c.fill = hdr; c.alignment = { horizontal: 'center' }; });
+      sumRows.forEach((row, i) => { const rr = 5 + i; sum.getCell(rr, 1).value = row[0]; sum.getCell(rr, 2).value = row[1]; sum.getCell(rr, 3).value = row[2]; sum.getCell(rr, 3).numFmt = nf; });
+      const last = 4 + sumRows.length, gt = sumRows.reduce((q, x) => q + x[2], 0);
+      sum.getCell(last + 1, 1).value = 'GENEL TOPLAM'; sum.getCell(last + 1, 1).font = { bold: true }; sum.getCell(last + 1, 1).fill = tot; sum.getCell(last + 1, 2).fill = tot;
+      sum.getCell(last + 1, 3).value = { formula: 'SUM(C5:C' + last + ')', result: r2(gt) }; sum.getCell(last + 1, 3).numFmt = nf; sum.getCell(last + 1, 3).font = { bold: true }; sum.getCell(last + 1, 3).fill = tot;
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), lk = document.createElement('a');
+      lk.href = URL.createObjectURL(blob); lk.download = 'Masraf_Tum_Aylar_' + br.replace(/\s/g, '') + '.xlsx';
+      document.body.appendChild(lk); lk.click(); setTimeout(() => { URL.revokeObjectURL(lk.href); lk.remove(); }, 4000);
+      S.note = '✅ Tüm aylar Excel indirildi (' + mons.length + ' ay)'; draw();
+    } catch (e) { S.note = '⚠ ' + ((e && e.message) || 'Excel hazırlanamadı'); draw(); }
+  };
   window.masXls = async () => {
     try {
       keep(); const mk = S.mon || monK(Date.now()), cm = monK(Date.now());
