@@ -13142,3 +13142,20 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     catch (e) { msg(emsg(e)); }
   };
 })();
+
+// ===== Siyah tema: ana sayfadaki kırmızı/altın başlık ve kenarlıklar siyah (giriş ekranı gibi) =====
+(function () {
+  const st = document.createElement('style');
+  st.id = 'hmBlack';
+  st.textContent = [
+    'html,body{background:#000!important;background-image:none!important}',
+    '.hi{background:#0a0a0a!important;border:1px solid #222!important;box-shadow:none!important;background-image:none!important;border-image:none!important}',
+    '.hi b{background:#111!important;border:1px solid #333!important;color:#fff!important;box-shadow:none!important;background-image:none!important}',
+    '.hi1,.hi2,.hi3{color:#fff!important;text-shadow:none!important;background:none!important;border:0!important}',
+    '#list button:not(.a),#tools button:not(.a),#br button,#md button,#list .card,#sum .card,#rpt .card,#beer .card{border-color:#2a2a2a!important;border-image:none!important;background:linear-gradient(160deg,#111,#0a0a0a)!important;background-image:linear-gradient(160deg,#111,#0a0a0a)!important;box-shadow:none!important;color:#e5e7eb!important}',
+    '#list button:not(.a) *{color:#e5e7eb}',
+    '.top,.nv{background:#0a0a0a!important;border-color:#222!important}',
+    'details.tl{background:#0a0a0a!important;border:1px solid #222!important}'
+  ].join('\n');
+  document.head.appendChild(st);
+})();
