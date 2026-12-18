@@ -647,10 +647,10 @@ const API = {
     gmmedia = String(gmmedia || '').trim().replace(/\/+$/, '').slice(0, 80); if (gmmedia && !/^https:\/\/[\w.-]+$/.test(gmmedia)) throw new Error('Mavi Bahçe dosya adresi https://… biçiminde olmalı');
     if (!!gmid !== !!gmtok) throw new Error('Mavi Bahçe için instance no ve token birlikte gerekli');
     const gMv = gmid ? { id: gmid, tok: gmtok, host: gmhost, media: gmmedia } : null;
-    if (gon && (!gid || !gtok || !(gfo || gfm))) throw new Error('Fatura için instance no, token ve en az bir şubenin fatura grubu gerekli');
-    if (gwon && (!gid || !gtok || !(gwo || gwm))) throw new Error('Tuvalet mesajı için instance no, token ve en az bir tuvalet grubu gerekli');
-    if (gron && (!gid || !gtok || !(gro || grm))) throw new Error('Rezerve mesajı için instance no, token ve en az bir rezerve grubu gerekli');
-    if (gpon && (!gid || !gtok || !(gpo || gpm))) throw new Error('Posta mesajı için instance no, token ve en az bir posta grubu gerekli');
+    if (gon && (!((gid && gtok) || (gmid && gmtok)) || !(gfo || gfm))) throw new Error('Fatura için instance no, token ve en az bir şubenin fatura grubu gerekli');
+    if (gwon && (!((gid && gtok) || (gmid && gmtok)) || !(gwo || gwm))) throw new Error('Tuvalet mesajı için instance no, token ve en az bir tuvalet grubu gerekli');
+    if (gron && (!((gid && gtok) || (gmid && gmtok)) || !(gro || grm))) throw new Error('Rezerve mesajı için instance no, token ve en az bir rezerve grubu gerekli');
+    if (gpon && (!((gid && gtok) || (gmid && gmtok)) || !(gpo || gpm))) throw new Error('Posta mesajı için instance no, token ve en az bir posta grubu gerekli');
     await col('cfg').doc('fatura_wa').set({ phone: '', key: '', on: false, gId: gid, gTok: gtok, gMv: gMv, gChat: '', gFatB: { opt: gfo, mavi: gfm }, gHost: ghost, gMedia: gmedia, gOn: !!gon, gWc: '', gWcB: { opt: gwo, mavi: gwm }, gWcOn: !!gwon, gRezB: { opt: gro, mavi: grm }, gRezOn: !!gron, gPosB: { opt: gpo, mavi: gpm }, gPosOn: !!gpon }); return 'ok';
   },
   async faturaWaGroups(pin, gid, gtok, ghost, which) {   // Green API'deki gruplarını listele (ayar ekranında seçmek için)
@@ -5141,8 +5141,9 @@ function zPosRender() {
     + '<button onclick="zKdvRecalc()" style="width:100%;margin:0 0 8px;padding:9px 6px;border:1px dashed #2563eb;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:800">🔄 Bu günün KDV’lerini toplamdan yeniden hesapla (%10 ÷11 · %20 ÷6)</button>'
     + sec('TÜM POS CİHAZLARI')
     + grid(box('%10 TOPLAM', 'zkd_s10') + box('%20 TOPLAM', 'zkd_s20') + box('TOPLAM KDV', 'zkd_tk', '#2563eb'))
-    + '<div style="height:6px"></div>' + grid(box('GENEL TOPLAM', 'zkd_tt') + box('MATRAH', 'zkd_tm') + box('CİRO (garson)', 'zkd_ciro'))
-    + '<div style="height:6px"></div>' + grid(box('FARK (KDV top. − Ciro)', 'zkd_fark', '#dc2626') + '<div></div><div></div>')
+    + '<div style="height:6px"></div>' + grid(box('GENEL TOPLAM', 'zkd_tt') + box('MATRAH', 'zkd_tm') + box('Z NAKİT + Z KREDİ', 'zkd_zt'))
+    + '<div style="height:6px"></div>' + grid(box('Z NAKİT', 'zkd_zn') + box('Z KREDİ', 'zkd_zk') + box('FATURA (düşülen)', 'zkd_zf'))
+    + '<div style="height:6px"></div>' + grid(box('FARK (KDV top. − Z nakit/kredi)', 'zkd_fark', '#dc2626') + '<div></div><div></div>')
     + '<div id="zkd_chk" style="font-size:11px;font-weight:700;color:#b45309;margin-top:8px"></div>';
   $('mf').innerHTML = '<div id="zpw" style="background:#f8fafc;color:#111;border-radius:12px;padding:0 8px 8px;max-width:100%;box-sizing:border-box">'
     + '<style>#zpw summary::-webkit-details-marker{display:none}#zpw details[open]>summary{border-bottom:1px solid #e2e8f0}</style>'
@@ -5434,9 +5435,11 @@ window.zKdvCalc = () => {
     if (t10 && Math.abs(k10 - t10 / 11) > 1) w.push(p.c + ': %10 KDV beklenen ' + zPosFmt(t10 / 11));
     if (t20 && Math.abs(k20 - t20 / 6) > 1) w.push(p.c + ': %20 KDV beklenen ' + zPosFmt(t20 / 6));
   });
-  const tt = s10 + s20, ciro = v('zg_tot_ciro');
+  const tt = s10 + s20, tn = id => { const e = document.getElementById(id); return e ? (parseFloat(String(e.textContent || '').replace(/\./g, '').replace(',', '.')) || 0) : 0; };
+  const zn = tn('ztk_n'), zk = tn('ztk_k'), zf = tn('ztk_kf') + tn('ztk_nf'), zt = Math.round((zn + zk - zf) * 100) / 100;   // Z nakit + Z kredi (e-fatura düşülmüş)
   set('zkd_s10', s10); set('zkd_s20', s20); set('zkd_tk', sk); set('zkd_tt', tt); set('zkd_tm', tt - sk);
-  set('zkd_ciro', ciro); set('zkd_fark', tt ? tt - ciro : 0, zFarkClr(tt ? tt - ciro : 0));
+  set('zkd_zn', zn); set('zkd_zk', zk); set('zkd_zf', zf); set('zkd_zt', zt);
+  { const fk = Math.round((tt - zt) * 100) / 100; set('zkd_fark', tt ? fk : 0, zFarkClr(tt ? fk : 0)); }
   const c = document.getElementById('zkd_chk'); if (c) c.textContent = w.length ? '⚠ KDV tutarı toplamla uyuşmuyor → ' + w.join(' · ') : '';
 };
 { const _zc0 = window.zPosCalc; window.zPosCalc = function () { const r = _zc0.apply(this, arguments); try { window.zKdvCalc(); } catch (e) {} return r; }; }
@@ -6020,6 +6023,24 @@ window.zPosXls = async () => {
     F('B52', 'SUM(B35:B51)+F35+F36+F37+F38+F39+F40', tPk); F('D52', 'SUM(D35:D51)', tN); F('E52', 'SUM(E35:E51)', tK);
     F('F52', 'SUM(F35:F51)', tQr); F('G52', 'SUM(G35:G51)', tKf); F('H52', 'SUM(H35:H51)', tNf);
     F('E53', 'E52-H20', tK - ct.kk);
+    // ---- KDV BİLGİLERİ (J33:O41, POS tablosunun yanında): %20 / %10 KDV dahil toplamlar, KDV'ler, KDV hariç, Z ile KDV farkı ----
+    {
+      const r2 = x => Math.round((x || 0) * 100) / 100;
+      ['POS SİCİL NO', '%20.00 TOPLAM', 'TOPKDV', '%10.00 TOPLAM', 'TOPKDV', 'KDV HARİÇ'].forEach((h, i) => S('JKLMNO'[i] + '34', h));
+      let s20 = 0, s10 = 0, sk20 = 0, sk10 = 0; const done = {};
+      ZPOS_MAIN.forEach((p, idx) => {
+        const r = p.id === 'SABİT' ? 40 : 35 + idx, kd = (dd.kdv || {})[p.id] || {}; done[r] = 1;
+        const t20 = N(kd.t20), t10 = N(kd.t10), k20 = (kd.k20 !== undefined && kd.k20 !== '') ? N(kd.k20) : t20 / 6, k10 = (kd.k10 !== undefined && kd.k10 !== '') ? N(kd.k10) : t10 / 11;
+        if (/^-?\d+$/.test(String(p.c))) V('J' + r, Number(p.c)); else S('J' + r, p.c);
+        V('K' + r, t20); F('L' + r, 'K' + r + '/6', k20); V('M' + r, t10); F('N' + r, 'M' + r + '/11', k10); F('O' + r, 'K' + r + '+M' + r + '-L' + r + '-N' + r, t20 + t10 - k20 - k10);
+        s20 += t20; s10 += t10; sk20 += k20; sk10 += k10;
+      });
+      for (let r = 35; r <= 40; r++) if (!done[r]) { F('L' + r, 'K' + r + '/6', 0); F('N' + r, 'M' + r + '/11', 0); F('O' + r, 'K' + r + '+M' + r + '-L' + r + '-N' + r, 0); }   // boş POS satırı (şablonda formül var)
+      S('J33', 'TOPLAM');
+      F('K33', 'SUM(K35:K40)', s20); F('L33', 'SUM(L35:L40)', sk20); F('M33', 'SUM(M35:M40)', s10); F('N33', 'SUM(N35:N40)', sk10); F('O33', 'SUM(O35:O40)', s20 + s10 - sk20 - sk10);
+      S('J41', 'Z İLE KDV FARKI');   // KDV dahil toplam − (Z nakit + Z kredi − kredi/nakit fatura): e-faturalar KDV dökümüne yansımaz
+      F('O41', '(K33+M33)-(D52+E52-G52-H52)', r2((s20 + s10) - (tN + tK - tKf - tNf)));
+    }
     // ---- YEMEK POS 54..61
     V('C54', 1); V('D54', 2); V('E54', 3); S('F54', 'YEMEK POS GENEL TOPLAM'); S('G54', 'FARK');
     const GK = ['B', 'C', 'D', 'E', 'F', 'G'];
@@ -12207,22 +12228,28 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     const B = (mode, t) => '<button type="button" class="a off" style="width:100%;margin-bottom:8px" onclick="faturaWaGroups(\'' + mode + '\')">' + t + '</button>';
     const CK = (id, on, t) => '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:700"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '> ' + t + '</label>';
     const wc = (id, title, v, mode) => '<div style="border-top:1px dashed #cbd5e1;margin:8px 0;padding-top:8px"><div style="font-weight:800;margin-bottom:4px">' + title + '</div>' + I(id, 'Grup kimliği (1203…@g.us)', v) + B(mode, '🔎 Grubu listeden seç') + '</div>';
-    m.innerHTML = '<p class="sub" style="margin:0 0 10px;line-height:1.5">WhatsApp gönderimi Green API (green-api.com) ile yapılır. Green API\'ye bağlı numara, mesaj atılacak gruplara üye olmalı. Aşağıdaki Instance/Token Optimum (ve ayrı numarası olmayan şube) içindir; Mavi Bahçe için ayrı numara aşağıda tanımlanır.</p>'
-      + '<div style="font-weight:800;margin-bottom:4px">📷 Fatura fotoğrafları</div>'
-      + I('fw_gh', 'API adresi (apiUrl, konsolda yazar)', T('gh', WA.gHost)) + I('fw_gm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('gm', WA.gMedia))
-      + I('fw_gid', 'Instance no (idInstance) · Optimum', T('gid', WA.gId)) + I('fw_gtok', WA.hasGTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance)', WA.t.gtok || '')
-      + '<div style="border:2px solid #f59e0b;border-radius:12px;padding:10px;margin:10px 0"><div style="font-weight:800;margin-bottom:4px">📱 Mavi Bahçe için AYRI numara</div><div class="sub" style="margin:0 0 8px;line-height:1.4">Burayı doldurursan Mavi Bahçe\'nin tüm mesajları (fatura, tuvalet, rezerve, posta, 86, mola) bu numaradan gider; Optimum yukarıdaki numaradan gider. Boş bırakırsan ikisi de yukarıdaki numarayı kullanır.</div>'
-      + I('fw_mgh', 'API adresi (apiUrl, konsolda yazar)', T('mgh', WA.gMvHost)) + I('fw_mgm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('mgm', WA.gMvMedia))
-      + I('fw_mgid', 'Instance no (idInstance) · Mavi Bahçe', T('mgid', WA.gMvId)) + I('fw_mgtok', WA.hasGMvTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance) · Mavi Bahçe', WA.t.mgtok || '') + '</div>'
-      + wc('fw_gfo', '📍 Optimum fatura grubu', T('gfo', (WA.gFatB || {}).opt || (((WA.gFatB || {}).mavi) ? '' : WA.gChat)), 'ft_opt') + wc('fw_gfm', '📍 Mavi Bahçe fatura grubu', T('gfm', (WA.gFatB || {}).mavi), 'ft_mavi') + CK('fw_gon', WA.gOn, 'Fotoğrafları şubenin grubuna gönder')
-      + '<div style="font-weight:800;margin:14px 0 2px">🚽 Tuvalet kontrol grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her şubenin kendi grubu olur. Grubu boş olan şubeye mesaj gitmez. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
-      + wc('fw_gwo', '📍 Optimum', T('gwo', (WA.gWcB || {}).opt), 'wc_opt') + wc('fw_gwm', '📍 Mavi Bahçe', T('gwm', (WA.gWcB || {}).mavi), 'wc_mavi') + CK('fw_gwon', WA.gWcOn, 'Tuvalet mesajlarını gruplara gönder')
-      + '<div style=\"font-weight:800;margin:14px 0 2px\">📅 Rezerve grupları</div><p class=\"sub\" style=\"margin:0 0 4px;line-height:1.5\">Yeni rezerve kaydedilince o şubenin grubuna mesaj gider. Grubu boş olan şubeye mesaj gitmez.</p>'
-      + wc('fw_gro', '📍 Optimum', T('gro', (WA.gRezB || {}).opt), 'rz_opt') + wc('fw_grm', '📍 Mavi Bahçe', T('grm', (WA.gRezB || {}).mavi), 'rz_mavi') + CK('fw_gron', WA.gRezOn, 'Rezerve mesajlarını gruplara gönder')
-      + '<div style="font-weight:800;margin:14px 0 2px">📋 Posta grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her sabah 08:00\'den sonra uygulamayı açan ilk cihaz o günün postasını gruba gönderir. Ayrıca haftalık posta dağıtımı yapılınca ve bir günün postası değiştirilince (yaklaşık 90 sn sonra, değişmediyse tekrar göndermez) o şubenin grubuna posta görseli otomatik gider. Grubu boş olan şubeye gitmez.</p>'
-      + wc('fw_gpo', '📍 Optimum', T('gpo', (WA.gPosB || {}).opt), 'ps_opt') + wc('fw_gpm', '📍 Mavi Bahçe', T('gpm', (WA.gPosB || {}).mavi), 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder') + CK('fw_mola', false, '☕ Molası bitene WhatsApp mesajı gönder')
-      + '<div style="font-weight:800;margin:14px 0 2px">🚫 86 (biten ürün) grupları</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni biten ürün anında tek mesaj olarak, geri gelince “aktif” diye gider. Sabah 08:00–10:00 arası uygulama açılınca tüm liste “Bar 86 / Mutfak 86” diye şubenin grubuna gider. Grubu boş olan şubeye gitmez.</p>'
-      + wc('fw_e86o', '📍 Optimum', T('e86o', WA.e86O), 'e8_opt') + wc('fw_e86m', '📍 Mavi Bahçe', T('e86m', WA.e86M), 'e8_mavi') + CK('fw_e86on', WA.e86On, '86 mesajlarını gruplara gönder')
+    const mv = WA.br === 'mavi', bn = mv ? 'Mavi Bahçe' : 'Optimum';
+    const bf = (idO, idM, title, vO, vM, mO, mM) => mv ? wc(idM, '📍 Mavi Bahçe ' + title, vM, mM) : wc(idO, '📍 Optimum ' + title, vO, mO);   // sadece açık şubenin alanı gösterilir
+    const cred = mv
+      ? '<div style="font-weight:800;margin-bottom:4px">📱 Mavi Bahçe WhatsApp numarası (Green API)</div><div class="sub" style="margin:0 0 8px;line-height:1.4">Mavi Bahçe\'nin tüm mesajları (fatura, tuvalet, rezerve, posta, 86, mola) bu numaradan gider. Boş bırakırsan Optimum\'un numarası kullanılır.</div>'
+        + I('fw_mgh', 'API adresi (apiUrl, konsolda yazar)', T('mgh', WA.gMvHost)) + I('fw_mgm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('mgm', WA.gMvMedia))
+        + I('fw_mgid', 'Instance no (idInstance) · Mavi Bahçe', T('mgid', WA.gMvId)) + I('fw_mgtok', WA.hasGMvTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance) · Mavi Bahçe', WA.t.mgtok || '')
+      : '<div style="font-weight:800;margin-bottom:4px">📱 Optimum WhatsApp numarası (Green API)</div>'
+        + I('fw_gh', 'API adresi (apiUrl, konsolda yazar)', T('gh', WA.gHost)) + I('fw_gm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('gm', WA.gMedia))
+        + I('fw_gid', 'Instance no (idInstance) · Optimum', T('gid', WA.gId)) + I('fw_gtok', WA.hasGTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance)', WA.t.gtok || '');
+    m.innerHTML = '<div style="padding:8px 10px;border-radius:12px;margin-bottom:10px;font-weight:800;background:' + (mv ? '#dbeafe;color:#1e3a8a' : '#fee2e2;color:#991b1b') + '">📍 Bu ekran sadece ' + bn + ' şubesinin WhatsApp ayarıdır</div>'
+      + '<p class="sub" style="margin:0 0 10px;line-height:1.5">' + (mv ? 'Optimum' : 'Mavi Bahçe') + ' ayarı için yönetici ana sayfasında şubeyi değiştirip bu ekranı yeniden aç. Green API\'ye bağlı numara, mesaj atılacak gruplara üye olmalı.</p>'
+      + cred
+      + '<div style="font-weight:800;margin:14px 0 2px">📷 Fatura fotoğrafları</div>'
+      + bf('fw_gfo', 'fw_gfm', 'fatura grubu', T('gfo', (WA.gFatB || {}).opt || (((WA.gFatB || {}).mavi) ? '' : WA.gChat)), T('gfm', (WA.gFatB || {}).mavi), 'ft_opt', 'ft_mavi') + CK('fw_gon', WA.gOn, 'Fotoğrafları şubenin grubuna gönder')
+      + '<div style="font-weight:800;margin:14px 0 2px">🚽 Tuvalet kontrol grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Grubu boş olan şubeye mesaj gitmez. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
+      + bf('fw_gwo', 'fw_gwm', 'tuvalet grubu', T('gwo', (WA.gWcB || {}).opt), T('gwm', (WA.gWcB || {}).mavi), 'wc_opt', 'wc_mavi') + CK('fw_gwon', WA.gWcOn, 'Tuvalet mesajlarını gruplara gönder')
+      + '<div style="font-weight:800;margin:14px 0 2px">📅 Rezerve grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni rezerve kaydedilince şubenin grubuna mesaj gider. Grubu boş olan şubeye mesaj gitmez.</p>'
+      + bf('fw_gro', 'fw_grm', 'rezerve grubu', T('gro', (WA.gRezB || {}).opt), T('grm', (WA.gRezB || {}).mavi), 'rz_opt', 'rz_mavi') + CK('fw_gron', WA.gRezOn, 'Rezerve mesajlarını gruplara gönder')
+      + '<div style="font-weight:800;margin:14px 0 2px">📋 Posta grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her sabah 08:00\'den sonra uygulamayı açan ilk cihaz o günün postasını gruba gönderir. Ayrıca haftalık posta dağıtımı yapılınca ve bir günün postası değiştirilince (yaklaşık 90 sn sonra, değişmediyse tekrar göndermez) şubenin grubuna posta görseli otomatik gider. Grubu boş olan şubeye gitmez.</p>'
+      + bf('fw_gpo', 'fw_gpm', 'posta grubu', T('gpo', (WA.gPosB || {}).opt), T('gpm', (WA.gPosB || {}).mavi), 'ps_opt', 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder') + CK('fw_mola', false, '☕ Molası bitene WhatsApp mesajı gönder')
+      + '<div style="font-weight:800;margin:14px 0 2px">🚫 86 (biten ürün) grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni biten ürün anında tek mesaj olarak, geri gelince “aktif” diye gider. Sabah 08:00–10:00 arası uygulama açılınca tüm liste “Bar 86 / Mutfak 86” diye şubenin grubuna gider. Grubu boş olan şubeye gitmez.</p>'
+      + bf('fw_e86o', 'fw_e86m', '86 grubu', T('e86o', WA.e86O), T('e86m', WA.e86M), 'e8_opt', 'e8_mavi') + CK('fw_e86on', WA.e86On, '86 mesajlarını gruplara gönder')
       + (WA.groups.length ? '<div style="font-weight:800;margin:10px 0 6px">Grubunu seç:</div><div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
       + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
       + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
@@ -12230,12 +12257,13 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   };
   window.faturaWaUI = async () => {
     shell('📲 Otomatik WhatsApp', '<p class="sub">Yükleniyor…</p>');
-    WA.msg = ''; WA.ok = false; WA.t = {}; WA.groups = [];
+    WA.msg = ''; WA.ok = false; WA.t = {}; WA.groups = []; WA.br = (B === 'mavi') ? 'mavi' : 'opt';
     try { Object.assign(WA, await gs('faturaWaGet', PIN)); } catch (e) { WA.msg = (e && e.message) || 'Yüklenemedi'; }
     try { const q = await gs('e86WaGet', PIN); WA.e86On = !!q.on; WA.e86O = (q.groups || {}).opt || ''; WA.e86M = (q.groups || {}).mavi || ''; } catch (e) {}
     drawWa();
   };
-  const waRead = () => { const g = id => { const e = document.getElementById(id); return e ? e.value : ''; }; return { gh: g('fw_gh'), gm: g('fw_gm'), gid: g('fw_gid'), gtok: g('fw_gtok'), mgh: g('fw_mgh'), mgm: g('fw_mgm'), mgid: g('fw_mgid'), mgtok: g('fw_mgtok'), gc: g('fw_gc'), gwo: g('fw_gwo'), gwm: g('fw_gwm'), gro: g('fw_gro'), grm: g('fw_grm'), gpo: g('fw_gpo'), gpm: g('fw_gpm'), gfo: g('fw_gfo'), gfm: g('fw_gfm'), e86o: g('fw_e86o'), e86m: g('fw_e86m') }; };
+  const waRead = () => { const g = (id, d) => { const e = document.getElementById(id); return e ? e.value : (d == null ? '' : d); }; const fb = WA.gFatB || {}, wc = WA.gWcB || {}, rz = WA.gRezB || {}, ps = WA.gPosB || {};
+    return { gh: g('fw_gh', WA.gHost), gm: g('fw_gm', WA.gMedia), gid: g('fw_gid'), gtok: g('fw_gtok'), mgh: g('fw_mgh', WA.gMvHost), mgm: g('fw_mgm', WA.gMvMedia), mgid: g('fw_mgid'), mgtok: g('fw_mgtok'), gc: g('fw_gc'), gwo: g('fw_gwo', wc.opt), gwm: g('fw_gwm', wc.mavi), gro: g('fw_gro', rz.opt), grm: g('fw_grm', rz.mavi), gpo: g('fw_gpo', ps.opt), gpm: g('fw_gpm', ps.mavi), gfo: g('fw_gfo', fb.opt), gfm: g('fw_gfm', fb.mavi), e86o: g('fw_e86o', WA.e86O), e86m: g('fw_e86m', WA.e86M) }; };
   window.faturaWaSave = async () => {
     const ck = id => !!(document.getElementById(id) || {}).checked, v = waRead(); WA.t = v;
     try { await gs('faturaWaSet', PIN, v.gid, v.gtok, '', v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron'), v.gpo, v.gpm, ck('fw_gpon'), v.gfo, v.gfm, v.mgid, v.mgtok, v.mgh, v.mgm); Object.assign(WA, await gs('faturaWaGet', PIN)); await gs('e86WaSet', PIN, ck('fw_e86on'), v.e86o, v.e86m); WA.e86On = ck('fw_e86on'); WA.e86O = v.e86o; WA.e86M = v.e86m; WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
