@@ -13175,3 +13175,16 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   ].join('\n');
   document.head.appendChild(st);
 })();
+
+// ===== Personel ana sayfası: siyah zemin, beyaz Hızlı İşlemler kutuları (altın çerçeve yok) =====
+(function () {
+  const st = document.createElement('style');
+  st.id = 'hmStaffBlack';
+  st.textContent = [
+    'body.pmode{background:#000!important;background-image:none!important}',
+    'body.pmode #nv button,body.pmode .nv button{background:#fff!important;background-image:none!important;border:1px solid #e5e7eb!important;border-image:none!important;color:#111!important;box-shadow:0 4px 10px rgba(0,0,0,.35)!important}',
+    'body.pmode #nv button *,body.pmode .nv button *{color:#111!important}',
+    'body.pmode #nv button.on,body.pmode .nv button.on{border-color:#3b82f6!important}'
+  ].join('\n');
+  document.head.appendChild(st);
+})();
