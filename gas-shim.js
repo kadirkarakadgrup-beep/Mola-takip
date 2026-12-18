@@ -13021,18 +13021,19 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   window.addEventListener('load', () => { last(); setTimeout(last, 500); setTimeout(last, 2000); setTimeout(last, 5000); });
 })();
 
-// ===== 📊 Yönetici Prim Tablosu · SADECE ANA YÖNETİCİ · Optimum ve Mavi Bahçe ayrı ayrı =====
+// ===== 📊 Yönetici Prim Tablosu · TÜM YÖNETİCİLERE AÇIK · Optimum ve Mavi Bahçe ayrı ayrı =====
 // Excel (YONETİCİ_PRİM_TABLOSU.xlsx) formülleri birebir uygulanır: SERVİS + MUTFAK puanları.
-// Kayıt: cfg/primtbl = { opt: {...}, mavi: {...}, t }   (sadece ana yönetici okur/yazar)
+// Kayıt: cfg/yprim = { opt: {s,m}, mavi: {s,m}, t, by }   (giriş yapmış her yönetici okur/yazar)
 API.getPrimTbl = async function (pin) {
-  own_(pin);
-  const d = await col('cfg').doc('primtbl').get();
+  auth_(pin);                                         // herhangi bir yönetici şifresi yeterli
+  let d = await col('cfg').doc('yprim').get();
+  if (!d.exists) d = await col('cfg').doc('primtbl').get();   // eski tabloda kayıtlı değerler varsa onlardan başla
   return d.exists ? d.data() : {};
 };
 API.setPrimTbl = async function (data, pin) {
-  own_(pin);
+  auth_(pin);
   const num = v => (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? null : Number(v);
-  const out = { t: Date.now() };
+  const out = { t: Date.now(), by: (VER[String(pin)] && VER[String(pin)].name) || 'Yönetici' };
   ['opt', 'mavi'].forEach(b => {
     const src = (data && data[b]) || {}; out[b] = {};
     ['s', 'm'].forEach(sd => {
@@ -13044,7 +13045,7 @@ API.setPrimTbl = async function (data, pin) {
       out[b][sd] = o;
     });
   });
-  await col('cfg').doc('primtbl').set(out);
+  await col('cfg').doc('yprim').set(out);
   return 'ok';
 };
 
@@ -13137,31 +13138,22 @@ API.setPrimTbl = async function (data, pin) {
   const E = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---- Ekran ----
-  let ST = null, TAB = 'opt';
-  // __ADM kayıtlı şifreyle otomatik girişte atanmıyor olabilir: o durumda rol sunucudan (adminInfo) sorulur
-  let OWN = null, OWNPIN = '';
-  const chkOwner = () => {
-    try {
-      if (typeof M === 'undefined' || M !== 'y' || typeof PIN === 'undefined' || !PIN) { OWN = null; OWNPIN = ''; return; }
-      if (OWNPIN === PIN) return; OWNPIN = PIN;
-      google.script.run.withFailureHandler(() => { OWN = false; setTimeout(() => { OWNPIN = ''; }, 4000); }).withSuccessHandler(i => { OWN = !!(i && (i.role === 'owner' || i.name === 'Ana yönetici')); try { addNvBtn(); } catch (e) {} }).adminInfo(PIN);
-    } catch (e) {}
-  };
-  const isOwner = () => !!((window.__ADM && (window.__ADM.role === 'owner' || window.__ADM.name === 'Ana yönetici')) || OWN === true);
+  let ST = null, TAB = 'opt', META = '';
+  const isAdm = () => { try { return typeof M !== 'undefined' && M === 'y' && typeof PIN !== 'undefined' && !!PIN; } catch (e) { return false; } };
   const css = '.ptb .ptc{border:1px solid rgba(148,163,184,.3);border-radius:14px;padding:10px;margin:0 0 12px;background:rgba(148,163,184,.07)}'
     + '.ptb .pth{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;font-size:15px;margin:0 0 8px;gap:8px;flex-wrap:wrap}'
     + '.ptb .pth small{font-weight:600;opacity:.8;font-size:12px}'
     + '.ptb .ptw{overflow-x:auto;-webkit-overflow-scrolling:touch}'
-    + '.ptb table{border-collapse:collapse;width:100%;min-width:430px;font-size:12.5px}'
+    + '.ptb table{border-collapse:collapse;width:100%;min-width:440px;font-size:12.5px}'
     + '.ptb th{font-size:11px;opacity:.75;text-align:right;padding:4px 4px;font-weight:700;white-space:nowrap}'
-    + '.ptb th:first-child,.ptb td:first-child{text-align:left;position:sticky;left:0;background:#162033;z-index:1;min-width:104px;padding-right:6px}'
-    + '.ptb td{padding:3px 3px;border-top:1px solid rgba(148,163,184,.2);text-align:right;white-space:nowrap}'
-    + '.ptb td:first-child{font-weight:700;white-space:normal;color:#e5e7eb}'
-    + '.ptb input{width:74px;box-sizing:border-box;text-align:right;font-size:13px;padding:6px 5px;border-radius:8px;border:1px solid rgba(148,163,184,.4);background:rgba(255,255,255,.08);color:inherit}'
+    + '.ptb th:first-child,.ptb td:first-child{text-align:left;min-width:104px;padding-right:6px}'
+    + '.ptb td{padding:3px 3px;border-top:1px solid rgba(148,163,184,.25);text-align:right;white-space:nowrap}'
+    + '.ptb td:first-child{font-weight:700;white-space:normal}'
+    + '.ptb input{width:74px;box-sizing:border-box;text-align:right;font-size:13px;padding:6px 5px;border-radius:8px;border:1px solid rgba(148,163,184,.5);background:rgba(255,255,255,.1);color:inherit}'
     + '.ptb input.pw{width:50px}'
-    + '.ptb .pp{font-weight:800}.ptb .neg{color:#f87171}.ptb .pos{color:#4ade80}'
-    + '.ptb tfoot td{border-top:2px solid rgba(148,163,184,.45);font-weight:800;padding-top:7px}'
-    + '.ptb .ptn{font-size:11.5px;opacity:.75;line-height:1.45;margin:2px 0 10px}'
+    + '.ptb .pp{font-weight:800}.ptb .neg{color:#ef4444}.ptb .pos{color:#16a34a}'
+    + '.ptb tfoot td{border-top:2px solid rgba(148,163,184,.5);font-weight:800;padding-top:7px}'
+    + '.ptb .ptn{font-size:11.5px;opacity:.8;line-height:1.45;margin:2px 0 10px}'
     + '.ptb .ptt{display:flex;gap:8px;margin:0 0 10px}.ptb .ptt button{flex:1}';
 
   const sideHtml = (sd, title) => {
@@ -13197,7 +13189,7 @@ API.setPrimTbl = async function (data, pin) {
     const mf = document.getElementById('mf'); if (!mf) return;
     mf.innerHTML = '<div class="ptb"><style>' + css + '</style>'
       + '<div class="ptt"><button class="a ' + (TAB === 'opt' ? 'an' : 'off') + '" onclick="primTab(\'opt\')">Optimum</button><button class="a ' + (TAB === 'mavi' ? 'an' : 'off') + '" onclick="primTab(\'mavi\')">Mavi Bahçe</button></div>'
-      + '<div class="ptn">🔒 Bu tablo sadece ana yöneticiye görünür. Hedef ve gerçek değerleri yazınca Eval. ve Puan Excel formülleriyle otomatik hesaplanır. Oranlar yüzde olarak yazılır (örn. %12 için 12).</div>'
+      + '<div class="ptn">Hedef ve gerçek değerleri yazınca Eval. ve Puan Excel formülleriyle otomatik hesaplanır. Oranlar yüzde olarak yazılır (örn. %12 için 12). Tüm yöneticiler görür ve düzenleyebilir.' + (META ? '<br>' + META : '') + '</div>'
       + sideHtml('s', 'SERVİS · ' + (TAB === 'opt' ? 'Optimum' : 'Mavi Bahçe')) + sideHtml('m', 'MUTFAK · ' + (TAB === 'opt' ? 'Optimum' : 'Mavi Bahçe'))
       + '<button class="a an" style="width:100%" onclick="primSave()">💾 Kaydet (Optimum + Mavi Bahçe)</button></div>';
     const box = mf.querySelector('.ptb');
@@ -13211,7 +13203,7 @@ API.setPrimTbl = async function (data, pin) {
   };
   window.primTab = t => { TAB = t === 'mavi' ? 'mavi' : 'opt'; draw(); };
   window.primTblUI = function () {
-    if (!isOwner()) { try { msg('Bu tablo sadece ana yöneticiye açık'); } catch (e) {} return; }
+    if (!isAdm()) { try { msg('Önce yönetici girişi yap'); } catch (e) {} return; }
     TAB = (typeof B !== 'undefined' && B === 'mavi') ? 'mavi' : 'opt';
     pop('📊 Yönetici Prim Tablosu', '<p class="sub">Yükleniyor…</p>', true);
     $('mo').textContent = 'Kapat'; $('mc').style.display = 'none';
@@ -13220,21 +13212,22 @@ API.setPrimTbl = async function (data, pin) {
       .withSuccessHandler(d => {
         d = d || {}; ST = {};
         ['opt', 'mavi'].forEach(b => { ST[b] = { s: mergeSide('s', d[b] && d[b].s), m: mergeSide('m', d[b] && d[b].m) }; });
+        META = d.t ? 'Son kayıt: ' + new Date(d.t).toLocaleString('tr-TR') + (d.by ? ' · ' + E(d.by) : '') : '';
         draw();
       })
       .getPrimTbl(PIN);
   };
   window.primSave = function () {
-    if (!isOwner() || !ST) return;
+    if (!isAdm() || !ST) return;
     google.script.run
       .withFailureHandler(e => msg(emsg(e)))
-      .withSuccessHandler(() => msg('Prim tablosu kaydedildi ✅'))
+      .withSuccessHandler(() => { META = 'Son kayıt: ' + new Date().toLocaleString('tr-TR'); msg('Prim tablosu kaydedildi ✅'); })
       .setPrimTbl(ST, PIN);
   };
 
-  // ---- Yönetim menüsüne buton (sadece ana yönetici) ----
+  // ---- Yönetim menüsüne buton (tüm yöneticiler) ----
   const addBtn = () => {
-    if (!isOwner()) return;
+    if (!isAdm()) return;
     const mf = document.getElementById('mf'); if (!mf || mf.querySelector('.hmprim')) return;
     mf.insertAdjacentHTML('afterbegin', '<div class="mgrp hmprim">PRİM</div><button class="mi hmprim" onclick="$(\'ov\').hidden=true;primTblUI()"><i>📊</i><span>Yönetici Prim Tablosu<small>Optimum · Mavi Bahçe ayrı ayrı</small></span></button>');
   };
@@ -13244,12 +13237,12 @@ API.setPrimTbl = async function (data, pin) {
     w.__prim = 1; window.admMenu = w;
   };
   hook(); setInterval(hook, 2000);
-  // ---- Ana ekran: 🚽 Tuvalet Kontrol butonunun hemen soluna "Prim Tablosu" butonu (sadece ana yönetici) ----
+  // ---- Ana ekran: 🚽 Tuvalet Kontrol butonunun hemen soluna "Prim Tablosu" butonu (tüm yöneticiler) ----
   const addNvBtn = () => {
     try {
       const nv = document.getElementById('nv'); if (!nv) return;
       const mine = nv.querySelector('[data-prim]');
-      if (!isOwner() || !(nv.classList.contains('ynv') || nv.classList.contains('pnv') || document.body.classList.contains('adm'))) { if (mine) mine.remove(); return; }
+      if (!isAdm() || !(nv.classList.contains('ynv') || nv.classList.contains('pnv') || document.body.classList.contains('adm'))) { if (mine) mine.remove(); return; }
       const tv = nv.querySelector('[data-tv]');
       if (mine) { if (tv && mine.nextElementSibling !== tv) tv.insertAdjacentElement('beforebegin', mine); return; }
       const b = document.createElement('button');
@@ -13263,11 +13256,11 @@ API.setPrimTbl = async function (data, pin) {
     try {
       const nv = document.getElementById('nv');
       if (nv && (!nvObs || nvObs.__el !== nv)) { if (nvObs) nvObs.disconnect(); nvObs = new MutationObserver(addNvBtn); nvObs.__el = nv; nvObs.observe(nv, { childList: true }); }
-      chkOwner(); addNvBtn();
+      addNvBtn();
     } catch (e) {}
   };
   window.addEventListener('load', () => { nvWatch(); setTimeout(nvWatch, 400); });
   setInterval(nvWatch, 1200);
   // yedek: menü başka yoldan açılsa da (başlık "Yönetim menüsü") buton eklenir
-  setInterval(() => { try { chkOwner(); const mf = document.getElementById('mf'), mt = document.getElementById('mt'); if (mf && mt && /Yönetim menüsü/.test(mt.textContent || '')) addBtn(); } catch (e) {} }, 700);
+  setInterval(() => { try { const mf = document.getElementById('mf'), mt = document.getElementById('mt'); if (mf && mt && /Yönetim menüsü/.test(mt.textContent || '')) addBtn(); } catch (e) {} }, 700);
 })();
