@@ -6077,8 +6077,8 @@ window.zPosXls = async () => {
         X('M33', r2(s10), TOT, 'SUM(M' + R0 + ':M' + RL + ')'); X('N33', r2(sk10), TOT, 'SUM(N' + R0 + ':N' + RL + ')');
         X('O33', r2(s20 + s10 - sk20 - sk10), TOT, 'SUM(O' + R0 + ':O' + RL + ')');
       } else ['K', 'L', 'M', 'N', 'O'].forEach(c => X(c + '33', '', TOT));
-      X('J41', 'CİRO İLE FARK', LB); ['L', 'M', 'N', 'O'].forEach(c => X(c + '41', '', TOT));
-      if (any) X('K41', r2(s20 + s10 - ct.ciro), TOT, 'K33+M33-L20'); else X('K41', '', TOT);
+      X('J41', 'KDV - Z NAKİT - Z KREDİ FARKI', LB); ['L', 'M', 'N', 'O'].forEach(c => X(c + '41', '', TOT));
+      if (any) X('K41', r2(s20 + s10 - tN - tK), TOT, 'K33+M33-D52-E52'); else X('K41', '', TOT);
     }
     ws['!ref'] = 'A1:O61';
     ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }, { s: { r: 20, c: 0 }, e: { r: 20, c: 3 } }].concat(kdM);
