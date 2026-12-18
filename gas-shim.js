@@ -13020,3 +13020,219 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   const last = () => { try { const e = document.getElementById('hmLoginIcons'); if (e && (e.parentNode !== document.body || e.nextElementSibling)) document.body.appendChild(e); } catch (x) {} };
   window.addEventListener('load', () => { last(); setTimeout(last, 500); setTimeout(last, 2000); setTimeout(last, 5000); });
 })();
+
+// ===== 📊 Yönetici Prim Tablosu · SADECE ANA YÖNETİCİ · Optimum ve Mavi Bahçe ayrı ayrı =====
+// Excel (YONETİCİ_PRİM_TABLOSU.xlsx) formülleri birebir uygulanır: SERVİS + MUTFAK puanları.
+// Kayıt: cfg/primtbl = { opt: {...}, mavi: {...}, t }   (sadece ana yönetici okur/yazar)
+API.getPrimTbl = async function (pin) {
+  own_(pin);
+  const d = await col('cfg').doc('primtbl').get();
+  return d.exists ? d.data() : {};
+};
+API.setPrimTbl = async function (data, pin) {
+  own_(pin);
+  const num = v => (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? null : Number(v);
+  const out = { t: Date.now() };
+  ['opt', 'mavi'].forEach(b => {
+    const src = (data && data[b]) || {}; out[b] = {};
+    ['s', 'm'].forEach(sd => {
+      const x = src[sd] || {}, o = { net: num(x.net), rows: {} };
+      Object.keys(x.rows || {}).slice(0, 20).forEach(k => {
+        const r = x.rows[k] || {};
+        o.rows[String(k).slice(0, 12)] = { w: num(r.w), h: num(r.h), g: num(r.g) };
+      });
+      out[b][sd] = o;
+    });
+  });
+  await col('cfg').doc('primtbl').set(out);
+  return 'ok';
+};
+
+(function () {
+  const EPS = 1e-9;
+  const ge = (a, b) => a >= b - EPS, le = (a, b) => a <= b + EPS, lt = (a, b) => a < b - EPS;
+  // anahtar, SERVİS adı, MUTFAK adı, tür (money|pct|num), eval yönü (hi: yüksek iyi, lo: düşük iyi)
+  const ROWS = [
+    ['brut', 'Brüt Satış', 'Brüt Satış', 'money', 'hi'],
+    ['kar', 'Karlılık', 'Karlılık', 'pct', 'hi'],
+    ['urun', 'Ürün Mal. Orn', 'Ürün Mal. Orn', 'pct', 'lo'],
+    ['isc', 'İşçilik Oranı', 'İşçilik Oranı', 'pct', 'lo'],
+    ['hij', 'Hijyen Servis', 'Hijyen Mutfak', 'num', 'hi'],
+    ['giz', 'Gizli Müşteri (H.Sabit)', 'Gizli Müşteri (H.Sabit)', 'num', 'hi'],
+    ['ops', 'Oprs Gid. Oranı', 'Oprs Gid. Oranı', 'pct', 'lo'],
+    ['sik', '*Şikayet Servis', '*Şikayet Mutfak', 'num', 'lo'],
+    ['turn', 'Turn Over (H.Sabit)', 'Turn Over (H.Sabit)', 'pct', 'lo'],
+    ['stok', 'Stok Farkı', 'Stok Farkı', 'pct', 'lo']
+  ];
+  // Excel'deki başlangıç değerleri: [önem, hedef, gerçek]
+  const DEF = {
+    s: { net: 12200000, rows: { brut: [.15, 14500000, 13750000], kar: [.05, .15, .12], urun: [.05, .27, .28], isc: [.15, .30, .29], hij: [.15, 90, 88], giz: [.15, 90, 93.5], ops: [.03, .05, .08], sik: [.15, 4, 3], turn: [.05, .08, .065], stok: [.07, .03, .03] } },
+    m: { net: 12200000, rows: { brut: [.05, 14500000, 13755000], kar: [.05, .15, .12], urun: [.10, .27, .28], isc: [.15, .30, .29], hij: [.20, 90, 71], giz: [.07, 90, 94], ops: [.03, .05, .05], sik: [.15, 4, 3], turn: [.05, .08, .065], stok: [.15, .03, .03] } }
+  };
+  const defSide = sd => { const o = { net: DEF[sd].net, rows: {} }; Object.keys(DEF[sd].rows).forEach(k => { const a = DEF[sd].rows[k]; o.rows[k] = { w: a[0], h: a[1], g: a[2] }; }); return o; };
+  const mergeSide = (sd, src) => {
+    const o = defSide(sd); if (!src) return o;
+    if (src.net !== undefined) o.net = src.net;
+    Object.keys(o.rows).forEach(k => { const r = src.rows && src.rows[k]; if (r) ['w', 'h', 'g'].forEach(f => { if (r[f] !== undefined) o.rows[k][f] = r[f]; }); });
+    return o;
+  };
+
+  // ---- Excel formülleri ----
+  const evalOf = (dir, h, g) => {
+    if (h === null || g === null) return null;
+    if (dir === 'hi') return h ? 1 - (h - g) / h : null;      // =1-(Hedef-Gerçek)/Hedef
+    return g ? 1 - (g - h) / g : null;                         // =1-(Gerçek-Hedef)/Gerçek
+  };
+  const pointsOf = (key, sd, w, h, g, e) => {
+    if (w === null || g === null || h === null) return null;
+    const need = e === null ? 0 : e;
+    let p = 0;
+    switch (key) {
+      case 'brut': case 'isc': case 'ops':
+        p = ge(need, 1) ? w : ge(need, .95) ? w * .75 : ge(need, .9) ? w * .5 : 0; break;
+      case 'kar':
+        p = ge(g, .2) ? w * 1.5 : ge(g, .15) ? w : ge(g, .1) ? w * .5 : 0; break;
+      case 'urun':
+        p = ge(need, 1) ? w : ge(need, .95) ? w * .5 : 0; break;
+      case 'hij': case 'giz':
+        p = ge(g, 95) ? w * 1.25 : ge(g, 90) ? w : ge(g, 85) ? w * .75 : ge(g, 80) ? w * .5 : ge(g, 75) ? 0 : ge(g, 70) ? w * -.25 : w * -.5; break;
+      case 'sik':
+        p = le(g, h) ? w : le(g, h + 2) ? w * .5 : 0; break;
+      case 'turn':
+        p = le(g, h) ? w : le(g, h + .01) ? w * .75 : le(g, h + .02) ? w * .5 : 0; break;
+      case 'stok':
+        p = sd === 's'
+          ? (le(g, .03) ? w : lt(g, .035) ? w * .75 : le(g, .04) ? w * .5 : 0)
+          : (le(g, .03) ? w : lt(g, .04) ? w * .75 : lt(g, .05) ? w * .5 : 0); break;
+    }
+    return p * 100;
+  };
+  const calcSide = (sd, S) => {
+    const out = { rows: {}, total: 0, wsum: 0 };
+    ROWS.forEach(r => {
+      const x = S.rows[r[0]], e = evalOf(r[4], x.h, x.g), p = pointsOf(r[0], sd, x.w, x.h, x.g, e);
+      out.rows[r[0]] = { e: e, p: p };
+      out.total += p || 0; out.wsum += x.w || 0;
+    });
+    out.max = S.net === null ? null : (S.net * 0.01) / 2;                     // Max. Tutar = (Net Satış*0,01)/2
+    out.ref = out.max === null ? null : (out.max / 1000) * (sd === 's' ? 0.8 : 0.65);   // Excel E16 / N16: 61*0,8 · 61*0,65
+    return out;
+  };
+  window.primCalc_ = calcSide;
+
+  // ---- Biçimleme ----
+  const nf = (n, d) => (n === null || n === undefined || !isFinite(n)) ? '–' : Number(n).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: d === undefined ? 2 : d });
+  const toIn = (v, type) => {
+    if (v === null || v === undefined) return '';
+    if (type === 'money') return nf(v, 0);
+    if (type === 'pct') return String(Number((v * 100).toFixed(4))).replace('.', ',');
+    return String(Number(v.toFixed(4))).replace('.', ',');
+  };
+  const fromIn = (s, type) => {
+    s = String(s || '').trim(); if (!s) return null;
+    if (type === 'money') s = s.replace(/\./g, '').replace(/\s/g, '');
+    s = s.replace(',', '.'); const n = Number(s); if (!isFinite(n)) return null;
+    return type === 'pct' ? n / 100 : n;
+  };
+  const E = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---- Ekran ----
+  let ST = null, TAB = 'opt';
+  const isOwner = () => !!(window.__ADM && window.__ADM.role === 'owner');
+  const css = '.ptb .ptc{border:1px solid rgba(148,163,184,.3);border-radius:14px;padding:10px;margin:0 0 12px;background:rgba(148,163,184,.07)}'
+    + '.ptb .pth{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;font-size:15px;margin:0 0 8px;gap:8px;flex-wrap:wrap}'
+    + '.ptb .pth small{font-weight:600;opacity:.8;font-size:12px}'
+    + '.ptb .ptw{overflow-x:auto;-webkit-overflow-scrolling:touch}'
+    + '.ptb table{border-collapse:collapse;width:100%;min-width:430px;font-size:12.5px}'
+    + '.ptb th{font-size:11px;opacity:.75;text-align:right;padding:4px 4px;font-weight:700;white-space:nowrap}'
+    + '.ptb th:first-child,.ptb td:first-child{text-align:left;position:sticky;left:0;background:#162033;z-index:1;min-width:104px;padding-right:6px}'
+    + '.ptb td{padding:3px 3px;border-top:1px solid rgba(148,163,184,.2);text-align:right;white-space:nowrap}'
+    + '.ptb td:first-child{font-weight:700;white-space:normal;color:#e5e7eb}'
+    + '.ptb input{width:74px;box-sizing:border-box;text-align:right;font-size:13px;padding:6px 5px;border-radius:8px;border:1px solid rgba(148,163,184,.4);background:rgba(255,255,255,.08);color:inherit}'
+    + '.ptb input.pw{width:50px}'
+    + '.ptb .pp{font-weight:800}.ptb .neg{color:#f87171}.ptb .pos{color:#4ade80}'
+    + '.ptb tfoot td{border-top:2px solid rgba(148,163,184,.45);font-weight:800;padding-top:7px}'
+    + '.ptb .ptn{font-size:11.5px;opacity:.75;line-height:1.45;margin:2px 0 10px}'
+    + '.ptb .ptt{display:flex;gap:8px;margin:0 0 10px}.ptb .ptt button{flex:1}';
+
+  const sideHtml = (sd, title) => {
+    const S = ST[TAB][sd], R = ROWS.map(r => {
+      const x = S.rows[r[0]];
+      return '<tr><td>' + E(sd === 's' ? r[1] : r[2]) + '</td>'
+        + '<td><input class="pw" inputmode="decimal" data-s="' + sd + '" data-k="' + r[0] + '" data-f="w" data-t="pct" value="' + toIn(x.w, 'pct') + '"></td>'
+        + '<td><input inputmode="decimal" data-s="' + sd + '" data-k="' + r[0] + '" data-f="h" data-t="' + r[3] + '" value="' + toIn(x.h, r[3]) + '"></td>'
+        + '<td><input inputmode="decimal" data-s="' + sd + '" data-k="' + r[0] + '" data-f="g" data-t="' + r[3] + '" value="' + toIn(x.g, r[3]) + '"></td>'
+        + '<td id="pe_' + sd + '_' + r[0] + '"></td><td class="pp" id="pp_' + sd + '_' + r[0] + '"></td></tr>';
+    }).join('');
+    return '<div class="ptc"><div class="pth"><span>' + title + '</span><small>Max. Tutar: <b id="pm_' + sd + '"></b></small></div>'
+      + '<div class="ptw"><table><thead><tr><th>Kriter</th><th>Önem %</th><th>Hedef</th><th>Gerçek</th><th>Eval.</th><th>Puan</th></tr></thead><tbody>' + R
+      + '<tr><td>Net Satış</td><td></td><td><input inputmode="decimal" data-s="' + sd + '" data-f="net" data-t="money" value="' + toIn(S.net, 'money') + '"></td><td></td><td></td><td></td></tr>'
+      + '</tbody><tfoot><tr><td>Toplam Puan</td><td id="pw_' + sd + '"></td><td></td><td></td><td></td><td id="pt_' + sd + '"></td></tr></tfoot></table></div>'
+      + '<div class="ptn" id="pr_' + sd + '"></div></div>';
+  };
+  const paint = () => {
+    ['s', 'm'].forEach(sd => {
+      const c = calcSide(sd, ST[TAB][sd]), set = (id, h, cls) => { const el = document.getElementById(id); if (el) { el.innerHTML = h; if (cls !== undefined) el.className = (el.className.replace(/\b(neg|pos)\b/g, '') + ' ' + cls).trim(); } };
+      ROWS.forEach(r => {
+        const x = c.rows[r[0]];
+        set('pe_' + sd + '_' + r[0], x.e === null ? '–' : nf(x.e * 100, 1) + '%');
+        set('pp_' + sd + '_' + r[0], x.p === null ? '–' : nf(x.p, 2), x.p !== null && x.p < 0 ? 'neg' : '');
+      });
+      set('pm_' + sd, c.max === null ? '–' : nf(c.max, 0) + ' ₺');
+      set('pw_' + sd, nf(c.wsum * 100, 1) + '%', Math.abs(c.wsum - 1) > 0.0005 ? 'neg' : '');
+      set('pt_' + sd, nf(c.total, 2), c.total < 0 ? 'neg' : 'pos');
+      set('pr_' + sd, 'Önem toplamı %100 olmalı' + (Math.abs(c.wsum - 1) > 0.0005 ? ' ⚠️ şu an %' + nf(c.wsum * 100, 1) : ' ✓') + ' · Ref. (Excel ' + (sd === 's' ? 'E16' : 'N16') + ' = Max. Tutar/1000 × ' + (sd === 's' ? '0,80' : '0,65') + '): <b>' + nf(c.ref, 2) + '</b>');
+    });
+  };
+  const draw = () => {
+    const mf = document.getElementById('mf'); if (!mf) return;
+    mf.innerHTML = '<div class="ptb"><style>' + css + '</style>'
+      + '<div class="ptt"><button class="a ' + (TAB === 'opt' ? 'an' : 'off') + '" onclick="primTab(\'opt\')">Optimum</button><button class="a ' + (TAB === 'mavi' ? 'an' : 'off') + '" onclick="primTab(\'mavi\')">Mavi Bahçe</button></div>'
+      + '<div class="ptn">🔒 Bu tablo sadece ana yöneticiye görünür. Hedef ve gerçek değerleri yazınca Eval. ve Puan Excel formülleriyle otomatik hesaplanır. Oranlar yüzde olarak yazılır (örn. %12 için 12).</div>'
+      + sideHtml('s', 'SERVİS · ' + (TAB === 'opt' ? 'Optimum' : 'Mavi Bahçe')) + sideHtml('m', 'MUTFAK · ' + (TAB === 'opt' ? 'Optimum' : 'Mavi Bahçe'))
+      + '<button class="a an" style="width:100%" onclick="primSave()">💾 Kaydet (Optimum + Mavi Bahçe)</button></div>';
+    const box = mf.querySelector('.ptb');
+    box.addEventListener('input', ev => {
+      const t = ev.target; if (!t || !t.dataset || !t.dataset.f) return;
+      const S = ST[TAB][t.dataset.s], v = fromIn(t.value, t.dataset.t);
+      if (t.dataset.f === 'net') S.net = v; else S.rows[t.dataset.k][t.dataset.f] = v;
+      paint();
+    });
+    paint();
+  };
+  window.primTab = t => { TAB = t === 'mavi' ? 'mavi' : 'opt'; draw(); };
+  window.primTblUI = function () {
+    if (!isOwner()) { try { msg('Bu tablo sadece ana yöneticiye açık'); } catch (e) {} return; }
+    TAB = (typeof B !== 'undefined' && B === 'mavi') ? 'mavi' : 'opt';
+    pop('📊 Yönetici Prim Tablosu', '<p class="sub">Yükleniyor…</p>', true);
+    $('mo').textContent = 'Kapat'; $('mc').style.display = 'none';
+    google.script.run
+      .withFailureHandler(e => { $('mf').innerHTML = '<p class="sub">' + esc(emsg(e)) + '</p>'; })
+      .withSuccessHandler(d => {
+        d = d || {}; ST = {};
+        ['opt', 'mavi'].forEach(b => { ST[b] = { s: mergeSide('s', d[b] && d[b].s), m: mergeSide('m', d[b] && d[b].m) }; });
+        draw();
+      })
+      .getPrimTbl(PIN);
+  };
+  window.primSave = function () {
+    if (!isOwner() || !ST) return;
+    google.script.run
+      .withFailureHandler(e => msg(emsg(e)))
+      .withSuccessHandler(() => msg('Prim tablosu kaydedildi ✅'))
+      .setPrimTbl(ST, PIN);
+  };
+
+  // ---- Yönetim menüsüne buton (sadece ana yönetici) ----
+  const addBtn = () => {
+    if (!isOwner()) return;
+    const mf = document.getElementById('mf'); if (!mf || mf.querySelector('.hmprim')) return;
+    mf.insertAdjacentHTML('afterbegin', '<div class="mgrp hmprim">PRİM</div><button class="mi hmprim" onclick="$(\'ov\').hidden=true;primTblUI()"><i>📊</i><span>Yönetici Prim Tablosu<small>Optimum · Mavi Bahçe ayrı ayrı</small></span></button>');
+  };
+  const hook = () => {
+    const f = window.admMenu; if (typeof f !== 'function' || f.__prim) return;
+    const w = function () { const r = f.apply(this, arguments); try { addBtn(); } catch (e) {} return r; };
+    w.__prim = 1; window.admMenu = w;
+  };
+  hook(); setInterval(hook, 2000);
+})();
