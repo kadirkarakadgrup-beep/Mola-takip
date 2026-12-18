@@ -13235,6 +13235,30 @@ API.setPrimTbl = async function (data, pin) {
     w.__prim = 1; window.admMenu = w;
   };
   hook(); setInterval(hook, 2000);
+  // ---- Ana ekran: 🚽 Tuvalet Kontrol butonunun hemen yanına "Prim Tablosu" butonu (sadece ana yönetici) ----
+  const addNvBtn = () => {
+    try {
+      const nv = document.getElementById('nv'); if (!nv) return;
+      const mine = nv.querySelector('[data-prim]');
+      if (!isOwner() || !(nv.classList.contains('ynv') || nv.classList.contains('pnv'))) { if (mine) mine.remove(); return; }
+      const tv = nv.querySelector('[data-tv]');
+      if (mine) { if (tv && tv.nextElementSibling !== mine) tv.insertAdjacentElement('afterend', mine); return; }
+      const b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('data-prim', '1'); b.setAttribute('onclick', 'primTblUI()');
+      b.innerHTML = '<i>📊</i>Prim Tablosu';
+      if (tv) tv.insertAdjacentElement('afterend', b); else nv.appendChild(b);
+    } catch (e) {}
+  };
+  let nvObs = null;
+  const nvWatch = () => {
+    try {
+      const nv = document.getElementById('nv');
+      if (nv && (!nvObs || nvObs.__el !== nv)) { if (nvObs) nvObs.disconnect(); nvObs = new MutationObserver(addNvBtn); nvObs.__el = nv; nvObs.observe(nv, { childList: true }); }
+      addNvBtn();
+    } catch (e) {}
+  };
+  window.addEventListener('load', () => { nvWatch(); setTimeout(nvWatch, 400); });
+  setInterval(nvWatch, 1200);
   // yedek: menü başka yoldan açılsa da (başlık "Yönetim menüsü") buton eklenir
   setInterval(() => { try { const mf = document.getElementById('mf'), mt = document.getElementById('mt'); if (mf && mt && /Yönetim menüsü/.test(mt.textContent || '')) addBtn(); } catch (e) {} }, 700);
 })();
