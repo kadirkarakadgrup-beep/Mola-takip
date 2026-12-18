@@ -13138,7 +13138,16 @@ API.setPrimTbl = async function (data, pin) {
 
   // ---- Ekran ----
   let ST = null, TAB = 'opt';
-  const isOwner = () => !!(window.__ADM && (window.__ADM.role === 'owner' || window.__ADM.name === 'Ana yönetici'));
+  // __ADM kayıtlı şifreyle otomatik girişte atanmıyor olabilir: o durumda rol sunucudan (adminInfo) sorulur
+  let OWN = null, OWNPIN = '';
+  const chkOwner = () => {
+    try {
+      if (typeof M === 'undefined' || M !== 'y' || typeof PIN === 'undefined' || !PIN) { OWN = null; OWNPIN = ''; return; }
+      if (OWNPIN === PIN) return; OWNPIN = PIN;
+      google.script.run.withFailureHandler(() => { OWN = false; }).withSuccessHandler(i => { OWN = !!(i && i.role === 'owner'); try { addNvBtn(); } catch (e) {} }).adminInfo(PIN);
+    } catch (e) {}
+  };
+  const isOwner = () => window.__ADM ? (window.__ADM.role === 'owner' || window.__ADM.name === 'Ana yönetici') : OWN === true;
   const css = '.ptb .ptc{border:1px solid rgba(148,163,184,.3);border-radius:14px;padding:10px;margin:0 0 12px;background:rgba(148,163,184,.07)}'
     + '.ptb .pth{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;font-size:15px;margin:0 0 8px;gap:8px;flex-wrap:wrap}'
     + '.ptb .pth small{font-weight:600;opacity:.8;font-size:12px}'
@@ -13254,11 +13263,11 @@ API.setPrimTbl = async function (data, pin) {
     try {
       const nv = document.getElementById('nv');
       if (nv && (!nvObs || nvObs.__el !== nv)) { if (nvObs) nvObs.disconnect(); nvObs = new MutationObserver(addNvBtn); nvObs.__el = nv; nvObs.observe(nv, { childList: true }); }
-      addNvBtn();
+      chkOwner(); addNvBtn();
     } catch (e) {}
   };
   window.addEventListener('load', () => { nvWatch(); setTimeout(nvWatch, 400); });
   setInterval(nvWatch, 1200);
   // yedek: menü başka yoldan açılsa da (başlık "Yönetim menüsü") buton eklenir
-  setInterval(() => { try { const mf = document.getElementById('mf'), mt = document.getElementById('mt'); if (mf && mt && /Yönetim menüsü/.test(mt.textContent || '')) addBtn(); } catch (e) {} }, 700);
+  setInterval(() => { try { chkOwner(); const mf = document.getElementById('mf'), mt = document.getElementById('mt'); if (mf && mt && /Yönetim menüsü/.test(mt.textContent || '')) addBtn(); } catch (e) {} }, 700);
 })();
