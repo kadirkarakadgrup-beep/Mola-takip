@@ -6038,8 +6038,8 @@ window.zPosXls = async () => {
       for (let r = 35; r <= 40; r++) if (!done[r]) { F('L' + r, 'K' + r + '/6', 0); F('N' + r, 'M' + r + '/11', 0); F('O' + r, 'K' + r + '+M' + r + '-L' + r + '-N' + r, 0); }   // boş POS satırı (şablonda formül var)
       S('J33', 'TOPLAM');
       F('K33', 'SUM(K35:K40)', s20); F('L33', 'SUM(L35:L40)', sk20); F('M33', 'SUM(M35:M40)', s10); F('N33', 'SUM(N35:N40)', sk10); F('O33', 'SUM(O35:O40)', s20 + s10 - sk20 - sk10);
-      S('J41', 'Z İLE KDV FARKI');   // KDV dahil toplam − (Z nakit + Z kredi − kredi/nakit fatura): e-faturalar KDV dökümüne yansımaz
-      F('O41', '(K33+M33)-(D52+E52-G52-H52)', r2((s20 + s10) - (tN + tK - tKf - tNf)));
+      S('J41', 'KDV - Z NAKİT - Z KREDİ FARKI');   // KDV dahil toplam − Z nakit − Z kredi
+      F('O41', 'K33+M33-D52-E52', r2((s20 + s10) - tN - tK));
     }
     // ---- YEMEK POS 54..61
     V('C54', 1); V('D54', 2); V('E54', 3); S('F54', 'YEMEK POS GENEL TOPLAM'); S('G54', 'FARK');
