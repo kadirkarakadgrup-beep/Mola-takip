@@ -13236,3 +13236,47 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   setInterval(fix, 800);
   window.addEventListener('load', fix);
 })();
+
+// ===== Personel kartı, düğmeler, şube seçimi, zil animasyonu =====
+(function () {
+  const css = [
+    '.pd .av{width:112px!important;height:112px!important;margin-left:auto!important;margin-right:auto!important;display:block!important;font-size:34px!important}',
+    'button.tab.on,.tab.on,#br button.on,#md button.on{background:#dc2626!important;background-image:none!important;color:#fff!important;border-color:#dc2626!important;box-shadow:0 4px 12px rgba(220,38,38,.45)!important}',
+    '.pd{position:relative}'
+  ].join('\n');
+  const st = document.createElement('style'); st.id = 'hmPd'; st.textContent = css; document.head.appendChild(st);
+  const fix = () => {
+    try {
+      // Ciro / Ortalama / Tip Box: sağ üstte, alt alta
+      const pf = document.querySelectorAll('.pfk');
+      if (pf.length) {
+        const pd = pf[0].closest('.pd') || pf[0].parentElement.parentElement;
+        let box = document.getElementById('hmRight');
+        if (!box || box.parentElement !== pd) {
+          if (box) box.remove();
+          box = document.createElement('div'); box.id = 'hmRight';
+          pd.appendChild(box);
+        }
+        Object.assign(box.style, { position: 'absolute', top: '12px', right: '12px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px', zIndex: '5', width: 'auto' });
+        const tip = document.getElementById('tipcard');
+        pf.forEach(e => { if (e.parentElement !== box) box.appendChild(e); });
+        if (tip && tip.parentElement !== box) box.appendChild(tip);
+        // pfk gruplarının eski boş kapsayıcısı kaldıysa gizle
+      }
+      // Molaya Çık ve Postan düğmeleri büyüt
+      document.querySelectorAll('button,div,span,a').forEach(el => {
+        const t = (el.textContent || '').trim();
+        if (el.children.length > 4) return;
+        if (t.indexOf('Molaya Çık') >= 0 && t.length < 30) { el.style.setProperty('font-size', '22px', 'important'); el.style.setProperty('padding', '22px 14px', 'important'); }
+        if (/^📍?\s*Postan/.test(t) && t.length < 80 && el.children.length <= 4) { el.style.setProperty('font-size', '18px', 'important'); el.style.setProperty('padding', '16px 12px', 'important'); }
+      });
+      // Zil (🔔) öğelerinde titreşim animasyonunu kapat
+      document.querySelectorAll('button,a,div,span').forEach(el => {
+        if (el.children.length <= 2 && (el.textContent || '').indexOf('🔔') >= 0) el.style.setProperty('animation', 'none', 'important');
+        if (el.className && typeof el.className === 'string' && /bell/i.test(el.className)) el.style.setProperty('animation', 'none', 'important');
+      });
+    } catch (e) {}
+  };
+  setInterval(fix, 800);
+  window.addEventListener('load', fix);
+})();
