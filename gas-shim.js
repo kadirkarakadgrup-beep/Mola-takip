@@ -13188,3 +13188,26 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   ].join('\n');
   document.head.appendChild(st);
 })();
+
+// ===== Altın temizleyici: tüm ekranlarda altın tonlu kenarlık/yazı/zemin siyah-kırmızı tonuna çevrilir =====
+(function () {
+  const rgbOf = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return m ? [+m[1], +m[2], +m[3]] : null; };
+  const isGold = c => { const v = rgbOf(c); if (!v) return false; const [r, g, b] = v; return r >= 170 && g >= 120 && b <= 180 && (r - g) <= 65 && (g - b) >= 25; };
+  const hasGoldGrad = s => /gradient/.test(s || '') && (s.match(/rgba?\([^)]*\)/g) || []).some(isGold);
+  const scrub = () => {
+    try {
+      document.querySelectorAll('body *').forEach(el => {
+        const cs = getComputedStyle(el), st = el.style;
+        ['borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor'].forEach(p => {
+          if (isGold(cs[p])) st.setProperty(p.replace(/([A-Z])/g, '-$1').toLowerCase(), '#3f1d1d', 'important');
+        });
+        if (isGold(cs.color)) st.setProperty('color', '#f5f5f5', 'important');
+        if (isGold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
+        if (hasGoldGrad(cs.backgroundImage)) st.setProperty('background-image', 'none', 'important');
+        if (hasGoldGrad(cs.borderImageSource) || (cs.borderImageSource && cs.borderImageSource !== 'none' && /gradient/.test(cs.borderImageSource))) st.setProperty('border-image', 'none', 'important');
+      });
+    } catch (e) {}
+  };
+  setInterval(scrub, 1200);
+  window.addEventListener('load', scrub);
+})();
