@@ -13211,3 +13211,28 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   setInterval(scrub, 1200);
   window.addEventListener('load', scrub);
 })();
+
+// ===== Hızlı İşlemler kutuları: beyaz zemin, koyu yazı (personel ekranı, ikinci görüntüdeki gibi) =====
+(function () {
+  const fix = () => {
+    try {
+      document.querySelectorAll('div,span,p,h3,h4,h5,b,strong').forEach(el => {
+        if (el.children.length || el.textContent.trim() !== 'Hızlı İşlemler') return;
+        const g = el.nextElementSibling;
+        if (!g) return;
+        Array.from(g.children).forEach(t => {
+          t.style.setProperty('background', '#ffffff', 'important');
+          t.style.setProperty('background-image', 'none', 'important');
+          t.style.setProperty('border', '1px solid #e5e7eb', 'important');
+          t.style.setProperty('box-shadow', '0 4px 10px rgba(0,0,0,.35)', 'important');
+          t.querySelectorAll('*').forEach(c => {
+            if (c.tagName !== 'IMG' && c.tagName !== 'svg') c.style.setProperty('color', '#111111', 'important');
+          });
+          t.style.setProperty('color', '#111111', 'important');
+        });
+      });
+    } catch (e) {}
+  };
+  setInterval(fix, 800);
+  window.addEventListener('load', fix);
+})();
