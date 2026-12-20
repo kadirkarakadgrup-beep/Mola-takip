@@ -13028,10 +13028,10 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== v110: altın başlık kaldırıldı (v81), giriş ekranı arka planı sayfa arka planıyla aynı =====
 (function () {
-  window.__VER = 'v122';
+  window.__VER = 'v123';
   const strip = () => { const e = document.getElementById('v81hdr'); if (e) e.remove(); };
   strip(); setInterval(strip, 800);
-  const setV = () => { const v = document.querySelector('.vt'); if (v && v.textContent !== 'v122') v.textContent = 'v122'; };
+  const setV = () => { const v = document.querySelector('.vt'); if (v && v.textContent !== 'v123') v.textContent = 'v123'; };
   setV(); setInterval(setV, 1000);
 })();
 
@@ -13222,7 +13222,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
           if (isGold(cs[p])) st.setProperty(p.replace(/([A-Z])/g, '-$1').toLowerCase(), '#3f1d1d', 'important');
         });
         if (isGold(cs.color)) st.setProperty('color', '#f5f5f5', 'important');
-        if (!keep) {
+        if (!keep && !el.dataset.hmw) {
           if (isGold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
           if (hasGoldGrad(cs.backgroundImage)) st.setProperty('background-image', 'linear-gradient(180deg,#151515,#0b0b0b)', 'important');
           if (cs.borderImageSource && cs.borderImageSource !== 'none' && /gradient/.test(cs.borderImageSource)) st.setProperty('border-image', 'none', 'important');
@@ -13314,4 +13314,33 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     '#br button.tab.on,#md button.tab.on,.tab.on{background:linear-gradient(180deg,rgba(248,113,113,.95),rgba(185,28,28,.95))!important;color:#fff!important;border:1px solid rgba(255,255,255,.35)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 16px rgba(220,38,38,.5)!important}'
   ].join('\n');
   document.head.appendChild(st);
+})();
+
+
+// ===== Ana sayfa kutuları (Personel Listesi, Günsonu, Servis...): beyaz, koyu yazı; personel ve yönetici ekranında aynı =====
+(function () {
+  const LABELS = ['Personel Listesi', 'Moladakiler', 'Günsonu', 'Servis', 'Bar', 'Primler', 'Ciro / Ortalama', 'GM Raporu', 'Adisyon Bul', 'Masraf', 'Fatura', 'Yönetici Prim', 'Tuvalet Kontrol', 'Rezerve', 'Rapor Yükle', 'Fatura Yükle', 'Google QR', 'Videolar', 'Hijyen Belgesi', 'Haftalık Posta', 'Ortalama / Ciro', '86 · Biten Ürünler', 'Kasaföy', 'Ortalama / Ciro', 'Haftalık Şhift', 'Bildirim kodum', 'Profil Değiştir'];
+  const has = el => { const t = (el.textContent || '').trim(); return t.length > 0 && t.length < 60 && LABELS.some(l => t.indexOf(l) >= 0); };
+  const fix = () => {
+    try {
+      document.querySelectorAll('body *').forEach(P => {
+        if (P.children.length < 3 || P.children.length > 30) return;
+        const kids = Array.from(P.children).filter(has);
+        if (kids.length < 3) return;
+        kids.forEach(t => {
+          if (t.dataset.hmw) return;
+          t.dataset.hmw = '1';
+          t.style.setProperty('background', '#ffffff', 'important');
+          t.style.setProperty('background-image', 'none', 'important');
+          t.style.setProperty('border', '1px solid #e5e7eb', 'important');
+          t.style.setProperty('border-image', 'none', 'important');
+          t.style.setProperty('box-shadow', '0 4px 10px rgba(0,0,0,.35)', 'important');
+          t.style.setProperty('color', '#111827', 'important');
+        });
+        kids.forEach(t => t.querySelectorAll('*').forEach(c => { if (c.tagName !== 'IMG' && c.tagName !== 'svg') c.style.setProperty('color', '#111827', 'important'); }));
+      });
+    } catch (e) {}
+  };
+  setInterval(fix, 800);
+  window.addEventListener('load', fix);
 })();
