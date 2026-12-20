@@ -13028,10 +13028,10 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== v110: altın başlık kaldırıldı (v81), giriş ekranı arka planı sayfa arka planıyla aynı =====
 (function () {
-  window.__VER = 'v123';
+  window.__VER = 'v125';
   const strip = () => { const e = document.getElementById('v81hdr'); if (e) e.remove(); };
   strip(); setInterval(strip, 800);
-  const setV = () => { const v = document.querySelector('.vt'); if (v && v.textContent !== 'v123') v.textContent = 'v123'; };
+  const setV = () => { const v = document.querySelector('.vt'); if (v && v.textContent !== 'v125') v.textContent = 'v125'; };
   setV(); setInterval(setV, 1000);
 })();
 
@@ -13343,4 +13343,87 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   };
   setInterval(fix, 800);
   window.addEventListener('load', fix);
+})();
+
+// ===== v124: Personel kartı (profil resmi büyük, Ciro/Ortalama/Tip Box yukarıda ve büyük); altın temizleyici titreşimsiz =====
+(function () {
+  const HELLO = /^(İyi geceler!|Günaydın!|İyi akşamlar!|İyi günler!|Merhaba)/i;
+  const card = () => {
+    const els = document.querySelectorAll('body *');
+    for (const el of els) {
+      if (el.children.length === 0 && HELLO.test((el.textContent || '').trim())) return el.closest('.pd') || el.parentElement.parentElement;
+    }
+    return null;
+  };
+  const layout = () => {
+    try {
+      const c = card();
+      if (c) {
+        const img = c.querySelector('img');
+        if (img && img.width < 200) {
+          img.style.setProperty('width', '124px', 'important');
+          img.style.setProperty('height', '124px', 'important');
+          img.style.setProperty('margin', '0 auto', 'important');
+          img.style.setProperty('display', 'block', 'important');
+          img.style.setProperty('object-fit', 'cover', 'important');
+        }
+        const box = document.getElementById('hmRight');
+        if (box) {
+          box.style.setProperty('top', '2px', 'important');
+          box.style.setProperty('right', '8px', 'important');
+          box.style.setProperty('zoom', '1.18', 'important');
+        }
+      }
+    } catch (e) {}
+  };
+  // Altın temizleyici: yeni çizilen öğelerde hemen çalışsın (yanıp sönme olmasın)
+  let t = 0;
+  const kick = () => { clearTimeout(t); t = setTimeout(() => { try { layout(); } catch (e) {} }, 60); };
+  new MutationObserver(kick).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(layout, 700);
+  window.addEventListener('load', layout);
+})();
+
+// ===== v125: Altın rengi tamamen kaldırıldı (kenarlık, yazı, gölge, zemin); Haftalık Şhift 08:00 hücreleri sarı =====
+(function () {
+  const rgb = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return m ? [+m[1], +m[2], +m[3]] : null; };
+  const gold = c => { const v = rgb(c); if (!v) return false; const [r, g, b] = v; return r >= 150 && g >= 100 && b <= 200 && r >= g && g >= b && (r - g) <= 90 && (g - b) >= 20; };
+  const dark = c => { const v = rgb(c); return v && v[0] < 40 && v[1] < 40 && v[2] < 40; };
+  const SHIFT = { 8: '#ffff00', 10: '#ffc000', 12: '#00ffff', 14: '#92d050', 16: '#00b050' };
+  const killGold = () => {
+    try {
+      document.querySelectorAll('body *').forEach(el => {
+        const cs = getComputedStyle(el), st = el.style;
+        ['borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'outlineColor'].forEach(p => {
+          if (gold(cs[p])) st.setProperty(p.replace(/([A-Z])/g, '-$1').toLowerCase(), '#2a2a2a', 'important');
+        });
+        if (gold(cs.color)) st.setProperty('color', '#f5f5f5', 'important');
+        if (cs.boxShadow && cs.boxShadow !== 'none' && (cs.boxShadow.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('box-shadow', '0 4px 10px rgba(0,0,0,.35)', 'important');
+        if (cs.textShadow && cs.textShadow !== 'none' && (cs.textShadow.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('text-shadow', 'none', 'important');
+        if (!el.dataset.hmw && gold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
+        if (!el.dataset.hmw && /gradient/.test(cs.backgroundImage) && (cs.backgroundImage.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('background-image', 'linear-gradient(180deg,#151515,#0b0b0b)', 'important');
+      });
+      // Haftalık Şhift tablosu: 08:00 (ve siyah kalan) hücreler sarı
+      document.querySelectorAll('table.xl td').forEach(td => {
+        const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(td.textContent || '');
+        const first = td.querySelector('b') ? td.querySelector('b').textContent.trim() : '';
+        const mm = /^(\d{1,2}):/.exec(first || (td.textContent || '').trim());
+        const h = mm ? +mm[1] : null;
+        if (h == null) return;
+        const bg = getComputedStyle(td).backgroundColor;
+        if (h === 8 || dark(bg)) {
+          const col = SHIFT[h] || '#ffff00';
+          td.dataset.hmw = '1';
+          td.style.setProperty('background', col, 'important');
+          td.style.setProperty('color', '#111827', 'important');
+          td.querySelectorAll('*').forEach(c => c.style.setProperty('color', '#111827', 'important'));
+        }
+      });
+    } catch (e) {}
+  };
+  let t = 0;
+  const kick = () => { clearTimeout(t); t = setTimeout(killGold, 60); };
+  new MutationObserver(kick).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(killGold, 600);
+  window.addEventListener('load', killGold);
 })();
