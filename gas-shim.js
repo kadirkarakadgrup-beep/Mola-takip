@@ -13035,23 +13035,21 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   setV(); setInterval(setV, 1000);
 })();
 
-// ===== v84: Yönetici Prim Tablosu (Excel "YONETİCİ PRİM TABLOSU" formüllerine birebir) =====
+// ===== v85: Yönetici Prim Tablosu (sadece Servis) + pay dağıtımı =====
 (function () {
   const PR_ROWS = [
     { r: 4, k: 'std', ev: 1 }, { r: 5, k: 'kar', ev: 1 }, { r: 6, k: 'two', ev: 0 }, { r: 7, k: 'std', ev: 0 },
     { r: 8, k: 'hyg', ev: 1 }, { r: 9, k: 'hyg', ev: 1 }, { r: 10, k: 'std', ev: 0 }, { r: 11, k: 'sik', ev: 0 },
     { r: 12, k: 'tov', ev: 0 }, { r: 13, k: 'stk', ev: 0 }
   ];
-  const NM = {
-    sv: { 4: 'Brüt Satış', 5: 'Karlılık', 6: 'Ürün Mal. Orn', 7: 'İŞÇİLİK ORANI', 8: 'Hijyen Servis', 9: 'Gizli Müşteri (H.Sabit)', 10: 'Oprs Gid. Oranı', 11: '*Şikayet Servis', 12: 'Turn Over (H.Sabit)', 13: 'Stok Farkı' },
-    mt: { 4: 'Brüt Satış', 5: 'Karlılık', 6: 'Ürün Mal. Orn', 7: 'İŞÇİLİK ORANI', 8: 'Hijyen Mutfak', 9: 'Gizli Müşteri (H.Sabit)', 10: 'Oprs Gid. Oranı', 11: '*Şikayet Mutfak', 12: 'Turn Over (H.Sabit)', 13: 'Stok Farkı' }
-  };
-  // [ağırlık, hedef, gerçek] — Excel'deki varsayılan değerler (SERVİS: B/C/D, MUTFAK: J/K/L)
-  const DEF = {
-    sv: { 4: [0.15, 14500000, 13750000], 5: [0.05, 0.15, 0.12], 6: [0.05, 0.27, 0.28], 7: [0.15, 0.3, 0.29], 8: [0.15, 90, 88], 9: [0.15, 90, 93.5], 10: [0.03, 0.05, 0.08], 11: [0.15, 4, 3], 12: [0.05, 0.08, 0.065], 13: [0.07, 0.03, 0.03] },
-    mt: { 4: [0.05, 14500000, 13755000], 5: [0.05, 0.15, 0.12], 6: [0.1, 0.27, 0.28], 7: [0.15, 0.3, 0.29], 8: [0.2, 90, 71], 9: [0.07, 90, 94], 10: [0.03, 0.05, 0.05], 11: [0.15, 4, 3], 12: [0.05, 0.08, 0.065], 13: [0.15, 0.03, 0.03] },
-    netS: 12200000, netM: 12200000
-  };
+  const NM = { 4: 'Brüt Satış', 5: 'Karlılık', 6: 'Ürün Mal. Orn', 7: 'İŞÇİLİK ORANI', 8: 'Hijyen Servis', 9: 'Gizli Müşteri (H.Sabit)', 10: 'Oprs Gid. Oranı', 11: '*Şikayet Servis', 12: 'Turn Over (H.Sabit)', 13: 'Stok Farkı' };
+  // [ağırlık, hedef, gerçek]
+  const DEF_SV = { 4: [0.15, 14500000, 13750000], 5: [0.05, 0.15, 0.12], 6: [0.05, 0.27, 0.28], 7: [0.15, 0.3, 0.29], 8: [0.15, 90, 88], 9: [0.15, 90, 93.5], 10: [0.03, 0.05, 0.08], 11: [0.15, 4, 3], 12: [0.05, 0.08, 0.065], 13: [0.07, 0.03, 0.03] };
+  const NETS = 12200000;
+  const ESIK = 72.5;
+  // Pay tablosu: [anahtar, unvan, pay]
+  const ROLES = [['isletme', 'İşletme Müdürü', 8], ['yardimci', 'Müdür Yardımcısı', 5], ['junior', 'Junior Müdür', 3], ['bar', 'Bar Chefi', 2]];
+
   const hyg = (v, w) => v >= 95 ? w * 1.25 : v >= 90 ? w : v >= 85 ? w * 0.75 : v >= 80 ? w * 0.5 : v >= 75 ? 0 : v >= 70 ? w * -0.25 : w * -0.5;
   const pts = (k, w, t, d, e, sec) => {
     switch (k) {
@@ -13061,63 +13059,84 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
       case 'hyg': return hyg(d, w);
       case 'sik': return d <= t ? w : d <= t + 2 ? w * 0.5 : 0;
       case 'tov': return d <= t ? w : d <= t + 0.01 ? w * 0.75 : d <= t + 0.02 ? w * 0.5 : 0;
-      case 'stk': return sec == 'sv' ? (d <= 0.03 ? w : d < 0.035 ? w * 0.75 : d <= 0.04 ? w * 0.5 : 0) : (d <= 0.03 ? w : d < 0.04 ? w * 0.75 : d < 0.05 ? w * 0.5 : 0);
+      case 'stk': return d <= 0.03 ? w : d < 0.035 ? w * 0.75 : d <= 0.04 ? w * 0.5 : 0;
     }
     return 0;
   };
   const evalOf = (ev, t, d) => ev ? (t ? 1 - (t - d) / t : 0) : (d ? 1 - (d - t) / d : 0);
   const calc = D => {
-    const o = { sv: {}, mt: {}, tot: { sv: 0, mt: 0 }, w: { sv: 0, mt: 0 } };
-    ['sv', 'mt'].forEach(s => PR_ROWS.forEach(R => {
-      const x = D[s][R.r] || [0, 0, 0], w = x[0], t = x[1], d = x[2];
-      const e = evalOf(R.ev, t, d), p = pts(R.k, w, t, d, e, s) * 100;
-      o[s][R.r] = { e: e, p: p }; o.tot[s] += p; o.w[s] += w;
-    }));
+    const o = { rows: {}, tot: 0, w: 0 };
+    PR_ROWS.forEach(R => {
+      const x = D.sv[R.r] || [0, 0, 0], w = x[0], t = x[1], d = x[2];
+      const e = evalOf(R.ev, t, d), p = pts(R.k, w, t, d, e) * 100;
+      o.rows[R.r] = { e: e, p: p }; o.tot += p; o.w += w;
+    });
     return o;
   };
   const clone = o => JSON.parse(JSON.stringify(o));
   const merge = saved => {
-    const base = clone(DEF);
+    const base = { sv: clone(DEF_SV), netS: NETS, roles: {}, havuz: null };
+    ROLES.forEach(r => { base.roles[r[0]] = true; });
     if (saved && saved.sv) {
-      ['sv', 'mt'].forEach(s => PR_ROWS.forEach(R => { const x = saved[s] && saved[s][R.r]; if (x) base[s][R.r] = x.map(Number); }));
-      if (saved.netS != null) base.netS = Number(saved.netS);
-      if (saved.netM != null) base.netM = Number(saved.netM);
+      PR_ROWS.forEach(R => { const x = saved.sv[R.r]; if (x) base.sv[R.r] = x.map(Number); });
     }
+    if (saved && saved.netS != null) base.netS = Number(saved.netS);
+    if (saved && saved.roles) ROLES.forEach(r => { if (saved.roles[r[0]] != null) base.roles[r[0]] = !!saved.roles[r[0]]; });
+    if (saved && saved.havuz != null) base.havuz = Number(saved.havuz);
     return base;
   };
   const gv = id => { const e = document.getElementById(id); return e ? (parseFloat(e.value) || 0) : 0; };
+  const gc = id => { const e = document.getElementById(id); return e ? !!e.checked : false; };
   const read = () => {
-    const D = { sv: {}, mt: {}, netS: gv('pr_nets'), netM: gv('pr_netm') };
-    ['sv', 'mt'].forEach(s => PR_ROWS.forEach(R => { D[s][R.r] = [0, 1, 2].map(i => gv('pr_' + s + '_' + R.r + '_' + i)); }));
+    const D = { sv: {}, netS: gv('pr_nets'), roles: {}, havuz: gv('pr_havuz') };
+    PR_ROWS.forEach(R => { D.sv[R.r] = [0, 1, 2].map(i => gv('pr_sv_' + R.r + '_' + i)); });
+    ROLES.forEach(r => { D.roles[r[0]] = gc('pr_role_' + r[0]); });
     return D;
   };
   const fmt = n => Number(n).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const setT = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-  window.prLive = () => {
-    const D = read(), C = calc(D);
-    ['sv', 'mt'].forEach(s => {
-      PR_ROWS.forEach(R => { setT('pr_e_' + s + '_' + R.r, (C[s][R.r].e * 100).toFixed(1) + '%'); setT('pr_p_' + s + '_' + R.r, C[s][R.r].p.toFixed(2)); });
-      setT('pr_pt_' + s, C.tot[s].toFixed(2)); setT('pr_wt_' + s, C.w[s].toFixed(2));
+  // Ödenecek tutar ve paylar
+  const pay = D => {
+    const C = calc(D), hedefTutar = D.havuz || (D.netS * 0.01 / 2);
+    const oran = Math.min(Math.max(C.tot, 0), 100) / 100;   // ödeme = havuz × yüzde (eşik yok, en fazla %100)
+    const gecti = C.tot > 0;
+    const odenecek = hedefTutar * oran;
+    const aktif = ROLES.filter(r => D.roles[r[0]]);
+    const toplamPay = aktif.reduce((a, r) => a + r[2], 0);
+    const rows = ROLES.map(r => {
+      const on = !!D.roles[r[0]];
+      return { key: r[0], unvan: r[1], pay: r[2], on: on, tutar: on && toplamPay ? odenecek * r[2] / toplamPay : 0 };
     });
-    setT('pr_max_sv', fmt(D.netS * 0.01 / 2)); setT('pr_max_mt', fmt(D.netM * 0.01 / 2));
+    return { C: C, gecti: gecti, hedef: hedefTutar, odenecek: odenecek, rows: rows };
   };
-  const inp = (s, r, i, v) => `<td><input type="number" step="any" id="pr_${s}_${r}_${i}" value="${v}" oninput="prLive()" style="width:82px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#111"></td>`;
-  const sec = (s, title, D, C, netId, net) => {
-    const rows = PR_ROWS.map(R => {
-      const x = D[s][R.r] || [0, 0, 0], c = C[s][R.r];
-      return `<tr><td class="l">${esc(NM[s][R.r])}</td>${inp(s, R.r, 0, x[0])}${inp(s, R.r, 1, x[1])}${inp(s, R.r, 2, x[2])}<td id="pr_e_${s}_${R.r}">${(c.e * 100).toFixed(1)}%</td><td id="pr_p_${s}_${R.r}" class="r g">${c.p.toFixed(2)}</td></tr>`;
-    }).join('');
-    return `<div class="sec" style="margin:14px 2px 6px">${title}</div><div style="overflow:auto"><table class="xl xl2"><tr><th class="l">Kriter</th><th>Ağırlık</th><th>Hedef</th><th>Gerçek</th><th>Eval.</th><th>Puan</th></tr>${rows}
-    <tr><td class="l">Net Satış</td><td></td><td><input type="number" step="any" id="${netId}" value="${net}" oninput="prLive()" style="width:110px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#111"></td><td></td><td></td><td></td></tr>
-    <tr><td class="l">Max. Tutar (Brüt Satış)</td><td colspan="5" class="r" id="pr_max_${s}">${fmt(net * 0.01 / 2)}</td></tr>
-    <tr class="tot"><td class="l">TOPLAM</td><td id="pr_wt_${s}">${C.w[s].toFixed(2)}</td><td></td><td></td><td></td><td id="pr_pt_${s}">${C.tot[s].toFixed(2)}</td></tr></table></div>`;
+  window.prLive = () => {
+    const D = read(), P = pay(D);
+    PR_ROWS.forEach(R => { setT('pr_e_sv_' + R.r, (P.C.rows[R.r].e * 100).toFixed(1) + '%'); setT('pr_p_sv_' + R.r, P.C.rows[R.r].p.toFixed(2)); });
+    setT('pr_pt', P.C.tot.toFixed(2)); setT('pr_wt', P.C.w.toFixed(2));
+    setT('pr_max', fmt(D.netS * 0.01 / 2));
+    setT('pr_durum', '🎯 Tutturulan: %' + P.C.tot.toFixed(2) + ' → ödeme: ' + fmt(P.odenecek) + ' TL');
+    setT('pr_odenecek', fmt(P.odenecek));
+    P.rows.forEach(r => setT('pr_tutar_' + r.key, r.on ? fmt(r.tutar) + ' TL' : '—'));
   };
+  const inp = (r, i, v) => `<td><input type="number" step="any" id="pr_sv_${r}_${i}" value="${v}" oninput="prLive()" style="width:82px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#111"></td>`;
   const html = (br, D) => {
-    const C = calc(D), tabs = window.__prBoth
-      ? '<div class="top" style="margin-bottom:10px">' + ['opt', 'mavi'].map(k => `<button class="tab ${k == br ? 'on' : ''}" onclick="prTab('${k}')">${k == 'opt' ? 'Optimum' : 'Mavi Bahçe'}</button>`).join('') + '</div>'
-      : '';
-    return tabs + `<div style="font-weight:800;margin-bottom:6px">${br == 'mavi' ? 'Mavi Bahçe' : 'Optimum'} · Yönetici Prim</div>`
-      + sec('sv', 'SERVİS', D, C, 'pr_nets', D.netS) + sec('mt', 'MUTFAK', D, C, 'pr_netm', D.netM)
+    const P = pay(D), both = window.__prBoth;
+    const tabs = both ? '<div class="top" style="margin-bottom:10px">' + ['opt', 'mavi'].map(k => `<button class="tab ${k == br ? 'on' : ''}" onclick="prTab('${k}')">${k == 'opt' ? 'Optimum' : 'Mavi Bahçe'}</button>`).join('') + '</div>' : '';
+    const rows = PR_ROWS.map(R => {
+      const x = D.sv[R.r] || [0, 0, 0], c = P.C.rows[R.r];
+      return `<tr><td class="l">${esc(NM[R.r])}</td>${inp(R.r, 0, x[0])}${inp(R.r, 1, x[1])}${inp(R.r, 2, x[2])}<td id="pr_e_sv_${R.r}">${(c.e * 100).toFixed(1)}%</td><td id="pr_p_sv_${R.r}" class="r g">${c.p.toFixed(2)}</td></tr>`;
+    }).join('');
+    const roles = P.rows.map(r => `<tr><td class="l"><label><input type="checkbox" id="pr_role_${r.key}" ${r.on ? 'checked' : ''} onchange="prLive()"> ${esc(r.unvan)}</label></td><td>${r.pay}</td><td id="pr_tutar_${r.key}" class="r g">${r.on ? fmt(r.tutar) + ' TL' : '—'}</td></tr>`).join('');
+    return tabs
+      + `<div style="font-weight:800;margin-bottom:6px">${br == 'mavi' ? 'Mavi Bahçe' : 'Optimum'} · Yönetici Prim (Servis)</div>`
+      + `<div style="overflow:auto"><table class="xl xl2"><tr><th class="l">Kriter</th><th>Ağırlık</th><th>Hedef</th><th>Gerçek</th><th>Eval.</th><th>Puan</th></tr>${rows}
+        <tr class="tot"><td class="l">TOPLAM</td><td id="pr_wt">${P.C.w.toFixed(2)}</td><td></td><td></td><td></td><td id="pr_pt">${P.C.tot.toFixed(2)}</td></tr></table></div>`
+      + `<div style="overflow:auto;margin-top:10px"><table class="xl xl2"><tr><th class="l">Net Satış</th><th>Değer</th></tr><tr><td class="l">Net Satış</td><td><input type="number" step="any" id="pr_nets" value="${D.netS}" oninput="prLive()" style="width:130px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#111"></td></tr>
+        <tr><td class="l">Max. Tutar (Brüt Satış)</td><td id="pr_max" class="r">${fmt(D.netS * 0.01 / 2)}</td></tr>
+        <tr><td class="l">Hak edilen tutar (havuz)</td><td><input type="number" step="any" id="pr_havuz" value="${D.havuz != null ? D.havuz : (D.netS * 0.01 / 2)}" oninput="prLive()" style="width:130px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#111"></td></tr></table></div>`
+      + `<div id="pr_durum" style="font-weight:800;margin:12px 0 4px">🎯 Tutturulan: %${P.C.tot.toFixed(2)} → ödeme: ${fmt(P.odenecek)} TL</div>`
+      + `<div style="overflow:auto"><table class="xl xl2"><tr><th class="l">Pay Sahibi (seçili olanlar)</th><th>Pay</th><th>Tutar</th></tr>${roles}
+        <tr class="tot"><td class="l">Ödenecek toplam</td><td></td><td id="pr_odenecek" class="r">${fmt(P.odenecek)}</td></tr></table></div>`
       + `<button class="a" style="width:100%;margin-top:12px" onclick="prSave()">💾 Kaydet</button>`;
   };
   const open = async () => {
@@ -13142,7 +13161,6 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     catch (e) { msg(emsg(e)); }
   };
 })();
-
 // ===== Siyah tema (yalnızca yönetici ana sayfası): personel ekranı etkilenmez =====
 (function () {
   const st = document.createElement('style');
@@ -13202,8 +13220,6 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
           if (isGold(cs[p])) st.setProperty(p.replace(/([A-Z])/g, '-$1').toLowerCase(), '#3f1d1d', 'important');
         });
         if (isGold(cs.color)) st.setProperty('color', '#f5f5f5', 'important');
-        if (isGold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
-        if (hasGoldGrad(cs.backgroundImage)) st.setProperty('background-image', 'none', 'important');
         if (hasGoldGrad(cs.borderImageSource) || (cs.borderImageSource && cs.borderImageSource !== 'none' && /gradient/.test(cs.borderImageSource))) st.setProperty('border-image', 'none', 'important');
       });
     } catch (e) {}
@@ -13279,4 +13295,17 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   };
   setInterval(fix, 800);
   window.addEventListener('load', fix);
+})();
+
+// ===== Düğmeler: beyaz, cam (kristal) görünüm; seçili sekmeler kırmızı =====
+(function () {
+  const st = document.createElement('style');
+  st.id = 'hmGlass';
+  st.textContent = [
+    '#tools button.a:not(.end):not(.off):not(.x),#list button.a:not(.end):not(.off):not(.x):not(.mola),.btns button.a:not(.end):not(.off):not(.x):not(.mola){background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(226,232,240,.92))!important;color:#111827!important;border:1px solid rgba(255,255,255,.9)!important;box-shadow:inset 0 1px 0 #fff,0 6px 14px rgba(0,0,0,.35)!important;backdrop-filter:blur(6px)}',
+    '#tools button.a:not(.end):not(.off):not(.x) *,#list button.a:not(.end):not(.off):not(.x) *{color:#111827!important}',
+    '#br button.tab,#md button.tab{background:rgba(255,255,255,.08)!important;color:#e5e7eb!important;border:1px solid rgba(255,255,255,.18)!important;backdrop-filter:blur(6px)}',
+    '#br button.tab.on,#md button.tab.on,.tab.on{background:linear-gradient(180deg,rgba(248,113,113,.95),rgba(185,28,28,.95))!important;color:#fff!important;border:1px solid rgba(255,255,255,.35)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 16px rgba(220,38,38,.5)!important}'
+  ].join('\n');
+  document.head.appendChild(st);
 })();
