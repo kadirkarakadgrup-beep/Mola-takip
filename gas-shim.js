@@ -13028,10 +13028,10 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== v110: altın başlık kaldırıldı (v81), giriş ekranı arka planı sayfa arka planıyla aynı =====
 (function () {
-  window.__VER = 'v121';
+  window.__VER = 'v122';
   const strip = () => { const e = document.getElementById('v81hdr'); if (e) e.remove(); };
   strip(); setInterval(strip, 800);
-  const setV = () => { const v = document.querySelector('.vt'); if (v && v.textContent !== 'v121') v.textContent = 'v121'; };
+  const setV = () => { const v = document.querySelector('.vt'); if (v && v.textContent !== 'v122') v.textContent = 'v122'; };
   setV(); setInterval(setV, 1000);
 })();
 
@@ -13216,11 +13216,17 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     try {
       document.querySelectorAll('body *').forEach(el => {
         const cs = getComputedStyle(el), st = el.style;
+        // aksiyon düğmeleri (yeşil/kırmızı/beyaz) ve seçili sekmeler dokunulmaz
+        const keep = el.closest && el.closest('.a,.end,.off,.mola,.x,#tools,#br,#md,.tab.on');
         ['borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor'].forEach(p => {
           if (isGold(cs[p])) st.setProperty(p.replace(/([A-Z])/g, '-$1').toLowerCase(), '#3f1d1d', 'important');
         });
         if (isGold(cs.color)) st.setProperty('color', '#f5f5f5', 'important');
-        if (hasGoldGrad(cs.borderImageSource) || (cs.borderImageSource && cs.borderImageSource !== 'none' && /gradient/.test(cs.borderImageSource))) st.setProperty('border-image', 'none', 'important');
+        if (!keep) {
+          if (isGold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
+          if (hasGoldGrad(cs.backgroundImage)) st.setProperty('background-image', 'linear-gradient(180deg,#151515,#0b0b0b)', 'important');
+          if (cs.borderImageSource && cs.borderImageSource !== 'none' && /gradient/.test(cs.borderImageSource)) st.setProperty('border-image', 'none', 'important');
+        }
       });
     } catch (e) {}
   };
