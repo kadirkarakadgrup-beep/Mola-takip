@@ -13454,7 +13454,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     var cs = getComputedStyle(el), v = own(cs);
     var field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/checkbox|radio|range|color|file/.test(el.type);
     // açık/gri-beyaz kutular -> koyu kristal (renkli düğmelere dokunmaz)
-    if (field || (v && Math.min(v[0], v[1], v[2]) > 200 && el.offsetWidth > 40 && el.offsetHeight > 22)) {
+    if (!el.closest('button,[onclick],.st,.admhi') && (field || (v && Math.min(v[0], v[1], v[2]) > 200 && el.offsetWidth > 40 && el.offsetHeight > 22))) {
       set(el, 'background', '#17191f'); set(el, 'border-color', 'rgba(255,255,255,.2)'); set(el, 'color', '#f5f7fa');
       if (field) set(el, 'color-scheme', 'dark');
     }
@@ -13480,4 +13480,22 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     [1500, 4000, 8000].forEach(function (t) { setTimeout(function () { add(document.body); flush(); }, t); });
   }
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
+})();
+
+// ===== ⚪ Kristal başlık · beyaz butonlar (personel + yönetici) =====
+(function () {
+  var P = 'html:root body:not(#_a):not(#_b):not(#_c) ';
+  var BG = window.__hmBG ? '#0b0b0b ' + window.__hmBG + ' center/cover no-repeat' : '#0b0b0b';
+  var T = ['header.hd .admhi', 'header.hd .admsw', '#fbChip', '#nv button', '.nv button', '#list .admbar .a', '#tools button.a', '#list button.a:not(.mola)', '#list .st', '#sum .st', '#br button:not(.on)', '#md button:not(.on)'];
+  var all = function (tail) { return T.map(function (t) { return P + t + tail; }).join(','); };
+  var st = document.createElement('style'); st.id = 'hmWhiteBtn';
+  st.textContent = [
+    P + 'header.hd{background:' + BG + '!important;border:1px solid rgba(255,255,255,.18)!important;box-shadow:none!important}',
+    all('') + '{background:#fff!important;border:1px solid #d1d5db!important;border-image:none!important;color:#111827!important;text-shadow:none!important;box-shadow:0 4px 10px rgba(0,0,0,.4)!important}',
+    all(' *:not(img):not(.bdg)') + '{color:#111827!important;text-shadow:none!important}',
+    P + '.st.g b{color:#15803d!important}',
+    P + '.st.r b{color:#b91c1c!important}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
 })();
