@@ -71,7 +71,7 @@ details.tl{width:100%;background:#1e293b;border-radius:14px;padding:10px}details
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="gas-shim.js?v=128"></script>
+<script src="gas-shim.js?v=129"></script>
 <script>
 if(typeof google==='undefined'||!google.script){document.getElementById('list').innerHTML='<p style="color:#64748b;text-align:center;margin-top:40px">Yükleniyor…</p>';if(!sessionStorage.getItem('hm_rl')){sessionStorage.setItem('hm_rl','1');setTimeout(()=>location.reload(),2500);}throw new Error('gas-shim yok');}sessionStorage.removeItem('hm_rl');
 let B='opt',M='g',PIN='',D=null,off=0,alerted={},chk={},ac=null,TO=false,retry=null,ANONS=false,WL=null,RP=[],RPL=0,BP=[],RPV=[];
@@ -115,8 +115,11 @@ function pop(t,h,wide){msg(t);$('mf').innerHTML=h;if(wide)$('ov').querySelector(
 
 function load(){
   google.script.run.withFailureHandler(e=>{const m=emsg(e);if(D)$('st').textContent='⚠ '+m+' - yeniden deneniyor…';else{head();$('list').innerHTML='<div class="err">Hata: '+esc(m)+'</div>';}clearTimeout(retry);retry=setTimeout(load,3000);})
-  .withSuccessHandler(d=>{$('st').textContent='';if(!d||!d.names){head();$('list').innerHTML='<div class="err">Sunucu yanıtı geçersiz.</div>';return;}D=d;off=d.now-Date.now();const sig=[B,M,new Date().toDateString(),new Date().getHours(),JSON.stringify(d,(k,v)=>k==='now'?0:v)].join('|'),f=$('list').firstElementChild;if(f&&f.__sig===sig)return;try{draw();const n=$('list').firstElementChild;if(n)n.__sig=sig;}catch(e){$('list').innerHTML='<div class="err">Çizim hatası: '+esc(emsg(e))+'</div>';}}).getState(B,M=='y'?PIN:'');
+  .withSuccessHandler(d=>{$('st').textContent='';if(!d||!d.names){head();$('list').innerHTML='<div class="err">Sunucu yanıtı geçersiz.</div>';return;}D=d;off=d.now-Date.now();const ciz=()=>{if(Date.now()<window.__dokunma){setTimeout(ciz,150);return;}try{draw();}catch(e){$('list').innerHTML='<div class="err">Çizim hatası: '+esc(emsg(e))+'</div>';}};ciz();}).getState(B,M=='y'?PIN:'');
 }
+window.__dokunma=0;
+addEventListener('touchstart',()=>{window.__dokunma=Date.now()+3000},{capture:true,passive:true});
+['touchend','touchcancel'].forEach(t=>addEventListener(t,()=>{window.__dokunma=Date.now()+350},{capture:true,passive:true}));
 function head(){
   $('br').innerHTML=Object.keys(BR).map(k=>`<button class="tab ${k==B?'on':''}" onclick="B='${k}';lset('br',B);RPL=0;RP=[];BP=[];load()">${BR[k]}</button>`).join('');
   $('md').innerHTML=`<button class="tab ${M=='g'?'on':''}" onclick="setM('g')">👤 Personel</button><button class="tab m ${M=='y'?'on':''}" onclick="setM('y')">🔑 Yönetici</button>`;

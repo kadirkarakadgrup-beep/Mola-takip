@@ -13472,11 +13472,14 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     add(document.body); flush();
     new MutationObserver(function (ms) {
       ms.forEach(function (m) {
-        if (m.type === 'attributes') add(m.target);
+        if (m.type === 'attributes') {
+          if (m.target.getAttribute(m.attributeName) === m.oldValue) return;
+          if (m.target === document.body) paint(m.target); else add(m.target);
+        }
         else m.addedNodes.forEach(function (n) { if (n.nodeType === 1) add(n); else if (n.nodeType === 3 && m.target.nodeType === 1) add(m.target); });
       });
       flush();   // ekrana çizilmeden önce boya: yanıp sönme olmasın
-    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'hidden'] });
     [1500, 4000, 8000].forEach(function (t) { setTimeout(function () { add(document.body); flush(); }, t); });
   }
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
