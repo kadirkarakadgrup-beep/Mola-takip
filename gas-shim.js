@@ -13435,7 +13435,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== 🎯 Tek tema + okunabilirlik: her ekranda koyu kristal kutu, zemine göre okunur yazı =====
 (function () {
-  var SKIP = 'table,canvas,svg,video,img,#hmBoot,#appFrame,.xl,[data-keep]';
+  var SKIP = 'canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
   var done = new WeakMap(), queue = new Set(), timer = 0;
   function rgb(c) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; }
   function lum(v) { var a = [0, 1, 2].map(function (i) { var x = v[i] / 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * a[0] + .7152 * a[1] + .0722 * a[2]; }
@@ -13454,7 +13454,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     var cs = getComputedStyle(el), v = own(cs);
     var field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/checkbox|radio|range|color|file/.test(el.type);
     // açık/gri-beyaz kutular -> koyu kristal (renkli düğmelere dokunmaz)
-    if (!el.closest('button,[onclick],.st,.admhi') && (field || (v && Math.min(v[0], v[1], v[2]) > 200 && el.offsetWidth > 40 && el.offsetHeight > 22))) {
+    if (!el.closest('table,button,[onclick],.st,.admhi') && (field || (v && Math.min(v[0], v[1], v[2]) > 200 && el.offsetWidth > 40 && el.offsetHeight > 22))) {
       set(el, 'background', '#17191f'); set(el, 'border-color', 'rgba(255,255,255,.2)'); set(el, 'color', '#f5f7fa');
       if (field) set(el, 'color-scheme', 'dark');
     }
@@ -13497,7 +13497,8 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     all('') + '{background:#fff!important;border:1px solid #d1d5db!important;border-image:none!important;color:#111827!important;text-shadow:none!important;box-shadow:0 4px 10px rgba(0,0,0,.4)!important}',
     all(' *:not(img):not(.bdg)') + '{color:#111827!important;text-shadow:none!important}',
     P + '.st.g b{color:#15803d!important}',
-    P + '.st.r b{color:#b91c1c!important}'
+    P + '.st.r b{color:#b91c1c!important}',
+    P + '#bnav{background:#17191f!important}'
   ].join('\n');
   var put = function () { document.body.appendChild(st); };
   put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
