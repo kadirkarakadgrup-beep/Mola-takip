@@ -13207,32 +13207,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   document.head.appendChild(st);
 })();
 
-// ===== Altın temizleyici: tüm ekranlarda altın tonlu kenarlık/yazı/zemin siyah-kırmızı tonuna çevrilir =====
-(function () {
-  const rgbOf = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return m ? [+m[1], +m[2], +m[3]] : null; };
-  const isGold = c => { const v = rgbOf(c); if (!v) return false; const [r, g, b] = v; return r >= 170 && g >= 120 && b <= 180 && (r - g) <= 65 && (g - b) >= 25; };
-  const hasGoldGrad = s => /gradient/.test(s || '') && (s.match(/rgba?\([^)]*\)/g) || []).some(isGold);
-  const scrub = () => {
-    try {
-      document.querySelectorAll('body *').forEach(el => {
-        const cs = getComputedStyle(el), st = el.style;
-        // aksiyon düğmeleri (yeşil/kırmızı/beyaz) ve seçili sekmeler dokunulmaz
-        const keep = el.closest && el.closest('.a,.end,.off,.mola,.x,#tools,#br,#md,.tab.on');
-        ['borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor'].forEach(p => {
-          if (isGold(cs[p])) st.setProperty(p.replace(/([A-Z])/g, '-$1').toLowerCase(), '#3f1d1d', 'important');
-        });
-        if (isGold(cs.color)) st.setProperty('color', '#f5f5f5', 'important');
-        if (!keep && !el.dataset.hmw) {
-          if (isGold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
-          if (hasGoldGrad(cs.backgroundImage)) st.setProperty('background-image', 'linear-gradient(180deg,#151515,#0b0b0b)', 'important');
-          if (cs.borderImageSource && cs.borderImageSource !== 'none' && /gradient/.test(cs.borderImageSource)) st.setProperty('border-image', 'none', 'important');
-        }
-      });
-    } catch (e) {}
-  };
-  setInterval(scrub, 1200);
-  window.addEventListener('load', scrub);
-})();
+// (eski altın temizleyici kaldırıldı: yazıları beyaza çeviriyor ve titreme yapıyordu)
 
 // ===== Hızlı İşlemler kutuları: beyaz zemin, koyu yazı (personel ekranı, ikinci görüntüdeki gibi) =====
 (function () {
@@ -13313,7 +13288,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 // ===== Ana sayfa kutuları (Personel Listesi, Günsonu, Servis...): beyaz, koyu yazı; personel ve yönetici ekranında aynı =====
 (function () {
   const LABELS = ['Personel Listesi', 'Moladakiler', 'Günsonu', 'Servis', 'Bar', 'Primler', 'Ciro / Ortalama', 'GM Raporu', 'Adisyon Bul', 'Masraf', 'Fatura', 'Yönetici Prim', 'Tuvalet Kontrol', 'Rezerve', 'Rapor Yükle', 'Fatura Yükle', 'Google QR', 'Videolar', 'Hijyen Belgesi', 'Haftalık Posta', 'Ortalama / Ciro', '86 · Biten Ürünler', 'Kasaföy', 'Ortalama / Ciro', 'Haftalık Şhift', 'Bildirim kodum', 'Profil Değiştir'];
-  const has = el => { const t = (el.textContent || '').trim(); return t.length > 0 && t.length < 60 && LABELS.some(l => t.indexOf(l) >= 0); };
+  const L_ = /[A-Za-zÇĞİÖŞÜçğıöşüÂâ]/; const has = el => { const t = (el.textContent || '').replace(/^[^A-Za-zÇĞİÖŞÜçğıöşü0-9]+/, '').trim(); return t.length > 0 && t.length < 60 && LABELS.some(l => t.indexOf(l) === 0 && !L_.test(t.charAt(l.length) || ' ')); };
   const fix = () => {
     try {
       document.querySelectorAll('body *').forEach(P => {
@@ -13330,7 +13305,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
           t.style.setProperty('box-shadow', '0 4px 10px rgba(0,0,0,.35)', 'important');
           t.style.setProperty('color', '#111827', 'important');
         });
-        kids.forEach(t => t.querySelectorAll('*').forEach(c => { if (c.tagName !== 'IMG' && c.tagName !== 'svg') c.style.setProperty('color', '#111827', 'important'); }));
+        kids.forEach(t => t.querySelectorAll('*').forEach(c => { if (c.tagName === 'IMG' || c.tagName === 'svg' || c.classList.contains('bdg')) return; const bg = getComputedStyle(c).backgroundColor, m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(bg); if (m && (m[4] === undefined || +m[4] > .3) && !(+m[1] > 235 && +m[2] > 235 && +m[3] > 235)) return; c.style.setProperty('color', '#111827', 'important'); }));
       });
     } catch (e) {}
   };
@@ -13370,47 +13345,70 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   window.addEventListener('load', layout);
 })();
 
-// ===== v125: Altın rengi tamamen kaldırıldı (kenarlık, yazı, gölge, zemin); Haftalık Şhift 08:00 hücreleri sarı =====
+// ===== v126: Altın temizleyici (güvenli): sadece yeni çizilen öğelere bir kez bakar · yazıyı ZEMİNE göre okunur yapar · titreşim yok =====
 (function () {
-  const rgb = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return m ? [+m[1], +m[2], +m[3]] : null; };
-  const gold = c => { const v = rgb(c); if (!v) return false; const [r, g, b] = v; return r >= 150 && g >= 100 && b <= 200 && r >= g && g >= b && (r - g) <= 90 && (g - b) >= 20; };
-  const dark = c => { const v = rgb(c); return v && v[0] < 40 && v[1] < 40 && v[2] < 40; };
-  const SHIFT = { 8: '#ffff00', 10: '#ffc000', 12: '#00ffff', 14: '#92d050', 16: '#00b050' };
-  const killGold = () => {
-    try {
-      document.querySelectorAll('body *').forEach(el => {
-        const cs = getComputedStyle(el), st = el.style;
-        ['borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'outlineColor'].forEach(p => {
-          if (gold(cs[p])) st.setProperty(p.replace(/([A-Z])/g, '-$1').toLowerCase(), '#2a2a2a', 'important');
-        });
-        if (gold(cs.color)) st.setProperty('color', '#f5f5f5', 'important');
-        if (cs.boxShadow && cs.boxShadow !== 'none' && (cs.boxShadow.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('box-shadow', '0 4px 10px rgba(0,0,0,.35)', 'important');
-        if (cs.textShadow && cs.textShadow !== 'none' && (cs.textShadow.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('text-shadow', 'none', 'important');
-        const act = el.closest && el.closest('.a,.mola,.end,.off,.x,#tools,#br,#md,.tab.on');
-        if (!el.dataset.hmw && !act && gold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
-        if (!el.dataset.hmw && !act && /gradient/.test(cs.backgroundImage) && (cs.backgroundImage.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('background-image', 'linear-gradient(180deg,#151515,#0b0b0b)', 'important');
-      });
-      // Haftalık Şhift tablosu: 08:00 (ve siyah kalan) hücreler sarı
-      document.querySelectorAll('table.xl td').forEach(td => {
-        const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(td.textContent || '');
-        const first = td.querySelector('b') ? td.querySelector('b').textContent.trim() : '';
-        const mm = /^(\d{1,2}):/.exec(first || (td.textContent || '').trim());
-        const h = mm ? +mm[1] : null;
-        if (h == null) return;
-        const bg = getComputedStyle(td).backgroundColor;
-        if (h === 8 || dark(bg)) {
-          const col = SHIFT[h] || '#ffff00';
-          td.dataset.hmw = '1';
-          td.style.setProperty('background', col, 'important');
-          td.style.setProperty('color', '#111827', 'important');
-          td.querySelectorAll('*').forEach(c => c.style.setProperty('color', '#111827', 'important'));
-        }
-      });
-    } catch (e) {}
+  const rgb = c => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(c || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
+  // sadece gerçek altın/sarı tonlar (ton 36-52°, doygun): kahve, kırmızı, turuncu ve gri yazılara dokunmaz
+  const gold = c => {
+    const v = rgb(c); if (!v || v[3] < .3) return false;
+    const r = v[0], g = v[1], b = v[2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx === mn || mx !== r) return false;
+    const l = (mx + mn) / 510, s = (mx - mn) / 255 / (1 - Math.abs(2 * l - 1) || 1), h = 60 * (((g - b) / (mx - mn)) % 6);
+    return h >= 36 && h <= 52 && s >= .5 && l >= .42 && l <= .85;
   };
-  let t = 0;
-  const kick = () => { clearTimeout(t); t = setTimeout(killGold, 60); };
-  new MutationObserver(kick).observe(document.documentElement, { childList: true, subtree: true });
-  setInterval(killGold, 600);
-  window.addEventListener('load', killGold);
+  const lumOf = v => (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]) / 255;
+  const bgLum = el => {   // en yakın opak zeminin parlaklığı
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const v = rgb(getComputedStyle(n).backgroundColor); if (v && v[3] > .5) return lumOf(v);
+    }
+    return 1;
+  };
+  const SHIFT = { 8: '#ffff00', 10: '#ffc000', 12: '#00ffff', 14: '#92d050', 16: '#00b050' };
+  const dark = c => { const v = rgb(c); return v && v[0] < 40 && v[1] < 40 && v[2] < 40; };
+  const seen = new WeakSet();
+  const one = el => {
+    if (seen.has(el) || el.nodeType !== 1) return; seen.add(el);
+    const tg = el.tagName; if (tg === 'SCRIPT' || tg === 'STYLE' || tg === 'IMG' || tg === 'svg') return;
+    const cs = getComputedStyle(el), st = el.style;
+    ['borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'outlineColor'].forEach(p => {
+      if (gold(cs[p])) st.setProperty(p.replace(/([A-Z])/g, '-$1').toLowerCase(), '#d1d5db', 'important');
+    });
+    if (gold(cs.color)) st.setProperty('color', bgLum(el) < .45 ? '#f5f5f5' : '#1f2937', 'important');   // koyu zeminde açık, açık zeminde koyu yazı
+    if (cs.textShadow && cs.textShadow !== 'none' && (cs.textShadow.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('text-shadow', 'none', 'important');
+  };
+  const shiftCells = () => {
+    document.querySelectorAll('table.xl td').forEach(td => {
+      const first = td.querySelector('b') ? td.querySelector('b').textContent.trim() : '';
+      const mm = /^(\d{1,2}):/.exec(first || (td.textContent || '').trim()); const h = mm ? +mm[1] : null;
+      if (h == null || td.dataset.hmw) return;
+      if (h === 8 || dark(getComputedStyle(td).backgroundColor)) {
+        td.dataset.hmw = '1';
+        td.style.setProperty('background', SHIFT[h] || '#ffff00', 'important');
+        td.style.setProperty('color', '#111827', 'important');
+        td.querySelectorAll('*').forEach(c => c.style.setProperty('color', '#111827', 'important'));
+      }
+    });
+  };
+  let q = new Set(), t = 0;
+  const flush = () => { t = 0; const list = Array.from(q); q = new Set(); try { list.forEach(n => { if (n.isConnected) { one(n); n.querySelectorAll && n.querySelectorAll('*').forEach(one); } }); shiftCells(); } catch (e) {} };
+  new MutationObserver(ms => { ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) q.add(n); })); if (!t) t = setTimeout(flush, 150); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('load', () => { q.add(document.body); flush(); });
+})();
+
+// ===== v126: Okunabilirlik: koyu kartlarda açık yazı · kırmızı yanıp sönmeler kalktı (sabit kırmızı çerçeve) =====
+(function () {
+  const st = document.createElement('style'); st.id = 'hmContrast';
+  const DARK = ['.bcard', '.bit', '.skt', '.skit', '.skdp', '.gmk', '.gmk3', '.adc', '.st', '.kp div', '.simg', '.rcg', '.svc', '.svs span', '.zy-dh', '.zy-cat', 'details.tl', '.mb', '.sn-q', '.vadbx', '.pks', '.err'];
+  st.textContent = [
+    // koyu lacivert/siyah kartlar açık zeminli sayfada koyu yazı alıyordu -> açık yazı
+    'html body ' + DARK.join(',html body ') + '{color:#e5e7eb}',
+    'html body .bit .bh,html body .bit .bh b,html body .skit b,html body .skt b,html body .adc b{color:#f8fafc}',
+    // kırmızı yanıp sönmeler: sabit
+    'html body .card.late{animation:none!important;border-color:#ef4444!important;box-shadow:0 0 0 2px #ef4444,0 0 14px rgba(239,68,68,.35)!important}',
+    'html body .card.late .tm,html body .card.late .lt{color:#ef4444!important}',
+    'html body.alarm{animation:none!important}',
+    'html body #nv.pnv button.t86.has{animation:none!important}'
+  ].join('\n');
+  document.head.appendChild(st);
 })();
