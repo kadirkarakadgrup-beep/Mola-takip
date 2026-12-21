@@ -13435,7 +13435,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== 🎯 Tek tema + okunabilirlik: her ekranda koyu kristal kutu, zemine göre okunur yazı =====
 (function () {
-  var SKIP = '.mola,canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
+  var SKIP = '.lgx p,.mola,canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
   var done = new WeakMap(), queue = new Set(), timer = 0;
   function rgb(c) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; }
   function lum(v) { var a = [0, 1, 2].map(function (i) { var x = v[i] / 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * a[0] + .7152 * a[1] + .0722 * a[2]; }
@@ -13595,6 +13595,17 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     H + ' #hipost{grid-area:4/1/5/3!important;justify-self:stretch!important;width:auto!important;max-width:100%!important}',
     P + '#list button.a.mola{width:100%!important;min-height:104px!important;padding:20px 12px!important;font-size:28px!important;font-weight:800!important;letter-spacing:.02em!important;border-radius:26px!important;border:2px solid rgba(255,255,255,.55)!important;background:linear-gradient(180deg,#ef4444,#b91c1c)!important;color:#fff!important;box-shadow:0 6px 0 #6b1010,0 12px 22px rgba(0,0,0,.5)!important;margin:4px 0 10px!important}',
     P + '#list button.a.mola:active{transform:translateY(4px)!important;box-shadow:0 2px 0 #6b1010!important}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+})();
+
+// ===== 🏷 Giriş ekranı: "İzmir Şubeler" 3 boyutlu buton görünümü =====
+(function () {
+  var P = 'html:root:root:root:root:root:root:root:root:root:root:root body:not(#_a):not(#_b):not(#_c) #lgn .lgx p';
+  var st = document.createElement('style'); st.id = 'hmTitle3d';
+  st.textContent = [
+    P + '{display:table!important;margin:22px auto 18px!important;padding:12px 20px 12px 24px!important;border-radius:22px!important;background:linear-gradient(180deg,#ffffff 0%,#f1f3f7 55%,#d5d9e2 100%)!important;border:1px solid #fff!important;box-shadow:inset 0 2px 0 #fff,inset 0 -3px 6px rgba(0,0,0,.18),0 8px 0 #8b93a3,0 16px 24px rgba(0,0,0,.6)!important;color:#d6262b!important;-webkit-text-fill-color:#d6262b!important;text-shadow:0 1px 0 #b3121b,0 2px 0 #96101a,0 3px 0 #7a0c14,0 6px 8px rgba(0,0,0,.35)!important}'
   ].join('\n');
   var put = function () { document.body.appendChild(st); };
   put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
