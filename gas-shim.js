@@ -13435,7 +13435,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== 🎯 Tek tema + okunabilirlik: her ekranda koyu kristal kutu, zemine göre okunur yazı =====
 (function () {
-  var SKIP = 'canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
+  var SKIP = '.mola,canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
   var done = new WeakMap(), queue = new Set(), timer = 0;
   function rgb(c) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; }
   function lum(v) { var a = [0, 1, 2].map(function (i) { var x = v[i] / 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * a[0] + .7152 * a[1] + .0722 * a[2]; }
@@ -13454,7 +13454,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     var cs = getComputedStyle(el), v = own(cs);
     var field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/checkbox|radio|range|color|file/.test(el.type);
     // açık/gri-beyaz kutular -> koyu kristal (renkli düğmelere dokunmaz)
-    if (!el.closest('table,button,[onclick],.st,.admhi,.kp,#pg select') && (field || (v && Math.min(v[0], v[1], v[2]) > 200 && el.offsetWidth > 40 && el.offsetHeight > 22))) {
+    if (!el.closest('table,button,[onclick],.st,.admhi,.kp,#pg select,.rows') && (field || (v && Math.min(v[0], v[1], v[2]) > 200 && el.offsetWidth > 40 && el.offsetHeight > 22))) {
       set(el, 'background', '#17191f'); set(el, 'border-color', 'rgba(255,255,255,.2)'); set(el, 'color', '#f5f7fa');
       if (field) set(el, 'color-scheme', 'dark');
     }
@@ -13544,6 +13544,57 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     P + '#pg .kp>div,' + P + '#pg button:not(.on):not(.end),' + P + '#pg select{background:#fff!important;color:#111827!important;border:1px solid #d1d5db!important;border-image:none!important;text-shadow:none!important}',
     P + '#pg .kp>div *,' + P + '#pg button:not(.on):not(.end) *{color:#111827!important;text-shadow:none!important}',
     P + '#pg select{color-scheme:light}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+})();
+
+// ===== 🔘 Personel listesi: her kişi belirgin beyaz buton kartı; isme dokununca menü açılır =====
+(function () {
+  var P = 'html:root body:not(#_a):not(#_b):not(#_c):not(#_d) .rows';
+  var st = document.createElement('style'); st.id = 'hmRowCard';
+  st.textContent = [
+    P + '{display:flex!important;flex-direction:column!important;gap:10px!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible!important;padding:0 0 4px!important}',
+    P + ' .row{background:#fff!important;border:1px solid #cbd5e1!important;border-radius:18px!important;box-shadow:0 4px 0 #8b93a3,0 8px 14px rgba(0,0,0,.45)!important;cursor:pointer}',
+    P + ' .row:active{transform:translateY(3px);box-shadow:0 1px 0 #8b93a3!important}',
+    P + ' .rm{cursor:pointer}',
+    P + ' .rn{color:#0f172a!important;font-weight:800!important;text-shadow:none!important}',
+    P + ' .rs{color:#374151!important;font-size:12.5px!important;text-shadow:none!important}',
+    P + ' .rs .bd{display:table!important;margin:2px 0!important;color:#fff!important}',
+    P + ' .rs .bd.g{background:#15803d!important}',
+    P + ' .rs .bd.n{background:#64748b!important}',
+    P + ' .rs .bd.o{background:#b45309!important}',
+    P + ' .rs .bd.y{background:#facc15!important;color:#422006!important}',
+    P + ' .row>button{background:#e8ecf3!important;border:1px solid #94a3b8!important;color:#0f172a!important;box-shadow:0 2px 0 #64748b!important}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+  document.addEventListener('click', function (e) {
+    var info = e.target.closest && e.target.closest('.rows .row .rm'), row = info ? info.parentElement : (e.target.matches && e.target.matches('.rows .row') ? e.target : null);
+    if (!row) return;
+    var more = row.querySelector(':scope>button[onclick^="sheet("]');
+    if (more) more.click();
+  });
+})();
+
+// ===== 📐 Kart: Ciro/Ortalama/Tip Box sağ üstte · büyük Molaya Çık =====
+(function () {
+  var P = 'html:root body:not(#_a):not(#_b):not(#_c):not(#_d) ', H = P + '#list .hi';
+  var st = document.createElement('style'); st.id = 'hmHeroRight';
+  st.textContent = [
+    /* sarmalayan katmanlar kalksın ki kutular sağ sütuna gidebilsin */
+    H + '>div,' + H + ' .hi2{display:contents!important}',
+    H + ' .hi2>*:not(#himy):not(#hipost):not(#hitip){display:none!important}',
+    /* sağ sütun sıkı dizilsin: boşluk 3. satıra gitsin */
+    H + '{grid-template-rows:auto auto 1fr auto!important}',
+    H + '>b{grid-area:1/1/4/2!important;align-self:start!important}',
+    H + ' .hi1{grid-area:1/1/4/2!important;align-self:start!important;margin:150px 0 0!important}',
+    H + ' #himy{grid-area:1/2!important;justify-self:end!important;align-self:start!important}',
+    H + ' #hitip{grid-area:2/2!important;justify-self:end!important;align-self:start!important}',
+    H + ' #hikomi{grid-area:3/2!important;align-self:start!important}',
+    H + ' #hipost{grid-area:4/1/5/3!important;justify-self:stretch!important;width:auto!important;max-width:100%!important}',
+    P + '#list button.a.mola{width:100%!important;min-height:104px!important;padding:20px 12px!important;font-size:28px!important;font-weight:800!important;letter-spacing:.02em!important;border-radius:26px!important;border:2px solid rgba(255,255,255,.55)!important;background:linear-gradient(180deg,#ef4444,#b91c1c)!important;color:#fff!important;box-shadow:0 6px 0 #6b1010,0 12px 22px rgba(0,0,0,.5)!important;margin:4px 0 10px!important}',
+    P + '#list button.a.mola:active{transform:translateY(4px)!important;box-shadow:0 2px 0 #6b1010!important}'
   ].join('\n');
   var put = function () { document.body.appendChild(st); };
   put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
