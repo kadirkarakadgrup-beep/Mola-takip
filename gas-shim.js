@@ -4029,7 +4029,7 @@ function lbCiro(L,adm,sub,all){
   const vc=L.reduce((a,r)=>a+Number(r.ciro||0),0),vh=L.reduce((a,r)=>a+Number(r.hesap||0),0),tc=all?all.ciro:vc+xc0,th=all?all.hesap:vh+xh0,xc=tc-vc,xh=th-vh,avg=th?tc/th:0,me=nrm(((D&&D.staff)||[]).filter(s=>s.id==getMe()).map(s=>s.name)[0]||'');
   let h='<div class="kp"><div><b>'+tl2(avg)+'</b><span>Takım ortalaması (TL)</span></div><div><b>'+tl2(tc)+'</b><span>Toplam ciro (TL)</span></div><div><b>'+L.length+'</b><span>Garson</span></div></div>';
   h+='<div class="ctw"><table class="ct"><tr><th>#</th><th class="l">Garson</th><th class="'+(ci?'':'on')+'" onclick="setSub(\'ort\')">Ortalama'+(ci?'':' ▾')+'</th><th class="'+(ci?'on':'')+'" onclick="setSub(\'ciro\')">Ciro'+(ci?' ▾':'')+'</th><th>Hesap</th>'+(adm?'<th></th>':'')+'</tr>';
-  h+=L.map((r,i)=>'<tr'+(nrm(r.name)==me?' class="me"':'')+'><td>'+(i+1)+'</td><td class="l"'+(M=='y'&&!adm?' data-gn="'+esc(r.name)+'"':'')+'>'+esc(nice(r.name))+(M=='y'&&!adm?' <small class="gne">✏️</small>':'')+'</td><td class="'+(ci?'':'on')+'">'+tl2(r.ort)+'</td><td class="'+(ci?'on':'')+'">'+fmt(Math.round(r.ciro))+'</td><td>'+fmt(r.hesap)+'</td>'+(adm?'<td class="ac"><button class="x2" data-k="'+esc(r.key)+'" onclick="editRep(this.dataset.k)">✏️</button><button class="x2" data-k="'+esc(r.key)+'" onclick="rptDel(this.dataset.k)">✕</button></td>':'')+'</tr>').join('');
+  h+=L.map((r,i)=>'<tr'+(nrm(r.name)==me?' class="me"':'')+'><td>'+(i+1)+'</td><td class="l"'+(M=='y'&&!adm?' data-gn="'+esc(r.name)+'"':'')+'>'+esc(nice(r.name))+'</td><td class="'+(ci?'':'on')+'">'+tl2(r.ort)+'</td><td class="'+(ci?'on':'')+'">'+fmt(Math.round(r.ciro))+'</td><td>'+fmt(r.hesap)+'</td>'+(adm?'<td class="ac"><button class="x2" data-k="'+esc(r.key)+'" onclick="editRep(this.dataset.k)">✏️</button><button class="x2" data-k="'+esc(r.key)+'" onclick="rptDel(this.dataset.k)">✕</button></td>':'')+'</tr>').join('');
   h+='<tr class="tot"><td></td><td class="l">TOPLAM</td><td>'+tl2(avg)+'</td><td>'+fmt(Math.round(tc))+'</td><td>'+fmt(th)+'</td>'+(adm?'<td></td>':'')+'</tr></table></div>'+(xh?'<div class="perl" style="margin:4px 2px;font-size:11px">Toplama listede görünmeyenler de dahil: '+fmt(xh)+' hesap · '+tl2(xc)+' TL</div>':'');
   return h;
 }
@@ -13499,6 +13499,29 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     P + '.st.g b{color:#15803d!important}',
     P + '.st.r b{color:#b91c1c!important}',
     P + '#bnav{background:#17191f!important}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+})();
+
+// ===== 📋 Personel listesi düzeni · Ciro/Ortalama seçili sütun kırmızı =====
+(function () {
+  var P = 'html:root body:not(#_a):not(#_b):not(#_c) ';
+  var st = document.createElement('style'); st.id = 'hmListFix';
+  st.textContent = [
+    /* üst satır: foto + isim · alt satır: düğmeler */
+    P + '.rows .row{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px 10px!important;padding:10px!important}',
+    P + '.rows .row>.av{flex:none!important}',
+    P + '.rows .row>.rm{flex:1 1 calc(100% - 70px)!important;min-width:0!important}',
+    P + '.rows .row .rn{font-size:16px!important;line-height:1.25!important;word-break:normal!important}',
+    P + '.rows .row .rs{font-size:13px!important;line-height:1.7!important}',
+    P + '.rows .row .bd{display:inline-block!important;white-space:nowrap!important;margin-right:6px!important}',
+    P + '.rows .row .bd.g{background:#15803d!important;color:#fff!important}',
+    P + '.rows .row>button{flex:0 0 44px!important;width:44px!important;height:38px!important;min-height:38px!important;padding:0!important;margin:0!important;font-size:18px!important}',
+    P + '.rows .row>.rm+button{margin-left:auto!important}',
+    /* seçili sıralama sütunu */
+    P + 'table.ct th.on,' + P + 'table.ct td.on{color:#ff6b6b!important;font-weight:800!important}',
+    P + 'table.ct tr.tot td.on{color:#b91c1c!important}'
   ].join('\n');
   var put = function () { document.body.appendChild(st); };
   put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
