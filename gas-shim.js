@@ -12921,7 +12921,8 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   window.tilePermUI = function (id) {
     const s = ((typeof D !== 'undefined' && D && D.staff) || []).find(x => x.id == id); if (!s) return;
     pop('🔑 ' + nice(s.name) + ' · Butonlar', '<p class="sub">Yükleniyor…</p>', true);
-    $('mo').textContent = 'Kapat'; $('mc').style.display = 'none';
+    $('mo').textContent = '‹ Listeye dön'; $('mc').style.display = 'none';
+    $('mo').onclick = () => window.stfOpen();
     google.script.run
       .withFailureHandler(e => { $('mf').innerHTML = '<p class="sub">' + esc(emsg(e)) + '</p>'; })
       .withSuccessHandler(map => {
@@ -12930,18 +12931,28 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
         $('mf').innerHTML = '<p class="sub" style="margin:0 0 10px;line-height:1.45">İşaretli butonlar personelin ana ekranında görünür. İşareti kaldırdığın buton gizlenir. (Kişinin bölümüne uymayan butonlar zaten görünmez.)</p>'
           + '<div style="display:flex;gap:8px;margin-bottom:6px"><button class="a ed" style="flex:1" onclick="tilePermAll(true)">Hepsini aç</button><button class="a off" style="flex:1" onclick="tilePermAll(false)">Hepsini kapat</button></div>'
           + '<div id="tpl">' + rows + '</div>'
-          + '<button class="a an" style="width:100%;margin-top:12px" onclick="tilePermSave(\'' + String(id).replace(/'/g, '') + '\')">💾 Kaydet</button>';
+          + '<div id="tpst" class="sub" style="position:sticky;bottom:0;padding:10px 0;text-align:center;font-weight:700;background:#17191f">İşaretleyince otomatik kaydedilir</div>';
+        const say = t => { const e = $('tpst'); if (e && e.dataset.id === String(id)) e.textContent = t; };
+        $('tpst').dataset.id = String(id);
+        const bn = B, pn = PIN;
+        const save = () => {
+          const deny = Array.from(document.querySelectorAll('#tpl input[data-k]')).filter(i => !i.checked).map(i => i.dataset.k);
+          say('Kaydediliyor…');
+          const no = ++tpNo;
+          /* kayıtlar sırayla gider: hızlı dokunuşlarda eski hali yenisinin üstüne yazmasın */
+          tpQ = tpQ.then(() => new Promise(done => {
+            google.script.run
+              .withFailureHandler(e => { say('Kaydedilemedi: ' + emsg(e) + ' · tekrar dokun'); done(); })
+              .withSuccessHandler(() => { if (no === tpNo) say('Kaydedildi ✅'); done(); })
+              .setTilePerm(id, deny, bn, pn);
+          }));
+        };
+        $('tpl').addEventListener('change', save);
+        window.tilePermAll = on => { document.querySelectorAll('#tpl input[data-k]').forEach(i => { i.checked = !!on; }); save(); };
       })
       .getTilePerm(B);
   };
-  window.tilePermAll = on => { document.querySelectorAll('#tpl input[data-k]').forEach(i => { i.checked = !!on; }); };
-  window.tilePermSave = id => {
-    const deny = Array.from(document.querySelectorAll('#tpl input[data-k]')).filter(i => !i.checked).map(i => i.dataset.k);
-    google.script.run
-      .withFailureHandler(e => msg(emsg(e)))
-      .withSuccessHandler(() => { $('ov').hidden = true; msg('Kaydedildi ✅'); })
-      .setTilePerm(id, deny, B, PIN);
-  };
+  let tpQ = Promise.resolve(), tpNo = 0;
 
   /* Personel Listesi: her satıra 🔑, ⋯ menüsüne "Buton yetkileri" ekle */
   const so = window.stfOpen;
