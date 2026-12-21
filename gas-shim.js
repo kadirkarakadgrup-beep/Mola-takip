@@ -2468,7 +2468,7 @@ window.draw=function(){
   const me=getMe();
   if(me&&D.staff.some(s=>s.id==me)){window.hideLogin&&hideLogin();const all=D.staff,s0=all.find(s=>s.id==me);D.staff=all.filter(s=>s.id==me);try{od();}finally{D.staff=all;}
     const left=Math.max(0,D.total-usedOf(s0));
-    $('list').insertAdjacentHTML('afterbegin','<div class="hi"><b data-p="'+s0.id+'" onclick="phMenu(\''+s0.id+'\')">'+esc(ini(s0.name))+'</b><div><div class="hi1">Merhaba, '+esc(nice(s0.name).split(' ')[0])+' 👋</div><div class="hi2">'+shiftTwo(s0)+'<div class="sv2l">☕ Kalan mola '+left+' dk</div></div></div></div><div class="chipsrow" style="margin:0 0 12px"><button class="pill" onclick="myCode()">🔔 Bildirim kodum</button><button class="pill" onclick="radioMode()">'+(window.__rwl?'📻 Telsiz dinleme: AÇIK':'📻 Telsiz dinle')+'</button><button class="pill" onclick="pickMe(\'\')">↩ Kişiyi değiştir</button>'+'<button class="pill" onclick="isgAc()">🦺 İSG</button>'+'<button class="pill" onclick="qrUI()">⭐ Yorum QR</button>'+'</div>');
+    $('list').insertAdjacentHTML('afterbegin','<div class="hi"><b data-p="'+s0.id+'" onclick="phMenu(\''+s0.id+'\')">'+esc(ini(s0.name))+'</b><div><div class="hi1">Merhaba, '+esc(nice(s0.name))+' 👋</div><div class="hi2">'+shiftTwo(s0)+'<div class="sv2l">☕ Kalan mola '+left+' dk</div></div></div></div><div class="chipsrow" style="margin:0 0 12px"><button class="pill" onclick="myCode()">🔔 Bildirim kodum</button><button class="pill" onclick="radioMode()">'+(window.__rwl?'📻 Telsiz dinleme: AÇIK':'📻 Telsiz dinle')+'</button><button class="pill" onclick="pickMe(\'\')">↩ Kişiyi değiştir</button>'+'<button class="pill" onclick="isgAc()">🦺 İSG</button>'+'<button class="pill" onclick="qrUI()">⭐ Yorum QR</button>'+'</div>');
     postaFill(s0);trophyFill(s0);window.e86Fill&&e86Fill();mbn(s0,me);vFetch(s0);radioListen(me);window.tipFill&&tipFill(s0);
     return;}
   radioListen('');head();window.showLogin();
@@ -12788,7 +12788,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     try {
       document.querySelectorAll('#list .hi .hi1').forEach(e => {
         if (e.dataset.g) return;
-        const m = /^Merhaba,\s*([^\s]+)/.exec(e.textContent || ''); if (!m) return;
+        const m = /^Merhaba,\s*([^👋]*[^👋\s])/.exec(e.textContent || ''); if (!m) return;
         e.dataset.g = '1'; e.innerHTML = '<small>' + greet() + '!</small>' + m[1].replace(/[<>&]/g, '');
       });
     } catch (x) {}
@@ -13454,7 +13454,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     var cs = getComputedStyle(el), v = own(cs);
     var field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/checkbox|radio|range|color|file/.test(el.type);
     // açık/gri-beyaz kutular -> koyu kristal (renkli düğmelere dokunmaz)
-    if (!el.closest('table,button,[onclick],.st,.admhi') && (field || (v && Math.min(v[0], v[1], v[2]) > 200 && el.offsetWidth > 40 && el.offsetHeight > 22))) {
+    if (!el.closest('table,button,[onclick],.st,.admhi,.kp,#pg select') && (field || (v && Math.min(v[0], v[1], v[2]) > 200 && el.offsetWidth > 40 && el.offsetHeight > 22))) {
       set(el, 'background', '#17191f'); set(el, 'border-color', 'rgba(255,255,255,.2)'); set(el, 'color', '#f5f7fa');
       if (field) set(el, 'color-scheme', 'dark');
     }
@@ -13522,6 +13522,28 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     /* seçili sıralama sütunu */
     P + 'table.ct th.on,' + P + 'table.ct td.on{color:#ff6b6b!important;font-weight:800!important}',
     P + 'table.ct tr.tot td.on{color:#b91c1c!important}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+})();
+
+// ===== 👤 Büyük profil + Ciro/Ortalama sağ üstte · rapor sayfasında beyaz butonlar =====
+(function () {
+  var P = 'html:root body:not(#_a):not(#_b):not(#_c) ', H = P + '#list .hi';
+  var st = document.createElement('style'); st.id = 'hmHeroBig';
+  st.textContent = [
+    H + '{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)!important;grid-template-areas:none!important;grid-template-rows:auto auto auto auto!important;gap:8px!important;align-items:start!important;justify-items:center!important;padding:14px 10px!important}',
+    H + '::before{display:none!important}',
+    H + '>b{grid-area:1/1!important;width:140px!important;height:140px!important;min-width:140px!important;font-size:44px!important;margin:0!important}',
+    H + ' .hi1{grid-area:2/1!important;justify-self:center!important;text-align:center!important;font-size:22px!important;line-height:1.2!important;margin:0!important}',
+    H + ' #himy{grid-area:1/2!important;justify-self:end!important;align-self:start!important;width:auto!important;max-width:100%!important;margin:0!important}',
+    H + ' #hitip{grid-area:2/2!important;justify-self:end!important;align-self:start!important;width:auto!important;max-width:100%!important;margin:0!important;overflow-wrap:anywhere}',
+    H + ' #hikomi{grid-area:3/2!important;justify-self:end!important;width:100%!important;margin:0!important}',
+    H + ' #hipost{grid-area:4/1/5/3!important;justify-self:stretch!important;margin:4px 0 0!important}',
+    /* Ciro / Ortalama sayfası: kutular ve butonlar beyaz */
+    P + '#pg .kp>div,' + P + '#pg button:not(.on):not(.end),' + P + '#pg select{background:#fff!important;color:#111827!important;border:1px solid #d1d5db!important;border-image:none!important;text-shadow:none!important}',
+    P + '#pg .kp>div *,' + P + '#pg button:not(.on):not(.end) *{color:#111827!important;text-shadow:none!important}',
+    P + '#pg select{color-scheme:light}'
   ].join('\n');
   var put = function () { document.body.appendChild(st); };
   put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
