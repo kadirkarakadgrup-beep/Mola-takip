@@ -13028,10 +13028,10 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== v110: altın başlık kaldırıldı (v81), giriş ekranı arka planı sayfa arka planıyla aynı =====
 (function () {
-  window.__VER = 'v125';
+  window.__VER = 'v126';
   const strip = () => { const e = document.getElementById('v81hdr'); if (e) e.remove(); };
   strip(); setInterval(strip, 800);
-  const setV = () => { const v = document.querySelector('.vt'); if (v && v.textContent !== 'v125') v.textContent = 'v125'; };
+  const setV = () => { const v = document.querySelector('.vt'); if (v && v.textContent !== 'v126') v.textContent = 'v126'; };
   setV(); setInterval(setV, 1000);
 })();
 
@@ -13285,13 +13285,6 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
         if (tip && tip.parentElement !== box) box.appendChild(tip);
         // pfk gruplarının eski boş kapsayıcısı kaldıysa gizle
       }
-      // Molaya Çık ve Postan düğmeleri büyüt
-      document.querySelectorAll('button,div,span,a').forEach(el => {
-        const t = (el.textContent || '').trim();
-        if (el.children.length > 4) return;
-        if (t.indexOf('Molaya Çık') >= 0 && t.length < 30) { el.style.setProperty('font-size', '22px', 'important'); el.style.setProperty('padding', '22px 14px', 'important'); }
-        if (/^📍?\s*Postan/.test(t) && t.length < 80 && el.children.length <= 4) { el.style.setProperty('font-size', '18px', 'important'); el.style.setProperty('padding', '16px 12px', 'important'); }
-      });
       // Zil (🔔) öğelerinde titreşim animasyonunu kapat
       document.querySelectorAll('button,a,div,span').forEach(el => {
         if (el.children.length <= 2 && (el.textContent || '').indexOf('🔔') >= 0) el.style.setProperty('animation', 'none', 'important');
@@ -13360,13 +13353,6 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
       const c = card();
       if (c) {
         const img = c.querySelector('img');
-        if (img && img.width < 200) {
-          img.style.setProperty('width', '124px', 'important');
-          img.style.setProperty('height', '124px', 'important');
-          img.style.setProperty('margin', '0 auto', 'important');
-          img.style.setProperty('display', 'block', 'important');
-          img.style.setProperty('object-fit', 'cover', 'important');
-        }
         const box = document.getElementById('hmRight');
         if (box) {
           box.style.setProperty('top', '2px', 'important');
@@ -13400,8 +13386,9 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
         if (gold(cs.color)) st.setProperty('color', '#f5f5f5', 'important');
         if (cs.boxShadow && cs.boxShadow !== 'none' && (cs.boxShadow.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('box-shadow', '0 4px 10px rgba(0,0,0,.35)', 'important');
         if (cs.textShadow && cs.textShadow !== 'none' && (cs.textShadow.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('text-shadow', 'none', 'important');
-        if (!el.dataset.hmw && gold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
-        if (!el.dataset.hmw && /gradient/.test(cs.backgroundImage) && (cs.backgroundImage.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('background-image', 'linear-gradient(180deg,#151515,#0b0b0b)', 'important');
+        const act = el.closest && el.closest('.a,.mola,.end,.off,.x,#tools,#br,#md,.tab.on');
+        if (!el.dataset.hmw && !act && gold(cs.backgroundColor)) st.setProperty('background-color', '#111111', 'important');
+        if (!el.dataset.hmw && !act && /gradient/.test(cs.backgroundImage) && (cs.backgroundImage.match(/rgba?\([^)]*\)/g) || []).some(gold)) st.setProperty('background-image', 'linear-gradient(180deg,#151515,#0b0b0b)', 'important');
       });
       // Haftalık Şhift tablosu: 08:00 (ve siyah kalan) hücreler sarı
       document.querySelectorAll('table.xl td').forEach(td => {
