@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="tr"><head><base target="_top"><meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#7f1d1d">
+<meta name="theme-color" content="#000000">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Happy Moon's İzmir">
@@ -71,7 +71,7 @@ details.tl{width:100%;background:#1e293b;border-radius:14px;padding:10px}details
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="gas-shim.js?v=126"></script>
+<script src="gas-shim.js?v=127"></script>
 <script>
 if(typeof google==='undefined'||!google.script){document.getElementById('list').innerHTML='<p style="color:#64748b;text-align:center;margin-top:40px">Yükleniyor…</p>';if(!sessionStorage.getItem('hm_rl')){sessionStorage.setItem('hm_rl','1');setTimeout(()=>location.reload(),2500);}throw new Error('gas-shim yok');}sessionStorage.removeItem('hm_rl');
 let B='opt',M='g',PIN='',D=null,off=0,alerted={},chk={},ac=null,TO=false,retry=null,ANONS=false,WL=null,RP=[],RPL=0,BP=[],RPV=[];
@@ -115,7 +115,7 @@ function pop(t,h,wide){msg(t);$('mf').innerHTML=h;if(wide)$('ov').querySelector(
 
 function load(){
   google.script.run.withFailureHandler(e=>{const m=emsg(e);if(D)$('st').textContent='⚠ '+m+' - yeniden deneniyor…';else{head();$('list').innerHTML='<div class="err">Hata: '+esc(m)+'</div>';}clearTimeout(retry);retry=setTimeout(load,3000);})
-  .withSuccessHandler(d=>{$('st').textContent='';if(!d||!d.names){head();$('list').innerHTML='<div class="err">Sunucu yanıtı geçersiz.</div>';return;}D=d;off=d.now-Date.now();try{draw();}catch(e){$('list').innerHTML='<div class="err">Çizim hatası: '+esc(emsg(e))+'</div>';}}).getState(B,M=='y'?PIN:'');
+  .withSuccessHandler(d=>{$('st').textContent='';if(!d||!d.names){head();$('list').innerHTML='<div class="err">Sunucu yanıtı geçersiz.</div>';return;}D=d;off=d.now-Date.now();const sig=[B,M,new Date().toDateString(),new Date().getHours(),JSON.stringify(d,(k,v)=>k==='now'?0:v)].join('|'),f=$('list').firstElementChild;if(f&&f.__sig===sig)return;try{draw();const n=$('list').firstElementChild;if(n)n.__sig=sig;}catch(e){$('list').innerHTML='<div class="err">Çizim hatası: '+esc(emsg(e))+'</div>';}}).getState(B,M=='y'?PIN:'');
 }
 function head(){
   $('br').innerHTML=Object.keys(BR).map(k=>`<button class="tab ${k==B?'on':''}" onclick="B='${k}';lset('br',B);RPL=0;RP=[];BP=[];load()">${BR[k]}</button>`).join('');
