@@ -13462,7 +13462,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== 🎯 Tek tema + okunabilirlik: her ekranda koyu kristal kutu, zemine göre okunur yazı =====
 (function () {
-  var SKIP = '.prt,.prw,.lgb,.pkc b,.rows .av,.lgx p,.mola,canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
+  var SKIP = '.hmsw,.prt,.prw,.lgb,.pkc b,.rows .av,.lgx p,.mola,canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
   var done = new WeakMap(), queue = new Set(), timer = 0;
   function rgb(c) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; }
   function lum(v) { var a = [0, 1, 2].map(function (i) { var x = v[i] / 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * a[0] + .7152 * a[1] + .0722 * a[2]; }
@@ -13654,12 +13654,14 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== 🏬 Giriş ekranı şube seçimi: yönetici panelindeki gibi (beyaz · seçili kırmızı) =====
 (function () {
-  var P = 'html:root:root:root:root:root:root:root:root:root:root:root body:not(#_a):not(#_b):not(#_c):not(#_d) #lgn .lgb';
+  var P = 'html:root:root:root:root:root:root:root:root:root:root:root body:not(#_a):not(#_b):not(#_c):not(#_d) #lgn ';
+  var A = [P + '.hmsw', P + '.lgr .lgb'];   // .lgx içindeki eski .lgb gizli kalır
+  var all = function (x) { return A.map(function (a) { return a + x; }).join(','); };
   var st = document.createElement('style'); st.id = 'hmLgBranch';
   st.textContent = [
-    P + '{display:flex!important;gap:8px!important;width:calc(100% - 28px)!important;max-width:420px!important;margin-left:auto!important;margin-right:auto!important;padding:7px!important;border-radius:999px!important;background:#0f0f13!important;border:1px solid rgba(255,255,255,.14)!important}',
-    P + ' button{flex:1 1 0!important;width:auto!important;min-height:46px!important;border-radius:999px!important;background:#fff!important;border:1px solid #d1d5db!important;color:#111827!important;font-weight:800!important;text-shadow:none!important;box-shadow:0 3px 8px rgba(0,0,0,.4)!important;transform:none!important}',
-    P + ' button.on{background:linear-gradient(180deg,#e0524a,#b4231c)!important;border-color:#f19a95!important;color:#fff!important;box-shadow:0 0 14px rgba(220,60,50,.55)!important}'
+    all('') + '{display:flex!important;gap:8px!important;width:calc(100% - 28px)!important;max-width:420px!important;margin-left:auto!important;margin-right:auto!important;padding:7px!important;border-radius:999px!important;background:#0f0f13!important;border:1px solid rgba(255,255,255,.14)!important}',
+    all(' button') + '{flex:1 1 0!important;width:auto!important;min-height:46px!important;border-radius:999px!important;background:#fff!important;border:1px solid #d1d5db!important;color:#111827!important;font-weight:800!important;text-shadow:none!important;box-shadow:0 3px 8px rgba(0,0,0,.4)!important;transform:none!important}',
+    all(' button.on') + '{background:linear-gradient(180deg,#e0524a,#b4231c)!important;border-color:#f19a95!important;color:#fff!important;box-shadow:0 0 14px rgba(220,60,50,.55)!important}'
   ].join('\n');
   var put = function () { document.body.appendChild(st); };
   put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
