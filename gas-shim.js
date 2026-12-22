@@ -13868,7 +13868,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== 🎵 Müzik: yönetici şarkı ekler, herkes dinler (Firestore cfg içinde parça parça) =====
 (function () {
-  var PARCA = 700000, SINIR = 8 * 1024 * 1024, liste = [], sira = -1, bellek = {}, ses = new Audio(), istek = 0, ytm = 'https://music.youtube.com/';
+  var PARCA = 700000, SINIR = 8 * 1024 * 1024, liste = [], sira = -1, bellek = {}, ses = new Audio(), istek = 0;
   var el = function (t, css, yazi) { var e = document.createElement(t); if (css) e.style.cssText = css; if (yazi) e.textContent = yazi; return e; };
   var yonetici = function () { try { return M === 'y' && !!PIN; } catch (e) { return false; } };
   var BTN = 'background:#fff;color:#111827;border:0;border-radius:12px;padding:10px 12px;font-weight:800;font-size:15px';
@@ -13877,21 +13877,38 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   var ac, pano, kutu, durum;
   function yaz(t) { if (durum) durum.textContent = t || ''; }
   async function yukleListe() { var d = await col('cfg').doc('muzik').get(); liste = (d.exists && d.data().list) || []; }
+  /* şarkı bir kez iner, sonra telefondan açılır */
+  var iniyor = {};
+  function getir(s) {
+    if (bellek[s.id]) return Promise.resolve(bellek[s.id]);
+    if (iniyor[s.id]) return iniyor[s.id];
+    var is = (async function () {
+      var anahtar = '/muzik/' + s.id, kasa = null, blob = null;
+      try { kasa = await caches.open('hm-muzik'); var r = await kasa.match(anahtar); if (r) blob = await r.blob(); } catch (e) {}
+      if (!blob) {
+        var no = []; for (var k = 0; k < s.n; k++) no.push(k);
+        var p = await Promise.all(no.map(async function (k) { var d = await col('cfg').doc('muzik_' + s.id + '_' + k).get(); if (!d.exists) throw new Error('parça eksik'); return d.data().v; }));
+        blob = await (await fetch(p.join(''))).blob();
+        try { if (kasa) await kasa.put(anahtar, new Response(blob)); } catch (e) {}
+      }
+      return (bellek[s.id] = URL.createObjectURL(blob));
+    })();
+    iniyor[s.id] = is;
+    is.then(function () { delete iniyor[s.id]; }, function () { delete iniyor[s.id]; });
+    return is;
+  }
   async function cal(i) {
     if (!liste.length) return;
     sira = (i + liste.length) % liste.length;
     var s = liste[sira], no = ++istek;
     ses.pause(); ciz();
     try {
-      if (!bellek[s.id]) {
-        yaz('⏳ Yükleniyor: ' + s.ad);
-        var p = [];
-        for (var k = 0; k < s.n; k++) { var d = await col('cfg').doc('muzik_' + s.id + '_' + k).get(); if (!d.exists) throw new Error('parça eksik'); p.push(d.data().v); }
-        bellek[s.id] = URL.createObjectURL(await (await fetch(p.join(''))).blob());
-      }
+      if (!bellek[s.id]) yaz('⏳ Yükleniyor: ' + s.ad);
+      var adres = await getir(s);
       if (no !== istek) return;
-      ses.src = bellek[s.id];
+      ses.src = adres;
       await ses.play(); yaz('▶ ' + s.ad);
+      getir(liste[(sira + 1) % liste.length]).catch(function () {});   // sıradaki hazır beklesin
     } catch (e) { yaz(e && e.name === 'NotAllowedError' ? 'Başlatmak için şarkıya tekrar dokun' : 'Çalınamadı: ' + ((e && e.message) || 'hata')); }
     ciz();
   }
@@ -13940,34 +13957,18 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   async function goster() {
     pano.hidden = false; pano.style.display = 'flex';
     var sec = pano.querySelector('[data-ekle]'); sec.style.display = yonetici() ? '' : 'none';
-    pano.querySelector('[data-ytayar]').style.display = yonetici() ? 'flex' : 'none';
-    col('cfg').doc('muzik_ytm').get().then(function (d) { if (d.exists && d.data().url) ytm = d.data().url; }).catch(function () {});
     ciz(); try { await yukleListe(); ciz(); } catch (e) { yaz('Liste alınamadı: internet bağlantısını kontrol et'); }
   }
   function kur() {
     if (document.getElementById('hmMuzik')) return;
     ac = dugme('🎵', goster); ac.id = 'hmMuzik'; ac.setAttribute('aria-label', 'Müzik');
-    boya(ac, 'position:fixed;left:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));width:52px;height:52px;border-radius:50%;padding:0;font-size:24px;z-index:9000;box-shadow:0 4px 12px rgba(0,0,0,.5);border:1px solid #cbd5e1');
+    boya(ac, 'position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top,0px));width:46px;height:46px;border-radius:50%;padding:0;font-size:24px;z-index:9000;box-shadow:0 4px 12px rgba(0,0,0,.5);border:1px solid #cbd5e1');
     pano = el('div', 'position:fixed;inset:0;z-index:9001;background:rgba(0,0,0,.75);display:none;align-items:flex-end;justify-content:center'); pano.id = 'hmMuzikPano';
     var ic = el('div', 'width:100%;max-width:520px;max-height:75%;display:flex;flex-direction:column;gap:10px;background:#17191f;color:#fff;border-radius:22px 22px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom,0px))');
     ic.appendChild(el('b', 'font-size:20px', '🎵 Müzik'));
     kutu = el('div', 'overflow:auto;min-height:60px'); ic.appendChild(kutu);
     durum = el('div', 'color:#cbd5e1;font-size:14px;min-height:18px'); ic.appendChild(durum);
     var dosya = el('input'); dosya.type = 'file'; dosya.accept = 'audio/*'; dosya.hidden = true; dosya.onchange = function () { ekle(dosya.files[0]); dosya.value = ''; };
-    /* YouTube Music: yönetici listesinin bağlantısını kaydeder, herkes açar */
-    var yt = boya(dugme('▶ YouTube Music’i aç', function () { window.open(ytm, '_blank', 'noopener'); }), 'background:#dc2626;color:#fff;width:100%');
-    ic.appendChild(yt);
-    var ayar = el('div', 'display:flex;gap:6px'); ayar.setAttribute('data-ytayar', '1');
-    var gir = el('input'); gir.type = 'url'; gir.placeholder = 'Liste bağlantısını yapıştır';
-    boya(gir, 'flex:1;min-width:0;padding:10px;border-radius:12px;border:1px solid #64748b;background:#0f172a;color:#fff;font-size:14px');
-    ayar.appendChild(gir);
-    ayar.appendChild(dugme('Kaydet', async function () {
-      var u = gir.value.trim();
-      if (!yonetici()) return;
-      if (!/^https:\/\/(music\.youtube\.com|www\.youtube\.com|youtube\.com|youtu\.be)\//.test(u)) return yaz('Bu bir YouTube Music bağlantısı değil');
-      try { await col('cfg').doc('muzik_ytm').set({ url: u }); ytm = u; gir.value = ''; yaz('✅ Liste kaydedildi'); } catch (e) { yaz('Kaydedilemedi: ' + ((e && e.message) || 'hata')); }
-    }));
-    ic.appendChild(ayar);
     var alt = el('div', 'display:flex;gap:8px');
     var yeni = dugme('➕ Şarkı ekle', function () { dosya.click(); }); yeni.setAttribute('data-ekle', '1');
     alt.appendChild(yeni);
