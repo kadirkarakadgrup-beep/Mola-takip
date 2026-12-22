@@ -6823,6 +6823,8 @@ function shiftTwo(s){
   const st = document.createElement('style'); st.textContent = '.himd{font-size:11px;color:#fecaca;opacity:.85;margin-top:1px}.gne{opacity:.55;font-size:11px}td.l[data-gn]{cursor:pointer}'; document.head.appendChild(st);
 })();
 });
+// Dosyanın sonundaki bağımsız bloklar (rapor ve posta WhatsApp gönderimi) bu yardımcılara erişebilsin
+Object.assign(window, { API, col, db, gaCfg_, waGroupFile_, own_, normR_, todayLbl_ });
 })();
 
 // 🤖 Rapor modülü v3
