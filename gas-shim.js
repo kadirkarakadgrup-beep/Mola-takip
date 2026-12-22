@@ -13135,12 +13135,12 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     const tabs = both ? '<div class="top" style="margin-bottom:10px">' + ['opt', 'mavi'].map(k => `<button class="tab ${k == br ? 'on' : ''}" onclick="prTab('${k}')">${k == 'opt' ? 'Optimum' : 'Mavi Bahçe'}</button>`).join('') + '</div>' : '';
     const rows = PR_ROWS.map(R => {
       const x = D.sv[R.r] || [0, 0, 0], c = P.C.rows[R.r];
-      return `<tr><td class="l">${esc(NM[R.r])}</td>${inp(R.r, 0, x[0])}${inp(R.r, 1, x[1])}${inp(R.r, 2, x[2])}<td id="pr_e_sv_${R.r}">${(c.e * 100).toFixed(1)}%</td><td id="pr_p_sv_${R.r}" class="r g">${c.p.toFixed(2)}</td></tr>`;
+      return `<tr><td class="l">${esc(NM[R.r])}</td><td><input type="hidden" id="pr_sv_${R.r}_0" value="${x[0]}"><span class="prw">%${Math.round(x[0] * 1000) / 10}</span></td>${inp(R.r, 1, x[1])}${inp(R.r, 2, x[2])}<td id="pr_e_sv_${R.r}">${(c.e * 100).toFixed(1)}%</td><td id="pr_p_sv_${R.r}" class="r g">${c.p.toFixed(2)}</td></tr>`;
     }).join('');
     const roles = P.rows.map(r => `<tr><td class="l"><label><input type="checkbox" id="pr_role_${r.key}" ${r.on ? 'checked' : ''} onchange="prLive()"> ${esc(r.unvan)}</label></td><td>${r.pay}</td><td id="pr_tutar_${r.key}" class="r g">${r.on ? fmt(r.tutar) + ' TL' : '—'}</td></tr>`).join('');
     return tabs
       + `<div style="font-weight:800;margin-bottom:6px">${br == 'mavi' ? 'Mavi Bahçe' : 'Optimum'} · Yönetici Prim (Servis)</div>`
-      + `<div style="overflow:auto"><table class="xl xl2"><tr><th class="l">Kriter</th><th>Ağırlık</th><th>Hedef</th><th>Gerçek</th><th>Eval.</th><th>Puan</th></tr>${rows}
+      + `<div style="overflow:auto"><table class="xl xl2 primt"><tr><th class="l">Kriter</th><th>Ağırlık</th><th>Hedef</th><th>Gerçek</th><th>Eval.</th><th>Puan</th></tr>${rows}
         <tr class="tot"><td class="l">TOPLAM</td><td id="pr_wt">${P.C.w.toFixed(2)}</td><td></td><td></td><td></td><td id="pr_pt">${P.C.tot.toFixed(2)}</td></tr></table></div>`
       + `<div style="overflow:auto;margin-top:10px"><table class="xl xl2"><tr><th class="l">Net Satış</th><th>Değer</th></tr><tr><td class="l">Net Satış</td><td><input type="number" step="any" id="pr_nets" value="${D.netS}" oninput="prLive()" style="width:130px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#111"></td></tr>
         <tr><td class="l">Max. Tutar (Brüt Satış)</td><td id="pr_max" class="r">${fmt(D.netS * 0.01 / 2)}</td></tr>
@@ -13446,7 +13446,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
 // ===== 🎯 Tek tema + okunabilirlik: her ekranda koyu kristal kutu, zemine göre okunur yazı =====
 (function () {
-  var SKIP = '.lgx p,.mola,canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
+  var SKIP = '.prw,.lgb,.pkc b,.rows .av,.lgx p,.mola,canvas,svg,video,img,#hmBoot,#appFrame,[data-keep]';
   var done = new WeakMap(), queue = new Set(), timer = 0;
   function rgb(c) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; }
   function lum(v) { var a = [0, 1, 2].map(function (i) { var x = v[i] / 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * a[0] + .7152 * a[1] + .0722 * a[2]; }
@@ -13617,6 +13617,54 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   var st = document.createElement('style'); st.id = 'hmTitle3d';
   st.textContent = [
     P + '{display:table!important;margin:22px auto 18px!important;padding:12px 20px 12px 24px!important;border-radius:22px!important;background:linear-gradient(180deg,#ffffff 0%,#f1f3f7 55%,#d5d9e2 100%)!important;border:1px solid #fff!important;box-shadow:inset 0 2px 0 #fff,inset 0 -3px 6px rgba(0,0,0,.18),0 8px 0 #8b93a3,0 16px 24px rgba(0,0,0,.6)!important;color:#d6262b!important;-webkit-text-fill-color:#d6262b!important;text-shadow:0 1px 0 #b3121b,0 2px 0 #96101a,0 3px 0 #7a0c14,0 6px 8px rgba(0,0,0,.35)!important}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+})();
+
+// ===== ✨ Profil resimleri: kırmızı gölge yok, parlak beyaz çerçeve =====
+(function () {
+  var P = 'html:root:root:root:root:root:root:root:root:root:root:root body:not(#_a):not(#_b):not(#_c):not(#_d) ';
+  var A = [P + '#lgn .pkc b', P + '.rows .row .av'];
+  var all = function (t) { return A.map(function (a) { return a + t; }).join(','); };
+  var st = document.createElement('style'); st.id = 'hmAvatar';
+  st.textContent = [
+    all('') + '{background:linear-gradient(145deg,#7dd3fc 0%,#3b82f6 55%,#6366f1 100%)!important;border:3px solid #fff!important;border-radius:50%!important;box-shadow:0 0 0 1px rgba(255,255,255,.35),0 0 14px rgba(191,219,254,.75),0 4px 10px rgba(0,0,0,.4)!important;color:#fff!important;text-shadow:0 1px 3px rgba(0,0,0,.35)!important}',
+    all(' img') + '{filter:brightness(1.12) saturate(1.12) contrast(1.04)!important;border:0!important;box-shadow:none!important;width:100%!important;height:100%!important;object-fit:cover!important;border-radius:50%!important}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+})();
+
+// ===== 🏬 Giriş ekranı şube seçimi: yönetici panelindeki gibi (beyaz · seçili kırmızı) =====
+(function () {
+  var P = 'html:root:root:root:root:root:root:root:root:root:root:root body:not(#_a):not(#_b):not(#_c):not(#_d) #lgn .lgb';
+  var st = document.createElement('style'); st.id = 'hmLgBranch';
+  st.textContent = [
+    P + '{display:flex!important;gap:8px!important;width:calc(100% - 28px)!important;max-width:420px!important;margin-left:auto!important;margin-right:auto!important;padding:7px!important;border-radius:999px!important;background:#0f0f13!important;border:1px solid rgba(255,255,255,.14)!important}',
+    P + ' button{flex:1 1 0!important;width:auto!important;min-height:46px!important;border-radius:999px!important;background:#fff!important;border:1px solid #d1d5db!important;color:#111827!important;font-weight:800!important;text-shadow:none!important;box-shadow:0 3px 8px rgba(0,0,0,.4)!important;transform:none!important}',
+    P + ' button.on{background:linear-gradient(180deg,#e0524a,#b4231c)!important;border-color:#f19a95!important;color:#fff!important;box-shadow:0 0 14px rgba(220,60,50,.55)!important}'
+  ].join('\n');
+  var put = function () { document.body.appendChild(st); };
+  put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+})();
+
+// ===== 🏆 Yönetici prim tablosu: ekrana sığar · ağırlıklar renkli ve sabit =====
+(function () {
+  var P = 'html:root:root:root:root:root:root:root:root:root:root:root body:not(#_a):not(#_b):not(#_c):not(#_d) ', T = P + '#mf table.primt';
+  var st = document.createElement('style'); st.id = 'hmPrimFit';
+  st.textContent = [
+    P + '#ov .mb:has(table.primt){width:98vw!important;max-width:98vw!important;padding-left:8px!important;padding-right:8px!important}',
+    T + '{table-layout:fixed!important;width:100%!important;min-width:0!important}',
+    T + ' th,' + T + ' td{padding:4px 1px!important;font-size:11px!important;line-height:1.2!important;white-space:normal!important;overflow:hidden!important;min-width:0!important;text-align:center!important}',
+    T + ' th:nth-child(1),' + T + ' td:nth-child(1){width:20%!important;text-align:left!important;padding-left:5px!important}',
+    T + ' th:nth-child(2){width:12%!important}',
+    T + ' th:nth-child(3),' + T + ' th:nth-child(4){width:23%!important}',
+    T + ' th:nth-child(5){width:11%!important}',
+    T + ' th:nth-child(6){width:11%!important}',
+    T + ' input[type=number]{width:100%!important;min-width:0!important;box-sizing:border-box!important;padding:6px 0!important;letter-spacing:-.3px!important;font-size:11px!important;text-align:center!important;border-radius:7px!important;appearance:textfield;-moz-appearance:textfield}',
+    T + ' input::-webkit-inner-spin-button,' + T + ' input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}',
+    T + ' .prw{display:block;padding:6px 0;border-radius:999px;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff!important;font-weight:800;font-size:11.5px;text-shadow:none;box-shadow:0 2px 6px rgba(37,99,235,.45)}'
   ].join('\n');
   var put = function () { document.body.appendChild(st); };
   put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
