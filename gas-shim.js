@@ -2794,7 +2794,7 @@ window.repSrc=x=>{window.__REPSRC=x;renderPg(true);};
 async function renderPg(cache,vv0,ret){
   const v=vv0||PGV,my=ret?PRQ:++PRQ,adm=M=='y',b=(f,x,c)=>`<button class="a ${c||'ed'}" onclick="${f}">${x}</button>`;
   let title='',acts='',body='',per='';
-  const pAct=sel=>adm?b('aiUI()','📎 Excel yükle','an')+(sel?b(`repDel('${sel.id}')`,'🗑 Dönemi sil','off'):''):'';
+  const pAct=sel=>adm?b('aiUI()','📎 Excel yükle','an')+(sel?b(`repDel('${sel.id}')`,'🗑 Dönemi sil','off'):'')+(sel?b(`waPrim('${sel.id}')`,'🟢 WhatsApp','an'):''):'';
   const perBar=(k,g,G)=>adm?'<div class="pers">'+G.map(x=>`<button class="${g&&x.k==g.k?'on':''}" data-p="${esc(x.k)}" onclick="setPer('${k}',this.dataset.p)">${esc(x.k)} · ${x.rows.length}</button>`).join('')+'</div>':(g?`<div class="perl">Son yüklenen dönem: <b>${esc(g.k)}</b> · ${new Date(g.t).toLocaleDateString('tr-TR')}</div>`:'');
   try{
     let jr=false;
@@ -2815,19 +2815,20 @@ async function renderPg(cache,vv0,ret){
       const yrs=new Set(m.all.map(k=>k.slice(0,4))).size>1,lab=k=>{const t=adFmtD(k);return yrs?t:t.slice(0,5);},opts=sel=>(m.all.indexOf(sel)<0?'<option value="'+sel+'" selected>'+lab(sel)+'</option>':'')+m.all.map(k=>'<option value="'+k+'"'+(k==sel?' selected':'')+'>'+lab(k)+'</option>').join('');
       const exN=m.ds.length-(m.on?m.on.length:m.ds.length);
       title='📁 Personel Performans';per='';
-      acts=(adm?b("goUp('rep')",'📎 Fiş jurnali yükle','an')+b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('jrXls()','⬇ Excel','')+(adm?b('goNames()','✏️ İsimler'):'');
-      const SRC=window.__REPSRC==='det'?'det':'jr';let jrBody='<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button><button onclick="GO.man=0;PSIG=\'\';pgSync()">Bu ay</button></div>'
+      acts=(adm?b("goUp('rep')",'📎 Fiş jurnali yükle','an')+b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('jrXls()','⬇ Excel','')+(adm?b('waCiro()','🟢 WhatsApp','an'):'')+(adm?b('goNames()','✏️ İsimler'):'');
+      const SRC=window.__REPSRC==='det'?'det':'jr';window.__waC=SRC=='jr'?{L:window.__jrRows,per:adFmtD(GO.f)+' – '+adFmtD(GO.e)}:{};let jrBody='<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button><button onclick="GO.man=0;PSIG=\'\';pgSync()">Bu ay</button></div>'
         +'<div class="perl" style="margin:6px 2px 10px">'+adFmtD(GO.f)+' – '+adFmtD(GO.e)+' · <b>'+m.ds.length+'</b> gün'+(exN>0?' ('+exN+' gün hesaba katılmıyor)':'')+(GO.t?' · yüklenme '+new Date(GO.t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+(hid>0?' · '+hid+' kişi (5\'ten az hesap) gizlendi':'')+'</div>'
         +(L.length?lbCiro(L,false,CSUB,ALL):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
       body='<div class="srcseg"><button class="'+(SRC=='jr'?'on':'')+'" onclick="repSrc(\'jr\')">🧾 Fiş jurnali</button><button class="'+(SRC=='det'?'on':'')+'" onclick="repSrc(\'det\')">📄 Personel satış detay</button></div>'+(SRC=='jr'?jrBody:'');
-      if(SRC=='det'){try{const RG=grp(await fCiro()),g=window.repCur(RG,x=>x.k);body+=window.monthBar(RG,x=>x.k);if(g&&g.rows.length){body+='<div class="perl" style="margin:16px 2px 4px"><b>📄 Personel detay raporu</b> · '+esc(g.k)+' · yüklenme '+new Date(g.t).toLocaleDateString('tr-TR')+'<br><span style="font-size:11px">Ortalama = Ödemeler Toplamı ÷ Hesap Sayısı</span></div>'+lbCiro(g.rows.slice().sort((a,c)=>c.ort-a.ort),false,'ort');}else body+='<p class="sub" style="padding:10px">Personel satış detay raporu henüz yüklenmemiş.</p>';}catch(e){body+='<p class="sub" style="padding:10px">Personel satış detay raporu okunamadı.</p>';}}
+      if(SRC=='det'){try{const RG=grp(await fCiro()),g=window.repCur(RG,x=>x.k);window.__waC={L:g&&g.rows,per:g&&g.k};body+=window.monthBar(RG,x=>x.k);if(g&&g.rows.length){body+='<div class="perl" style="margin:16px 2px 4px"><b>📄 Personel detay raporu</b> · '+esc(g.k)+' · yüklenme '+new Date(g.t).toLocaleDateString('tr-TR')+'<br><span style="font-size:11px">Ortalama = Ödemeler Toplamı ÷ Hesap Sayısı</span></div>'+lbCiro(g.rows.slice().sort((a,c)=>c.ort-a.ort),false,'ort');}else body+='<p class="sub" style="padding:10px">Personel satış detay raporu henüz yüklenmemiş.</p>';}catch(e){body+='<p class="sub" style="padding:10px">Personel satış detay raporu okunamadı.</p>';}}
     }else if(v=='ciro'||v=='bira'||v=='rep'){
       const bi=v=='bira',vv=v=='rep'?'ciro':v;
       if(!(cache&&PC[vv].length))PC[vv]=grp(await(bi?fBira():fCiro()));
       const G=PC[vv],g=selG(vv),L=g?g.rows.slice():[];
       const T=bi?((cache&&window.__T)?window.__T:(window.__T=await tgt())):0;
       title=bi?'🍺 Bira Satışı':(v=='rep'?'📁 Personel Performans':'📊 Ciro & Ortalama');per=perBar(vv,g,G);
-      acts=b(`pgXls('${vv}')`,'⬇ Excel','')+(adm?(bi?b('beerPick()','📷 Görselleri yükle')+b('beerManual()','✍ Elle'):b(v=='rep'?"goUp('rep')":'ciroXlsPick()','📎 '+(v=='rep'?'Fiş jurnali yükle':'Excel yükle'),'an')+(v=='rep'?b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('rptManual()','✍ Elle'))+(g?b(`movPer('${vv}')`,'🔀 Dönemi taşı')+b(`delPer('${vv}')`,'🗑 Dönemi sil','off'):'')+(bi?b('setTgt()','🎯 Hedef: '+T):''):'');
+      if(!bi)window.__waC={L:L,per:g&&g.k};
+      acts=b(`pgXls('${vv}')`,'⬇ Excel','')+(adm&&!bi?b('waCiro()','🟢 WhatsApp','an'):'')+(adm?(bi?b('beerPick()','📷 Görselleri yükle')+b('beerManual()','✍ Elle'):b(v=='rep'?"goUp('rep')":'ciroXlsPick()','📎 '+(v=='rep'?'Fiş jurnali yükle':'Excel yükle'),'an')+(v=='rep'?b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('rptManual()','✍ Elle'))+(g?b(`movPer('${vv}')`,'🔀 Dönemi taşı')+b(`delPer('${vv}')`,'🗑 Dönemi sil','off'):'')+(bi?b('setTgt()','🎯 Hedef: '+T):''):'');
       const seg=bi?'':'';const seg_old=bi?'':`<div class="seg"><button class="${CSUB=='ort'?'on':''}" onclick="setSub('ort')">📊 Ortalama</button><button class="${CSUB=='ciro'?'on':''}" onclick="setSub('ciro')">💰 Ciro</button></div>`;
       body=(v=='rep'?leadCards(L):'')+seg+(L.length?(bi?lbBira(L.sort((a,c)=>c.qty-a.qty),adm,T):lbCiro(L,adm,CSUB)):'<p class="sub" style="padding:10px">Bu şube için henüz kayıt yok.'+(adm?' 📎 Excel yükle ile "Personel Satış Detay Raporu"nu ekle.':'')+'</p>');
     }else if(v=='prim'&&PS()=='cay'){
@@ -13687,4 +13688,174 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   ].join('\n');
   var put = function () { document.body.appendChild(st); };
   put(); window.addEventListener('load', function () { put(); setTimeout(put, 2000); setTimeout(put, 6500); });
+})();
+
+// ===== 🟢 Rapor WhatsApp: Excel görünümlü tablo · paylaş butonu · rapor yüklenince gruba otomatik (Green API) =====
+(function () {
+  const ref = () => col('cfg').doc('rapor_wa');   // ayrı belge: fatura ayarı kaydedilince silinmesin
+  const cfg = async () => { const d = await ref().get(); return d.exists ? d.data() : {}; };
+  const low = s => String(s || '').toLocaleLowerCase('tr');
+  const num = n => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('tr-TR');
+  const money = n => (Number(n) || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const err = e => (e && e.message) || 'hata';
+
+  function draw(T) {
+    const S = 2, RH = 34, F = 'Calibri,Arial,sans-serif', all = [T.head].concat(T.rows, [T.total]);
+    const cv = document.createElement('canvas'), x = cv.getContext('2d');
+    x.font = 'bold 17px ' + F;
+    const w = [44].concat(T.head.map((_, i) => Math.ceil(Math.max(...all.map(r => x.measureText(String(r[i])).width))) + 24));
+    let W = w.reduce((a, b) => a + b, 0);
+    x.font = 'bold 20px ' + F;
+    const need = Math.ceil(Math.max(x.measureText(T.title).width, x.measureText(T.sub).width)) + 28;
+    if (need > W) { w[1] += need - W; W = need; }
+    const H = 66 + RH * all.length;
+    cv.width = W * S; cv.height = H * S; x.scale(S, S); x.textBaseline = 'middle';
+    x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#107c41'; x.fillRect(0, 0, W, 66);
+    x.fillStyle = '#fff'; x.font = 'bold 20px ' + F; x.fillText(T.title, 14, 22); x.font = '15px ' + F; x.fillText(T.sub, 14, 48);
+    all.forEach((r, j) => {
+      const y = 66 + j * RH, hd = j === 0, tot = j === all.length - 1;
+      let px = 0;
+      [hd ? '#' : (tot ? '' : j)].concat(r).forEach((v, i) => {
+        x.fillStyle = hd ? '#e2efda' : tot ? '#fff2cc' : i === 0 ? '#f2f2f2' : j % 2 ? '#fff' : '#f7f9f7';
+        x.fillRect(px, y, w[i], RH);
+        x.strokeStyle = '#a6a6a6'; x.lineWidth = 1; x.strokeRect(px + .5, y + .5, w[i], RH);
+        x.fillStyle = '#111'; x.font = (hd || tot ? 'bold ' : '') + '17px ' + F;
+        x.textAlign = i === 1 ? 'left' : i === 0 || hd ? 'center' : 'right';
+        x.fillText(String(v), x.textAlign === 'left' ? px + 10 : x.textAlign === 'right' ? px + w[i] - 10 : px + w[i] / 2, y + RH / 2);
+        px += w[i];
+      });
+      x.textAlign = 'left';
+    });
+    return new Promise(ok => cv.toBlob(ok, 'image/png'));
+  }
+
+  function ciroTable(L, per, br) {
+    const R = (L || []).filter(r => !isHidRow_(r)).slice().sort((a, b) => b.ort - a.ort);
+    if (!R.length) return null;
+    const c = R.reduce((a, r) => a + Number(r.ciro || 0), 0), n = R.reduce((a, r) => a + Number(r.hesap || 0), 0);
+    return { name: 'ciro', title: 'Ciro & Ortalama · ' + BR[br], sub: per || '', head: ['Ad Soyad', 'Ciro (TL)', 'Hesap', 'Ortalama (TL)'],
+      rows: R.map(r => [nice(r.name), money(r.ciro), num(r.hesap), money(r.ort)]), total: ['TOPLAM', money(c), num(n), money(n ? c / n : 0)] };
+  }
+
+  async function primTable(r) {
+    r = window.repNorm ? window.repNorm(r) : r;
+    const tg = await gs('getTargets'), cols = (r.cols || []).map(low);
+    const Z = [
+      { nm: 'Çay', k: 'cay', c: ['çay'], tl: 3, over: true },
+      { nm: 'Bira', k: 'bira', c: ['bira'], tl: 12, over: true },
+      { nm: 'Meyve suyu', k: 'meyve', c: ['taze meyve suyu'], tl: 12 },
+      { nm: 'Sahlep+Çik.', k: 'sahcik', c: ['sahlep', 'sıcak çikolata'], tl: 12 }
+    ].filter(z => z.c.some(c => cols.indexOf(c) > 0));
+    if (!Z.length) return null;
+    Z.forEach(z => { z.T = +tg[r.sube + '_' + z.k] || 0; });
+    const L = JSON.parse(r.rj || '[]').filter(x => String(x[0]).toUpperCase() !== 'TOPLAM').map(x => {
+      const v = Z.map(z => { const q = z.c.reduce((a, c) => { const i = cols.indexOf(c); return a + (i > 0 ? Number(x[i]) || 0 : 0); }, 0); return { q: q, p: z.T > 0 && (z.over ? q > z.T : q >= z.T) ? q * z.tl : 0 }; });
+      return { name: nice(x[0]), v: v, p: v.reduce((a, y) => a + y.p, 0) };
+    }).filter(x => x.v.some(y => y.q > 0)).sort((a, b) => b.p - a.p || a.name.localeCompare(b.name, 'tr'));
+    if (!L.length) return null;
+    const flat = v => [].concat(...v.map(y => [num(y.q), num(y.p)]));
+    const sums = Z.map((z, i) => ({ q: L.reduce((a, x) => a + x.v[i].q, 0), p: L.reduce((a, x) => a + x.v[i].p, 0) }));
+    return { name: 'prim', title: 'Kotalı Primler · ' + BR[r.sube], sub: r.title + ' · Kota: ' + Z.map(z => z.nm + ' ' + (z.T || 'yok')).join(', '),
+      head: ['Garson'].concat(...Z.map(z => [z.nm, 'Prim TL']), ['Toplam TL']),
+      rows: L.map(x => [x.name].concat(flat(x.v), [num(x.p)])),
+      total: ['TOPLAM'].concat(flat(sums), [num(L.reduce((a, x) => a + x.p, 0))]) };
+  }
+
+  async function send(T, br) {
+    const c = await gaCfg_(br), k = await cfg(), gid = (k.g || {})[br];
+    if (!gid) return { ok: false, err: 'Rapor grubu seçilmemiş' };
+    if (!c.gId || !c.gTok) return { ok: false, err: 'Green API bilgisi yok' };
+    return waGroupFile_(Object.assign({}, c, { gChat: gid }), await draw(T), T.name + '_' + br + '.png', '📊 ' + T.title + (T.sub ? '\n' + T.sub : ''));
+  }
+  const said = r => !r.ok ? '⚠ ' + r.err : r.unknown ? 'İstek gönderildi, grubu kontrol et' : '✅ Gruba gönderildi';
+  function toast(t) {
+    const d = document.createElement('div'); d.textContent = t;
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:24px;z-index:99999;background:#107c41;color:#fff;padding:12px;border-radius:12px;font-weight:800;text-align:center';
+    document.body.appendChild(d); setTimeout(() => d.remove(), 6000);
+  }
+
+  // ---- Paylaş penceresi ----
+  let cur = null, curBr = 'opt', blob = null;
+  async function open(T, br) {
+    if (!T) return msg('Paylaşılacak kayıt yok.');
+    cur = T; curBr = br; blob = await draw(T);
+    pop('🟢 WhatsApp', '<div style="overflow:auto"><img src="' + URL.createObjectURL(blob) + '" style="width:100%;border:1px solid #ccc"></div>'
+      + '<button class="a an" style="width:100%;margin-top:10px" onclick="waRapSend()">Rapor grubuna gönder</button>'
+      + '<button class="a" style="width:100%;margin-top:8px" onclick="waRapShare()">WhatsApp\'ta paylaş</button>'
+      + '<button class="a off" style="width:100%;margin-top:8px" onclick="waRapSet()">⚙ Rapor grubu ayarı</button><p class="sub" id="waSt"></p>', true);
+    $('mo').textContent = 'Kapat';
+  }
+  const st = t => { const e = document.getElementById('waSt'); if (e) e.textContent = t; };
+  window.waRapSend = async () => { st('⏳ Gönderiliyor…'); try { st(said(await send(cur, curBr))); } catch (e) { st('⚠ ' + err(e)); } };
+  window.waRapShare = async () => {
+    const file = new File([blob], cur.name + '.png', { type: 'image/png' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: cur.title }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); st('Görsel indirildi; WhatsApp\'tan ekleyip gönder.');
+  };
+  window.waCiro = () => { const d = window.__waC || {}; open(ciroTable(d.L, d.per, B), B).catch(e => msg(err(e))); };
+  window.waPrim = async id => { try { const r = (await gs('listAiReports')).find(x => x.id === id); await open(r ? await primTable(r) : null, r ? r.sube : B); } catch (e) { msg(err(e)); } };
+
+  // ---- Grup ayarı (sadece ana yönetici kaydedebilir) ----
+  window.waRapSet = async () => {
+    const k = await cfg(), br = curBr;
+    pop('⚙ Rapor grubu · ' + BR[br], '<input id="waG" placeholder="Grup kimliği (1203…@g.us)" value="' + h((k.g || {})[br] || '') + '" style="width:100%;box-sizing:border-box">'
+      + '<label style="display:flex;gap:8px;margin:10px 0;font-weight:700"><input id="waA" type="checkbox"' + (k.auto !== false ? ' checked' : '') + '> Rapor yüklenince otomatik gönder</label>'
+      + '<button class="a off" style="width:100%" onclick="waRapList()">🔎 Grubu listeden seç</button><div id="waL"></div>'
+      + '<button class="a an" style="width:100%;margin-top:8px" onclick="waRapSave()">💾 Kaydet</button><p class="sub" id="waSt"></p>', true);
+    $('mo').textContent = 'Kapat';
+  };
+  window.waRapList = async () => {
+    st('⏳ Gruplar aranıyor…');
+    try {
+      const L = await gs('faturaWaGroups', PIN, '', '', '', curBr === 'mavi' ? 'mavi' : '');
+      document.getElementById('waL').innerHTML = L.map(g => '<button class="a off" style="width:100%;margin-top:6px" data-id="' + h(g.id) + '" onclick="document.getElementById(\'waG\').value=this.dataset.id">👥 ' + h(g.name) + '</button>').join('');
+      st(L.length ? 'Grubuna dokun, sonra Kaydet.' : 'Grup bulunamadı.');
+    } catch (e) { st('⚠ ' + err(e)); }
+  };
+  window.waRapSave = async () => {
+    try {
+      own_(PIN);
+      const id = document.getElementById('waG').value.trim();
+      if (id && !/^[\d-]+@g\.us$/.test(id)) throw new Error('Grup kimliği 1203…@g.us biçiminde olmalı');
+      const k = await cfg();
+      await ref().set({ g: Object.assign({}, k.g, { [curBr]: id }), auto: document.getElementById('waA').checked });
+      st('Kaydedildi ✅');
+    } catch (e) { st('⚠ ' + err(e)); }
+  };
+
+  // ---- Rapor yüklenince otomatik ----
+  async function auto(build, br) {
+    try {
+      const k = await cfg(); if (k.auto === false) return;
+      const T = await build(); if (!T) return;
+      toast(BR[br] + ': ' + said(await send(T, br)));
+    } catch (e) { toast('⚠ WhatsApp: ' + err(e)); }
+  }
+  const after = (name, fn) => { const o = API[name]; API[name] = async function (...a) { const res = await o.apply(this, a); try { fn(a, res); } catch (e) {} return res; }; };
+  const pend = { opt: new Set(), mavi: new Set() }, wait = {};   // toplu yüklemede her kişi için değil, bitince tek mesaj
+  after('saveReport', a => {
+    const br = a[0].sube;
+    pend[br].add(normR_(a[0].range) || ('Yükleme ' + todayLbl_()));
+    clearTimeout(wait[br]);
+    wait[br] = setTimeout(() => {
+      const ranges = [...pend[br]]; pend[br].clear();
+      ranges.forEach(rg => auto(async () => ciroTable((await API.listReportsPub()).filter(r => r.sube === br && r.range === rg), rg, br), br));
+    }, 10000);
+  });
+  after('setGunOrt', a => {   // fiş jurnali
+    const br = a[0], days = a[1], keys = Object.keys(days).sort(), tr = k => k.split('-').reverse().join('.');
+    auto(async () => {
+      let al = {}; try { al = ((await API.getGoAlias(br)) || {}).m || {}; } catch (e) {}
+      const t = {};
+      keys.forEach(d => Object.keys(days[d]).forEach(n => { const k = al[n] || n, y = t[k] || (t[k] = [0, 0]); y[0] += Number(days[d][n][0]) || 0; y[1] += Number(days[d][n][1]) || 0; }));
+      const L = Object.keys(t).map(n => ({ name: n, hesap: t[n][0], ciro: t[n][1], ort: t[n][0] ? t[n][1] / t[n][0] : 0 })).filter(r => (r.ciro > 0 && r.hesap >= 5) || (isZeroAcc(r.name) && r.hesap > 0));
+      return ciroTable(L, tr(keys[0]) + ' – ' + tr(keys[keys.length - 1]), br);
+    }, br);
+  });
+  after('saveAiReport', (a, id) => {
+    const br = a[0];
+    auto(async () => { const r = (await API.listAiReports()).find(x => x.id === id); return r ? primTable(r) : null; }, br);
+  });
 })();
