@@ -7687,7 +7687,9 @@ function postaCanvas(rows, dt) {
     grup('SALON EKİBİ', 'S', sira('S', B === 'opt' ? nS : 3), '#3f7789', '#e6f0f2'),
     grup('GİRİŞ', 'G', ['G1'], ALTIN, '#faf1da'),
     grup('BAR EKİBİ', 'B', [], '#7a2e3a', '#f6e8ea')].filter(x => x.list.length);
-  const diger = rows.map(r => r.p).filter(p => 'TSGB'.indexOf(String(p).charAt(0)) < 0);
+  /* Mavi Bahçe: iki bölüm — B postaları teras, S postaları salon; giriş yok */
+  if (B === 'mavi') G.splice(0, G.length, grup('TERAS EKİBİ', 'B', sira('B', enBuyuk('B')), LACI, '#e8edf5'), grup('SALON EKİBİ', 'S', sira('S', enBuyuk('S')), '#3f7789', '#e6f0f2'));
+  const diger = rows.map(r => r.p).filter(p => (B === 'mavi' ? 'SB' : 'TSGB').indexOf(String(p).charAt(0)) < 0);
   if (diger.length) G.push({ ad: 'DİĞER', renk: '#4b5563', acik: '#eef0f3', list: diger });
   const c = document.createElement('canvas'), g = c.getContext('2d');
   const font = (w, s) => { g.font = w + ' ' + s + 'px sans-serif'; };
