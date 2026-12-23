@@ -2816,7 +2816,7 @@ async function renderPg(cache,vv0,ret){
       const exN=m.ds.length-(m.on?m.on.length:m.ds.length);
       title='📁 Personel Performans';per='';
       acts=(adm?b("goUp('rep')",'📎 Fiş jurnali yükle','an')+b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('jrXls()','⬇ Excel','')+(adm?b('waCiro()','🟢 WhatsApp','an'):'')+(adm?b('goNames()','✏️ İsimler'):'');
-      const SRC=window.__REPSRC==='det'?'det':'jr';window.__waC=SRC=='jr'?{L:window.__jrRows,all:[window.__jrAll],per:adFmtD(GO.f)+' – '+adFmtD(GO.e)}:{};let jrBody='<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button><button onclick="GO.man=0;PSIG=\'\';pgSync()">Bu ay</button></div>'
+      const SRC=window.__REPSRC==='det'?'det':'jr';window.__waC=SRC=='jr'?{L:window.__jrRows,all:[window.__jrAll],per:adFmtD(GO.f)+' – '+adFmtD(GO.e)}:{};let jrBody=jrAylar(m.all,'repAy')+'<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button><button onclick="GO.man=0;PSIG=\'\';pgSync()">Bu ay</button></div>'
         +'<div class="perl" style="margin:6px 2px 10px">'+adFmtD(GO.f)+' – '+adFmtD(GO.e)+' · <b>'+m.ds.length+'</b> gün'+(exN>0?' ('+exN+' gün hesaba katılmıyor)':'')+(GO.t?' · yüklenme '+new Date(GO.t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+(hid>0?' · '+hid+' kişi (5\'ten az hesap) gizlendi':'')+'</div>'
         +(L.length?lbCiro(L,false,CSUB,ALL):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
       body='<div class="srcseg"><button class="'+(SRC=='jr'?'on':'')+'" onclick="repSrc(\'jr\')">🧾 Fiş jurnali</button><button class="'+(SRC=='det'?'on':'')+'" onclick="repSrc(\'det\')">📄 Personel satış detay</button></div>'+(SRC=='jr'?jrBody:'');
@@ -3797,7 +3797,7 @@ function goHtml() {
   const DN = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'], yrs = new Set(m.all.map(k => k.slice(0, 4))).size > 1;
   const lab = k => { const t = adFmtD(k); return yrs ? t : t.slice(0, 5); };
   const opts = sel => m.all.map(k => '<option value="' + k + '"' + (k == sel ? ' selected' : '') + '>' + lab(k) + '</option>').join('');
-  let h = up;
+  let h = up + jrAylar(m.all, 'goAy');
   h += '<div class="gor"><span>Tarih</span><select onchange="goRange(\'f\',this.value)">' + opts(GO.f) + '</select><span>–</span><select onchange="goRange(\'e\',this.value)">' + opts(GO.e) + '</select><button onclick="goLast(7)">Son 7</button><button onclick="goLast(0)">Tümü</button></div>';
   h += goSeg(mt);
   h += '<div class="sub" style="margin:6px 2px;font-size:11px">' + adFmtD(GO.f) + ' – ' + adFmtD(GO.e) + ' · ' + m.ds.length + ' gün' + (GO.t ? ' · yüklenme ' + new Date(GO.t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '') + '</div>';
@@ -3858,6 +3858,15 @@ window.goUp = back => {
 };
 window.repMonth = k => { window.__repMonth = (k === window.curMon()) ? null : k; window.__repSel = null; try { PSEL.ciro = null; PSEL.cat = null; PSEL.bira = null; } catch (e) {} PSIG = ''; pgSync(); };
 window.repRange = (w, v) => { GO[w] = v; GO.man = 1; PSIG = ''; pgSync(); };
+// Fiş jurnali ay ay: her ay ayrı düğme
+function jrAylar(all, fn) {
+  const AD = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  const L = Array.from(new Set(all.map(k => k.slice(0, 7)))).sort().reverse();
+  return '<div class="pers">' + L.map(k => '<button class="' + (GO.f && GO.f.slice(0, 7) === k && GO.e.slice(0, 7) === k ? 'on' : '') + '" onclick="' + fn + '(\'' + k + '\')">' + AD[+k.slice(5) - 1] + ' ' + k.slice(0, 4) + '</button>').join('') + '</div>';
+}
+function jrAySec(k) { const d = Object.keys(GO.d || {}).filter(x => x.slice(0, 7) === k).sort(); if (!d.length) return false; GO.man = 1; GO.f = d[0]; GO.e = d[d.length - 1]; return true; }
+window.repAy = k => { if (jrAySec(k)) { PSIG = ''; pgSync(); } };
+window.goAy = k => { if (jrAySec(k)) goRender(); };
 window.repLast = n => { GO.man = 1; const all = Object.keys(GO.d || {}).sort(); if (!all.length) return; GO.e = all[all.length - 1]; GO.f = n ? all[Math.max(0, all.length - n)] : all[0]; PSIG = ''; pgSync(); };
 window.jrXls = () => {
   const L = (window.__jrRows || []).slice().sort((a, b) => b.ort - a.ort); if (!L.length) { msg('İndirilecek kayıt yok.'); return; }
@@ -5178,8 +5187,7 @@ function zPosRender() {
     + '<div id="zs_st" style="font-size:11px;font-weight:700;color:#64748b;text-align:center;margin-bottom:4px">otomatik kaydedilir</div>'
     + '<div style="display:flex;gap:6px">'
     + '<button class="a" style="flex:1;padding:10px 4px;font-size:13px;background:linear-gradient(135deg,#16a34a,#15803d)" onclick="zPosSave()">💾 Kaydet</button>'
-    + '<button class="a ed" style="flex:1;padding:10px 4px;font-size:13px" onclick="zPosXls()">⬇ Bu gün</button>'
-    + '<button class="a ed" style="flex:1;padding:10px 4px;font-size:13px" onclick="zPosXls(true)">⬇ Tümünü indir</button>'
+    + '<button class="a ed" style="flex:2;padding:10px 4px;font-size:13px" onclick="zPosXls()">⬇ Kasa föyü indir</button>'
     + '<button class="a" style="flex:1.3;padding:10px 4px;font-size:13px;background:linear-gradient(135deg,#b45309,#92400e)" onclick="zPosCloseDay()">🔒 Günsonu Al</button>'
     + '<button style="flex:.8;margin:0;border:0;border-radius:10px;padding:10px 4px;font-size:13px;font-weight:800;background:#475569;color:#fff" onclick="zPosClose()">✕ Kapat</button>'
     + '</div></div></div>';
@@ -6100,29 +6108,31 @@ window.zPosXls = async (all) => {
     ws['!cols'] = [{ wch: 22 }, { wch: 13 }, { wch: 15 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 12 }, { wch: 14 }];
     return ws;
   };
-  if (all) {   // TÜMÜ: kayıtlı tüm günler tek dosyada, her gün ayrı sayfa
-    const dk = Object.keys(days).map(Number).filter(d => d >= 1 && d <= maxD && (Object.keys((days[String(d)] || {}).main || {}).length || ((days[String(d)] || {}).garson || []).length)).sort((a, b) => a - b);
-    if (!dk.length) { msg('Bu ayda kayıtlı kasa günü yok'); return; }
-    try {
-      await kasaStyledXlsxMulti(dk.map(d => ({ wsObj: build(d), sheetName: String(d) })), 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '_TUMU.xlsx', wb => zRaporSheet(wb, dk.map(d => [d, build(d)])));
-      msg('✓ ' + dk.length + ' günlük kasa föyü tek dosyada indirildi');
-    } catch (e) { msg('Excel hata: ' + (e.message || e)); }
-    return;
-  }
-  const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '-' + (ZPOS.day < 10 ? '0' : '') + ZPOS.day + '.xlsx';
+  // Ayın TÜM günleri tek dosyada (girilmeyen günler boş); dosya seçili günün sayfasında açılır
+  const dk = Array.from({ length: maxD }, (_, i) => i + 1), sel = Math.min(Math.max(+ZPOS.day || 1, 1), maxD);
+  const sheet = d => {
+    const ws = build(d), r = days[String(d)] || {};
+    const dolu = Object.keys(r.main || {}).length || (r.garson || []).length || Object.keys(r.extra || {}).length || Object.keys(r.yemek || {}).length;
+    if (!dolu) Object.keys(ws).forEach(a => { const c = ws[a]; if (a[0] !== '!' && c.t === 'n' && !c.f && c.v === 0) delete ws[a]; });
+    return ws;
+  };
+  const list = dk.map(d => [d, sheet(d)]);
+  const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '.xlsx';
   try {
-    // Tek sayfa (seçili gün) · şablonla aynı renk/kenarlık/yazı tipi/ölçüler
-    const rec = Object.keys(days).map(Number).filter(d => d >= 1 && d <= maxD).sort((a, b) => a - b);
-    const cur = build(ZPOS.day);
-    await kasaStyledXlsxMulti([{ wsObj: cur, sheetName: String(ZPOS.day) }], fname, wb => {
-      zLucaSheet(wb, cur, new Date(+y, +m - 1, ZPOS.day), MV);
-      zRaporSheet(wb, rec.map(d => [d, build(d)]));
+    await kasaStyledXlsxMulti(list.map(x => ({ wsObj: x[1], sheetName: String(x[0]) })), fname, wb => {
+      zYemekKesimSheet(wb, maxD);
+      zLucaSheet(wb, list, +y, +m, MV);
+      zRaporSheet(wb, list);
+      zOrtalamaSheet(wb, list);
+      wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: Math.max(0, sel - 4), activeTab: sel - 1, visibility: 'visible' }];
     });
+    msg('✓ Kasa föyü indirildi (' + maxD + ' gün)');
   } catch (e1) {
     try {   // ExcelJS yüklenemezse (internet yok): stilsiz yedek
       if (typeof XLSX === 'undefined') { msg('Excel hata: ' + (e1.message || e1)); return; }
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, build(ZPOS.day), String(ZPOS.day));
+      list.forEach(x => XLSX.utils.book_append_sheet(wb, x[1], String(x[0])));
+      wb.Workbook = { Views: [{ activeTab: sel - 1 }] };
       XLSX.writeFile(wb, fname);
       msg('Renkli Excel için internet gerekir; sade dosya indirildi');
     } catch (e) { msg('Excel hata: ' + (e.message || e)); }
@@ -14097,31 +14107,109 @@ function zKartHarcama(ws, list, y, m, d) {
   o.forEach((x, i) => { put('L' + (25 + i), x[0]); put('M' + (25 + i), Math.round(x[1] * 100) / 100); });
   ws.M27 = { t: 'n', f: '(M23*' + us + ')+(M24*' + ue + ')+M25+M26', v: Math.round(day.reduce((t, x) => t + (Number(x.amount) || 0), 0) * 100) / 100 };
 }
-function zLucaSheet(wb, src, date, mv) {
-  const l = wb.addWorksheet('LUCA'), r2 = x => Math.round(x * 100) / 100, n = a => Number((src[a] || {}).v) || 0;
-  const p2 = x => ('0' + x).slice(-2), dt = p2(date.getDate()) + '.' + p2(date.getMonth() + 1) + '.' + date.getFullYear();
-  const zno = String(date.getFullYear()).slice(2) + p2(date.getMonth() + 1) + p2(date.getDate());
+// ===== Kasa föyü ek sayfaları: YEMEK KESİM ve ORTALAMA (ana dosya düzeni) =====
+const ZEK_S = [{"font":{"bold":true,"italic":false,"name":"Calibri","size":13.0}},{"font":{"bold":true,"italic":false,"name":"Calibri","size":11.0}},{"fill":{"fgColor":{"argb":"FFFFF2CC"},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"dd\\.mm\\.yyyy"},{"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0}},{"fill":{"fgColor":{"argb":"FFF4B183"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"italic":false,"name":"Calibri","size":14.0}},{"alignment":{"horizontal":"center","vertical":"center","wrapText":true},"fill":{"fgColor":{"argb":"FF1F3864"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"argb":"FFFFFFFF"},"italic":false,"name":"Calibri","size":11.0}},{"fill":{"fgColor":{"argb":"FFFFF2CC"},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"dd\\.mm\\.yyyy;;"},{"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"font":{"bold":true,"italic":false,"name":"Calibri","size":12.0}},{"fill":{"fgColor":{"argb":"FFFFF2CC"},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0}},{"border":{"bottom":{"style":"medium"},"left":{"style":"medium"},"top":{"style":"medium"}},"fill":{"fgColor":{"theme":9},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"theme":0},"italic":true,"name":"Calibri","size":11.0}},{"border":{"left":{"style":"thick"}},"fill":{"fgColor":{"argb":"FFFFFF00"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"italic":true,"name":"Calibri","size":9.0}},{"alignment":{"horizontal":"left","vertical":"top"},"border":{"left":{"style":"hair"}},"fill":{"fgColor":{"theme":1},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"_-\"₺\"* #,##0_-;\\-\"₺\"* #,##0_-;_-\"₺\"* \"-\"??_-;_-@_-"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"left":{"style":"hair"}},"fill":{"fgColor":{"theme":1},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0_-;\\-* #,##0_-;_-* \"-\"??_-;_-@_-"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"left":{"style":"medium"},"right":{"style":"medium"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"#,##0"},{"alignment":{"horizontal":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0}},{"alignment":{"horizontal":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"medium"},"right":{"style":"thin"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0_-;\\-* #,##0_-;_-* \"-\"??_-;_-@_-"},{"alignment":{"horizontal":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0.00_-;\\-* #,##0.00_-;_-* \"-\"??_-;_-@_-"},{"alignment":{"horizontal":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"medium"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"0"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"bottom":{"style":"medium"},"left":{"style":"medium"},"top":{"style":"medium"}},"fill":{"fgColor":{"argb":"FFFF0000"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"theme":0},"italic":true,"name":"Arial Black","size":11.0}},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"bottom":{"style":"medium"},"left":{"style":"thin"},"top":{"style":"medium"}},"fill":{"fgColor":{"argb":"FFFF0000"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"theme":0},"italic":true,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"border":{"left":{"style":"medium"},"top":{"style":"medium"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"border":{"left":{"style":"medium"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"left":{"style":"thin"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0}},{"border":{"left":{"style":"thin"},"right":{"style":"medium"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"\"₺\"#,##0.00"},{"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0_-;\\-* #,##0_-;_-* \"-\"??_-;_-@_-"},{"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0.00_-;\\-* #,##0.00_-;_-* \"-\"??_-;_-@_-"}];
+const ZEK_Y = {"c":{"A1":["YEMEK KARTI FATURA KESİMİ",0],"A3":["Bugün",1],"B3":["=TODAY()",2],"D3":["Şube",1],"E3":["=IF(ISNUMBER(SEARCH(\"OPT\",'1'!A1)),\"OPTİMUM\",\"MAVİBAHÇE\")",3],"A5":["=IF(B3=\"\",\"\",IF(AND(OR(DAY(B3)=15,B3=EOMONTH(B3,0)),WEEKDAY(B3,2)=2),\"BUGÜN FATURA KESİLECEK: Ticket, Sodexho, Metropol, Setcard, Token, Multinet\",IF(OR(DAY(B3)=15,B3=EOMONTH(B3,0)),\"BUGÜN FATURA KESİLECEK: Ticket, Sodexho, Metropol, Setcard, Token\",IF(WEEKDAY(B3,2)=2,\"BUGÜN FATURA KESİLECEK: Multinet\",\"Bugün fatura kesimi yok\"))))",4],"A6":["Portaldaki tutar aşağıdaki \"Kesilecek tutar\" ile aynı olmalı. Farklıysa kesmeden önce haber verin.",3],"Z6":["gün",3],"AA6":[1,3],"AB6":[2,3],"AC6":[3,3],"AD6":[4,3],"AE6":[5,3],"AF6":[6,3],"AG6":[7,3],"AH6":[8,3],"AI6":[9,3],"AJ6":[10,3],"AK6":[11,3],"AL6":[12,3],"AM6":[13,3],"AN6":[14,3],"AO6":[15,3],"AP6":[16,3],"AQ6":[17,3],"AR6":[18,3],"AS6":[19,3],"AT6":[20,3],"AU6":[21,3],"AV6":[22,3],"AW6":[23,3],"AX6":[24,3],"AY6":[25,3],"AZ6":[26,3],"BA6":[27,3],"BB6":[28,3],"BC6":[29,3],"BD6":[30,3],"BE6":[31,3],"A7":["Firma",5],"B7":[null,5],"C7":["Geçen aydan kalan",5],"D7":["Son kesim",5],"E7":["fark",5],"F7":["Kesilecek tutar",5],"G7":["Sonraki aya devir",5],"H7":["Durum",5],"A8":["TİCKET",1],"C8":[0,6],"D8":["=SUMPRODUCT(MAX(($B$18:$B$47=A8)*($A$18:$A$47<=$B$3)*$A$18:$A$47))",7],"E8":["=IF(Y8=0,\"\",ROUND(C8+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Y8-1)*AA8:BE8)-SUMIFS($C$18:$C$47,$B$18:$B$47,A8,$A$18:$A$47,\"<=\"&$B$3),2))",8],"F8":["=MAX(0,ROUND(IF(Y8=0,C8+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Z8-1)*AA8:BE8),E8+SUMPRODUCT(($AA$6:$BE$6>=Y8)*($AA$6:$BE$6<=Z8-1)*AA8:BE8)),2))",8],"G8":["=ROUND(IF(Y8=0,C8+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=31)*AA8:BE8),E8+SUMPRODUCT(($AA$6:$BE$6>=Y8)*($AA$6:$BE$6<=31)*AA8:BE8)),2)",8],"H8":["=IF(AND(ISNUMBER(E8),ABS(N(E8))>50,ABS(N(E8)+INDEX(AA8:BE8,MAX(1,Y8)))>50),\"TUTAR YANLIŞ – HABER VERİN\",IF(AND(OR(DAY($B$3)=15,$B$3=EOMONTH($B$3,0)),D8<$B$3,F8>0),\"BUGÜN KESİN\",IF(AND(IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1))>=DATE(YEAR($B$3),MONTH($B$3),1),D8<IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1)),F8>0),\"KESİM YAPILMADI – HABER VERİN\",\"\")))",3],"Y8":["=IF(D8<DATE(YEAR($B$3),MONTH($B$3),1),0,DAY(D8))",3],"Z8":["=DAY($B$3)",3],"AA8":["=N('1'!F55)",3],"AB8":["=N('2'!F55)",3],"AC8":["=N('3'!F55)",3],"AD8":["=N('4'!F55)",3],"AE8":["=N('5'!F55)",3],"AF8":["=N('6'!F55)",3],"AG8":["=N('7'!F55)",3],"AH8":["=N('8'!F55)",3],"AI8":["=N('9'!F55)",3],"AJ8":["=N('10'!F55)",3],"AK8":["=N('11'!F55)",3],"AL8":["=N('12'!F55)",3],"AM8":["=N('13'!F55)",3],"AN8":["=N('14'!F55)",3],"AO8":["=N('15'!F55)",3],"AP8":["=N('16'!F55)",3],"AQ8":["=N('17'!F55)",3],"AR8":["=N('18'!F55)",3],"AS8":["=N('19'!F55)",3],"AT8":["=N('20'!F55)",3],"AU8":["=N('21'!F55)",3],"AV8":["=N('22'!F55)",3],"AW8":["=N('23'!F55)",3],"AX8":["=N('24'!F55)",3],"AY8":["=N('25'!F55)",3],"AZ8":["=N('26'!F55)",3],"BA8":["=N('27'!F55)",3],"BB8":["=N('28'!F55)",3],"BC8":["=N('29'!F55)",3],"BD8":["=N('30'!F55)",3],"BE8":["=N('31'!F55)",3],"A9":["SODEXHO (PLUXEE)",1],"C9":[0,6],"D9":["=SUMPRODUCT(MAX(($B$18:$B$47=A9)*($A$18:$A$47<=$B$3)*$A$18:$A$47))",7],"E9":["—",8],"F9":["=MAX(0,ROUND(IF(Y9=0,C9+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Z9-1)*AA9:BE9),SUMPRODUCT(($AA$6:$BE$6>=Y9)*($AA$6:$BE$6<=Z9-1)*AA9:BE9)),2))",8],"G9":["=ROUND(IF(Y9=0,C9+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=31)*AA9:BE9),SUMPRODUCT(($AA$6:$BE$6>=Y9)*($AA$6:$BE$6<=31)*AA9:BE9)),2)",8],"H9":["=IF(FALSE,\"TUTAR YANLIŞ – HABER VERİN\",IF(AND(OR(DAY($B$3)=15,$B$3=EOMONTH($B$3,0)),D9<$B$3,F9>0),\"BUGÜN KESİN\",IF(AND(IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1))>=DATE(YEAR($B$3),MONTH($B$3),1),D9<IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1)),F9>0),\"KESİM YAPILMADI – HABER VERİN\",\"\")))",3],"Y9":["=IF(D9<DATE(YEAR($B$3),MONTH($B$3),1),0,DAY(D9))",3],"Z9":["=DAY($B$3)",3],"AA9":["=N('1'!F56)",3],"AB9":["=N('2'!F56)",3],"AC9":["=N('3'!F56)",3],"AD9":["=N('4'!F56)",3],"AE9":["=N('5'!F56)",3],"AF9":["=N('6'!F56)",3],"AG9":["=N('7'!F56)",3],"AH9":["=N('8'!F56)",3],"AI9":["=N('9'!F56)",3],"AJ9":["=N('10'!F56)",3],"AK9":["=N('11'!F56)",3],"AL9":["=N('12'!F56)",3],"AM9":["=N('13'!F56)",3],"AN9":["=N('14'!F56)",3],"AO9":["=N('15'!F56)",3],"AP9":["=N('16'!F56)",3],"AQ9":["=N('17'!F56)",3],"AR9":["=N('18'!F56)",3],"AS9":["=N('19'!F56)",3],"AT9":["=N('20'!F56)",3],"AU9":["=N('21'!F56)",3],"AV9":["=N('22'!F56)",3],"AW9":["=N('23'!F56)",3],"AX9":["=N('24'!F56)",3],"AY9":["=N('25'!F56)",3],"AZ9":["=N('26'!F56)",3],"BA9":["=N('27'!F56)",3],"BB9":["=N('28'!F56)",3],"BC9":["=N('29'!F56)",3],"BD9":["=N('30'!F56)",3],"BE9":["=N('31'!F56)",3],"A10":["MULTİNET",1],"C10":[0,6],"D10":["=$B$3-MOD(WEEKDAY($B$3,2)-3,7)-1",7],"E10":["—",8],"F10":["=MAX(0,ROUND(IF(Y10=0,C10+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Z10-1)*AA10:BE10),SUMPRODUCT(($AA$6:$BE$6>=Y10)*($AA$6:$BE$6<=Z10-1)*AA10:BE10)),2))",8],"G10":["=ROUND(IF(Y10=0,C10+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=31)*AA10:BE10),SUMPRODUCT(($AA$6:$BE$6>=Y10)*($AA$6:$BE$6<=31)*AA10:BE10)),2)",8],"H10":["=IF(FALSE,\"TUTAR YANLIŞ – HABER VERİN\",IF(AND(WEEKDAY($B$3,2)=2,D10<$B$3,F10>0),\"BUGÜN KESİN\",\"\"))",3],"Y10":["=IF(D10<DATE(YEAR($B$3),MONTH($B$3),1),0,DAY(D10))",3],"Z10":["=DAY($B$3)",3],"AA10":["=N('1'!F57)",3],"AB10":["=N('2'!F57)",3],"AC10":["=N('3'!F57)",3],"AD10":["=N('4'!F57)",3],"AE10":["=N('5'!F57)",3],"AF10":["=N('6'!F57)",3],"AG10":["=N('7'!F57)",3],"AH10":["=N('8'!F57)",3],"AI10":["=N('9'!F57)",3],"AJ10":["=N('10'!F57)",3],"AK10":["=N('11'!F57)",3],"AL10":["=N('12'!F57)",3],"AM10":["=N('13'!F57)",3],"AN10":["=N('14'!F57)",3],"AO10":["=N('15'!F57)",3],"AP10":["=N('16'!F57)",3],"AQ10":["=N('17'!F57)",3],"AR10":["=N('18'!F57)",3],"AS10":["=N('19'!F57)",3],"AT10":["=N('20'!F57)",3],"AU10":["=N('21'!F57)",3],"AV10":["=N('22'!F57)",3],"AW10":["=N('23'!F57)",3],"AX10":["=N('24'!F57)",3],"AY10":["=N('25'!F57)",3],"AZ10":["=N('26'!F57)",3],"BA10":["=N('27'!F57)",3],"BB10":["=N('28'!F57)",3],"BC10":["=N('29'!F57)",3],"BD10":["=N('30'!F57)",3],"BE10":["=N('31'!F57)",3],"A11":["METROPOL",1],"C11":[0,6],"D11":["=SUMPRODUCT(MAX(($B$18:$B$47=A11)*($A$18:$A$47<=$B$3)*$A$18:$A$47))",7],"E11":["=IF(Y11=0,\"\",ROUND(C11+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Y11-1)*AA11:BE11)-SUMIFS($C$18:$C$47,$B$18:$B$47,A11,$A$18:$A$47,\"<=\"&$B$3),2))",8],"F11":["=MAX(0,ROUND(IF(Y11=0,C11+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Z11-1)*AA11:BE11),E11+SUMPRODUCT(($AA$6:$BE$6>=Y11)*($AA$6:$BE$6<=Z11-1)*AA11:BE11)),2))",8],"G11":["=ROUND(IF(Y11=0,C11+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=31)*AA11:BE11),E11+SUMPRODUCT(($AA$6:$BE$6>=Y11)*($AA$6:$BE$6<=31)*AA11:BE11)),2)",8],"H11":["=IF(AND(ISNUMBER(E11),ABS(N(E11))>50,ABS(N(E11)+INDEX(AA11:BE11,MAX(1,Y11)))>50),\"TUTAR YANLIŞ – HABER VERİN\",IF(AND(OR(DAY($B$3)=15,$B$3=EOMONTH($B$3,0)),D11<$B$3,F11>0),\"BUGÜN KESİN\",IF(AND(IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1))>=DATE(YEAR($B$3),MONTH($B$3),1),D11<IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1)),F11>0),\"KESİM YAPILMADI – HABER VERİN\",\"\")))",3],"Y11":["=IF(D11<DATE(YEAR($B$3),MONTH($B$3),1),0,DAY(D11))",3],"Z11":["=DAY($B$3)",3],"AA11":["=N('1'!F58)",3],"AB11":["=N('2'!F58)",3],"AC11":["=N('3'!F58)",3],"AD11":["=N('4'!F58)",3],"AE11":["=N('5'!F58)",3],"AF11":["=N('6'!F58)",3],"AG11":["=N('7'!F58)",3],"AH11":["=N('8'!F58)",3],"AI11":["=N('9'!F58)",3],"AJ11":["=N('10'!F58)",3],"AK11":["=N('11'!F58)",3],"AL11":["=N('12'!F58)",3],"AM11":["=N('13'!F58)",3],"AN11":["=N('14'!F58)",3],"AO11":["=N('15'!F58)",3],"AP11":["=N('16'!F58)",3],"AQ11":["=N('17'!F58)",3],"AR11":["=N('18'!F58)",3],"AS11":["=N('19'!F58)",3],"AT11":["=N('20'!F58)",3],"AU11":["=N('21'!F58)",3],"AV11":["=N('22'!F58)",3],"AW11":["=N('23'!F58)",3],"AX11":["=N('24'!F58)",3],"AY11":["=N('25'!F58)",3],"AZ11":["=N('26'!F58)",3],"BA11":["=N('27'!F58)",3],"BB11":["=N('28'!F58)",3],"BC11":["=N('29'!F58)",3],"BD11":["=N('30'!F58)",3],"BE11":["=N('31'!F58)",3],"A12":["SETCARD",1],"C12":[0,6],"D12":["=SUMPRODUCT(MAX(($B$18:$B$47=A12)*($A$18:$A$47<=$B$3)*$A$18:$A$47))",7],"E12":["=IF(Y12=0,\"\",ROUND(C12+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Y12-1)*AA12:BE12)-SUMIFS($C$18:$C$47,$B$18:$B$47,A12,$A$18:$A$47,\"<=\"&$B$3),2))",8],"F12":["=MAX(0,ROUND(IF(Y12=0,C12+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Z12-1)*AA12:BE12),E12+SUMPRODUCT(($AA$6:$BE$6>=Y12)*($AA$6:$BE$6<=Z12-1)*AA12:BE12)),2))",8],"G12":["=ROUND(IF(Y12=0,C12+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=31)*AA12:BE12),E12+SUMPRODUCT(($AA$6:$BE$6>=Y12)*($AA$6:$BE$6<=31)*AA12:BE12)),2)",8],"H12":["=IF(AND(ISNUMBER(E12),ABS(N(E12))>50,ABS(N(E12)+INDEX(AA12:BE12,MAX(1,Y12)))>50),\"TUTAR YANLIŞ – HABER VERİN\",IF(AND(OR(DAY($B$3)=15,$B$3=EOMONTH($B$3,0)),D12<$B$3,F12>0),\"BUGÜN KESİN\",IF(AND(IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1))>=DATE(YEAR($B$3),MONTH($B$3),1),D12<IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1)),F12>0),\"KESİM YAPILMADI – HABER VERİN\",\"\")))",3],"Y12":["=IF(D12<DATE(YEAR($B$3),MONTH($B$3),1),0,DAY(D12))",3],"Z12":["=DAY($B$3)",3],"AA12":["=N('1'!F59)",3],"AB12":["=N('2'!F59)",3],"AC12":["=N('3'!F59)",3],"AD12":["=N('4'!F59)",3],"AE12":["=N('5'!F59)",3],"AF12":["=N('6'!F59)",3],"AG12":["=N('7'!F59)",3],"AH12":["=N('8'!F59)",3],"AI12":["=N('9'!F59)",3],"AJ12":["=N('10'!F59)",3],"AK12":["=N('11'!F59)",3],"AL12":["=N('12'!F59)",3],"AM12":["=N('13'!F59)",3],"AN12":["=N('14'!F59)",3],"AO12":["=N('15'!F59)",3],"AP12":["=N('16'!F59)",3],"AQ12":["=N('17'!F59)",3],"AR12":["=N('18'!F59)",3],"AS12":["=N('19'!F59)",3],"AT12":["=N('20'!F59)",3],"AU12":["=N('21'!F59)",3],"AV12":["=N('22'!F59)",3],"AW12":["=N('23'!F59)",3],"AX12":["=N('24'!F59)",3],"AY12":["=N('25'!F59)",3],"AZ12":["=N('26'!F59)",3],"BA12":["=N('27'!F59)",3],"BB12":["=N('28'!F59)",3],"BC12":["=N('29'!F59)",3],"BD12":["=N('30'!F59)",3],"BE12":["=N('31'!F59)",3],"A13":["TOKEN FLEX",1],"C13":[0,6],"D13":["=SUMPRODUCT(MAX(($B$18:$B$47=A13)*($A$18:$A$47<=$B$3)*$A$18:$A$47))",7],"E13":["—",8],"F13":["=MAX(0,ROUND(IF(Y13=0,C13+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=Z13-1)*AA13:BE13),SUMPRODUCT(($AA$6:$BE$6>=Y13)*($AA$6:$BE$6<=Z13-1)*AA13:BE13)),2))",8],"G13":["=ROUND(IF(Y13=0,C13+SUMPRODUCT(($AA$6:$BE$6>=1)*($AA$6:$BE$6<=31)*AA13:BE13),SUMPRODUCT(($AA$6:$BE$6>=Y13)*($AA$6:$BE$6<=31)*AA13:BE13)),2)",8],"H13":["=IF(FALSE,\"TUTAR YANLIŞ – HABER VERİN\",IF(AND(OR(DAY($B$3)=15,$B$3=EOMONTH($B$3,0)),D13<$B$3,F13>0),\"BUGÜN KESİN\",IF(AND(IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1))>=DATE(YEAR($B$3),MONTH($B$3),1),D13<IF(DAY($B$3)>15,DATE(YEAR($B$3),MONTH($B$3),15),EOMONTH($B$3,-1)),F13>0),\"KESİM YAPILMADI – HABER VERİN\",\"\")))",3],"Y13":["=IF(D13<DATE(YEAR($B$3),MONTH($B$3),1),0,DAY(D13))",3],"Z13":["=DAY($B$3)",3],"AA13":["=N('1'!F60)",3],"AB13":["=N('2'!F60)",3],"AC13":["=N('3'!F60)",3],"AD13":["=N('4'!F60)",3],"AE13":["=N('5'!F60)",3],"AF13":["=N('6'!F60)",3],"AG13":["=N('7'!F60)",3],"AH13":["=N('8'!F60)",3],"AI13":["=N('9'!F60)",3],"AJ13":["=N('10'!F60)",3],"AK13":["=N('11'!F60)",3],"AL13":["=N('12'!F60)",3],"AM13":["=N('13'!F60)",3],"AN13":["=N('14'!F60)",3],"AO13":["=N('15'!F60)",3],"AP13":["=N('16'!F60)",3],"AQ13":["=N('17'!F60)",3],"AR13":["=N('18'!F60)",3],"AS13":["=N('19'!F60)",3],"AT13":["=N('20'!F60)",3],"AU13":["=N('21'!F60)",3],"AV13":["=N('22'!F60)",3],"AW13":["=N('23'!F60)",3],"AX13":["=N('24'!F60)",3],"AY13":["=N('25'!F60)",3],"AZ13":["=N('26'!F60)",3],"BA13":["=N('27'!F60)",3],"BB13":["=N('28'!F60)",3],"BC13":["=N('29'!F60)",3],"BD13":["=N('30'!F60)",3],"BE13":["=N('31'!F60)",3],"A15":["FATURA KESTİYSENİZ BURAYA YAZIN",9],"A16":["Tarih ve firmayı yazın. Tutarı yalnız Ticket, Metropol ve Setcard için yazın. Multinet yazılmaz.",3],"A17":["Tarih",5],"B17":["Firma",5],"C17":["Tutar",5],"A18":[null,2],"B18":[null,10],"C18":[null,6],"A19":[null,2],"B19":[null,10],"C19":[null,6],"A20":[null,2],"B20":[null,10],"C20":[null,6],"A21":[null,2],"B21":[null,10],"C21":[null,6],"A22":[null,2],"B22":[null,10],"C22":[null,6],"A23":[null,2],"B23":[null,10],"C23":[null,6],"A24":[null,2],"B24":[null,10],"C24":[null,6],"A25":[null,2],"B25":[null,10],"C25":[null,6],"A26":[null,2],"B26":[null,10],"C26":[null,6],"A27":[null,2],"B27":[null,10],"C27":[null,6],"A28":[null,2],"B28":[null,10],"C28":[null,6],"A29":[null,2],"B29":[null,10],"C29":[null,6],"A30":[null,2],"B30":[null,10],"C30":[null,6],"A31":[null,2],"B31":[null,10],"C31":[null,6],"A32":[null,2],"B32":[null,10],"C32":[null,6],"A33":[null,2],"B33":[null,10],"C33":[null,6],"A34":[null,2],"B34":[null,10],"C34":[null,6],"A35":[null,2],"B35":[null,10],"C35":[null,6],"A36":[null,2],"B36":[null,10],"C36":[null,6],"A37":[null,2],"B37":[null,10],"C37":[null,6],"A38":[null,2],"B38":[null,10],"C38":[null,6],"A39":[null,2],"B39":[null,10],"C39":[null,6],"A40":[null,2],"B40":[null,10],"C40":[null,6],"A41":[null,2],"B41":[null,10],"C41":[null,6],"A42":[null,2],"B42":[null,10],"C42":[null,6],"A43":[null,2],"B43":[null,10],"C43":[null,6],"A44":[null,2],"B44":[null,10],"C44":[null,6],"A45":[null,2],"B45":[null,10],"C45":[null,6],"A46":[null,2],"B46":[null,10],"C46":[null,6],"A47":[null,2],"B47":[null,10],"C47":[null,6]},"w":[[1,20.0,0],[2,15.0,0],[3,16.0,0],[4,14.0,0],[5,16.0,1],[6,16.0,0],[7,16.0,1],[8,32.0,0],[25,13.0,1],[26,13.0,1],[27,13.0,1],[28,13.0,1],[29,13.0,1],[30,13.0,1],[31,13.0,1],[32,13.0,1],[33,13.0,1],[34,13.0,1],[35,13.0,1],[36,13.0,1],[37,13.0,1],[38,13.0,1],[39,13.0,1],[40,13.0,1],[41,13.0,1],[42,13.0,1],[43,13.0,1],[44,13.0,1],[45,13.0,1],[46,13.0,1],[47,13.0,1],[48,13.0,1],[49,13.0,1],[50,13.0,1],[51,13.0,1],[52,13.0,1],[53,13.0,1],[54,13.0,1],[55,13.0,1],[56,13.0,1],[57,13.0,1]],"h":{"1":17.25,"5":18.75,"7":45.0,"15":15.75,"17":45.0},"m":["A5:H5"]};
+const ZEK_O = {"head":11,"name":12,"ciro":13,"fis":14,"ort":15,"gl":16,"gv":17,"gi":18,"gk":19,"tn":20,"tv":21,"sec":22,"en":23,"ev":24,"et":25,"dh":26,"dn":27,"dv":28,"av":28,"w":[[1,18.85546875],[2,15.5703125],[3,14.0],[4,13.28515625],[5,10.42578125],[6,17.28515625],[7,10.7109375],[8,16.42578125],[9,13.42578125],[10,12.140625],[11,11.5703125],[14,10.0],[15,10.0],[16,10.0],[17,10.0],[18,10.0],[19,10.0],[20,10.0],[21,10.0],[22,10.0],[23,10.0],[24,10.0],[25,10.0],[26,10.0],[27,10.0],[28,10.0],[29,10.0]]};
+function zEkStil(c, i) { Object.assign(c, JSON.parse(JSON.stringify(ZEK_S[i]))); }
+function zYemekKesimSheet(wb, maxD) {
+  const w = wb.addWorksheet('YEMEK KESİM');
+  ZEK_Y.w.forEach(x => { const c = w.getColumn(x[0]); c.width = x[1]; if (x[2]) c.hidden = true; });
+  Object.keys(ZEK_Y.h).forEach(r => { w.getRow(+r).height = ZEK_Y.h[r]; });
+  Object.keys(ZEK_Y.c).forEach(a => {
+    const x = ZEK_Y.c[a], c = w.getCell(a); zEkStil(c, x[1]);
+    let v = x[0]; if (v === null) return;
+    if (typeof v === 'string' && v[0] === '=') {
+      v = v.slice(1).replace(/N\('(\d+)'!F\d+\)/g, (s, d) => +d > maxD ? '0' : s);   // ayda olmayan gün
+      c.value = { formula: v };
+    } else c.value = v;
+  });
+  ZEK_Y.m.forEach(m => w.mergeCells(m));
+  for (let r = 18; r <= 47; r++) {
+    w.getCell('A' + r).numFmt = 'dd.mm.yyyy';
+    w.getCell('B' + r).dataValidation = { type: 'list', allowBlank: true, formulae: ['"TİCKET,SODEXHO (PLUXEE),METROPOL,SETCARD,TOKEN FLEX"'] };
+  }
+}
+// ORTALAMA: garsonlar ada göre toplanır (günden güne satır yeri değişse de doğru kişiye yazılır)
+function zOrtalamaSheet(wb, list) {
+  const w = wb.addWorksheet('ORTALAMA'), O = ZEK_O, maxD = list.length;
+  O.w.forEach(x => { w.getColumn(x[0]).width = x[1]; });
+  const put = (a, v, st) => { const c = w.getCell(a); zEkStil(c, O[st]); if (v !== null) c.value = v; };
+  const f = s => ({ formula: s }), CL = n => w.getColumn(n).letter;
+  const names = [];
+  list.forEach(x => { for (let r = 3; r <= 19; r++) { const n = (x[1]['A' + r] || {}).v; if (n && names.indexOf(n) < 0) names.push(n); } });
+  const rows = Math.max(14, names.length), last = 1 + rows, tot = last + 1;
+  const all = (k, row) => list.map(x => "SUMIF('" + x[0] + "'!$A$3:$A$19,$A" + row + ",'" + x[0] + "'!$" + k + "$3:$" + k + "$19)").join('+');
+  ['GARSON', 'TOPLAM CİRO', ' FİŞ SAYISI', 'ORTALAMA'].forEach((h, i) => put('ABCD'[i] + '1', h, 'head'));
+  for (let i = 0; i < rows; i++) {
+    const r = 2 + i;
+    put('A' + r, names[i] || null, 'name');
+    put('B' + r, names[i] ? f(all('L', r)) : null, 'ciro');
+    put('C' + r, names[i] ? f(all('N', r)) : null, 'fis');
+    put('D' + r, names[i] ? f('IFERROR(B' + r + '/C' + r + ',0)') : null, 'ort');
+  }
+  put('A' + tot, 'TOTAL CİRO', 'tn'); put('B' + tot, f('SUM(B2:B' + last + ')'), 'tv'); put('C' + tot, f('SUM(C2:C' + last + ')'), 'tv'); put('D' + tot, f('IFERROR(B' + tot + '/C' + tot + ',0)'), 'tv');
+  // Yemek çekleri: Z RAPORLARI genel toplamları
+  ['TOPLAM ', 'YEMEK CHEKLERİ ', 'FATURA 15', 'FATURA 31', 'FARK TUTAR '].forEach((h, i) => put('GHIJK'[i] + '1', h, 'head'));
+  const z = wb.getWorksheet('Z RAPORLARI'), gt = CL(maxD + 2); let yr = 0;
+  z.eachRow((row, n) => { if (!yr && row.getCell(1).value === 'TİCKET') yr = n; });
+  ['TİCKET', 'SODEXHO', 'MULTİNET', 'METROPOL', 'SETCARD', 'TOKEN FLEX', 'TOPLAM'].forEach((n, i) => {
+    const r = 2 + i;
+    put('G' + r, i < 6 ? f("'Z RAPORLARI'!" + gt + (yr + i)) : f('SUM(G2:G7)'), 'gv'); put('H' + r, n, 'gl');
+    put('I' + r, i < 6 ? 0 : f('SUM(I2:I7)'), 'gi'); put('J' + r, i < 6 ? 0 : f('SUM(J2:J7)'), 'gi'); put('K' + r, f('(I' + r + '+J' + r + ')-G' + r), 'gk');
+  });
+  // Kart harcama toplamları
+  const e = tot + 1, gun = c => list.map(x => "N('" + x[0] + "'!" + c + ")").join('+');
+  put('A' + e, 'KREDİ KARTI HARCAMA', 'sec');
+  [['SİMİT', 23, 20], ['EKMEK', 24, 17.5], ['CHİVAS 35CL', 25, 1079], ['DİĞER', 26, 1]].forEach((x, i) => {
+    const r = e + 1 + i;
+    put('A' + r, x[0], 'en'); put('B' + r, f(gun('M' + x[1])), 'ev'); put('C' + r, f('B' + r + '*' + x[2]), 'et');
+  });
+  put('A' + (e + 5), 'TOPLAM', 'tn'); put('C' + (e + 5), f('SUM(C' + (e + 1) + ':C' + (e + 4) + ')'), 'et');
+  // Günlük garson ortalaması
+  const h = e + 9;
+  put('A' + h, 'GARSON', 'head');
+  list.forEach((x, i) => put(CL(i + 2) + h, x[0], 'dh'));
+  names.forEach((n, k) => {
+    const r = h + 1 + k; put('A' + r, n, 'dn');
+    list.forEach((x, i) => { const s = "'" + x[0] + "'!"; put(CL(i + 2) + r, f('IFERROR(SUMIF(' + s + '$A$3:$A$19,$A' + r + ',' + s + '$L$3:$L$19)/SUMIF(' + s + '$A$3:$A$19,$A' + r + ',' + s + '$N$3:$N$19),0)'), 'dv'); });
+  });
+  const a = h + 1 + names.length;
+  put('A' + a, 'TOPLAM ORTALAMA', 'tn');
+  list.forEach((x, i) => put(CL(i + 2) + a, f("IFERROR('" + x[0] + "'!L20/'" + x[0] + "'!N20,0)"), 'av'));
+  const olcek = { type: 'colorScale', cfvo: [{ type: 'min' }, { type: 'max' }], color: [{ argb: 'FFFFFFFF' }, { argb: 'FF63BE7B' }] };
+  ['B', 'C', 'D'].forEach(c => w.addConditionalFormatting({ ref: c + '2:' + c + last, rules: [olcek] }));
+}
+function zLucaSheet(wb, list, y, mm, mv) {
+  const l = wb.addWorksheet('LUCA'), r2 = x => Math.round(x * 100) / 100;
+  let src = {}; const n = a => Number((src[a] || {}).v) || 0;
+  const p2 = x => ('0' + x).slice(-2);
+  const gunler = list.map(x => ({ src: x[1], dt: p2(x[0]) + '.' + p2(mm) + '.' + y, zno: String(y).slice(2) + p2(mm) + p2(x[0]) }));
+  const ay = p2(mm) + '.' + y;
   const sube = mv ? 'MAVİBAHÇE' : 'OPTİMUM', grp = (mv ? '2 ' : '1 ') + sube, cari = mv ? 'MVBZRAPORU' : 'OPTZRAPORU';
   const head = a => { l.addRow(a).font = { bold: true }; };
   const title = t => { l.addRow([]); head([t]); };
   const seq = (cell, i) => ({ formula: 'IF(' + cell + '="","",' + cell + '+' + i + ')', result: '' });
-  head(['LUCA AKTARIM · ' + sube + ' · ' + dt + ' · sarı hücrelere ilk sıra numaralarını yazın']);
+  head(['LUCA AKTARIM · ' + sube + ' · ' + ay + ' TÜM GÜNLER · sarı hücrelere ilk sıra numaralarını yazın']);
   ['POS ilk sıra no (P)', 'Z ilk sıra no (A)', 'Yemek kartı fiş sıra no (YK)'].forEach(t => { l.addRow([t, null]).getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }; });
   title('1) POS – Toplu Tahsilat');
   head(['Belge Tipi', 'Seri No', 'Sıra No', 'Tarih', 'TC No/Vergi No', 'Cari Kod', 'Cari Ad', 'Cari Kur', 'Kart Tipi', 'Kart Kodu', 'Kart Adı', 'Çek/Senet No', 'Sözleşme', 'Taksit Sayısı', 'Kart Kur', 'Tutar', 'Grup Kod', 'Özel Kod', 'Açıklama']);
   let i = 0;
+  gunler.forEach(g => { src = g.src; const dt = g.dt;
   [['İŞ', 35, 40], ['GARANTİ', 41, 46], ['ZİRAAT', 47, 51]].forEach(([bank, a, b]) => {
     let t = 0; for (let r = a; r <= b; r++) t += n('B' + r);
     if (t > 0) l.addRow(['Tahsilat', 'P', seq('$B$2', i++), dt, '', cari, '', '', 'Kredi Kartı', 'POS.' + bank, '', '', 'SZ.' + bank, 1, '', r2(t), grp, '', 'POS ' + bank + ' - föy ' + dt]);
   });
+  });
   title('2) Z RAPORU – Toplu Yazar Kasa');
   head(['Belge Tipi', 'Tarih', 'Seri No', 'Sıra No', 'Kasa Kart', 'Cari Kart', 'Stok Kart', 'Birim', 'Miktar', 'Birim Fiyat', 'Tutar', 'KDV Oran', 'KDV Tutar', 'Konaklama Oran', 'Konaklama Tutar', 'Toplam', 'Açıklama', 'Sözleşme', 'KK Tutar', 'Nakit Tutar', 'Taksit Sayısı', 'Grup Kodu', 'Grup Adı']);
   let j = 0; const bad = [];
+  gunler.forEach(g => { src = g.src; const dt = g.dt, zno = g.zno;
   for (let r = 35; r <= 40; r++) {
     const z = n('D' + r) + n('E' + r); if (z <= 0) continue;
     const k20 = n('K' + r), k10 = n('M' + r), name = String((src['C' + r] || {}).v || '').replace('SABİT-', '');
     const diff = r2(k20 + k10 - (z - n('G' + r) - n('H' + r)));
-    if (k20 + k10 <= 0 || Math.abs(diff) > 0.05) { bad.push([name, 'Z: ' + r2(z), 'fark: ' + diff]); continue; }
+    if (k20 + k10 <= 0 || Math.abs(diff) > 0.05) { bad.push([dt, name, 'Z: ' + r2(z), 'fark: ' + diff]); continue; }
     const cash = r2(Math.max(0, n('D' + r) - n('H' + r)));
     [[k10, 10, 11, cash], [k20, 20, 6, k10 > 0 ? 0 : cash]].forEach(([tot, rate, div, nk]) => {
       if (tot <= 0) return;
@@ -14130,15 +14218,18 @@ function zLucaSheet(wb, src, date, mv) {
     });
     j++;
   }
+  });
   if (bad.length) { title('GİRİLMEYEN Z CİHAZLARI (KDV dökümü yok / tutmuyor)'); bad.forEach(x => l.addRow(x)); }
   title('3) YEMEK KARTI 181 – Muhasebe Fişi (Seri YK)');
   head(['Kart Tipi', 'Kart Kodu', 'Muhasebe Kart Kodu', 'Tutar', 'Borç-Alacak', 'Miktar', 'Birim', 'İşlem Tipi', 'Açıklama', 'Depo']);
-  const note = 'Yemek kartı POS ' + dt + ' ' + (mv ? 'MVB' : 'OPT'); let sum = 0;
+  gunler.forEach(g => { src = g.src;
+  const note = 'Yemek kartı POS ' + g.dt + ' ' + (mv ? 'MVB' : 'OPT'); let sum = 0;
   ['EDENRED', 'SODEXO', 'MULTINET', 'METROPOL', 'SETCARD', 'TOKENFLEX'].forEach((c, k) => {
     const v = r2(n('F' + (55 + k)) / 1.1); if (v <= 0) return; sum += v;
     l.addRow(['Muhasebe', '181.YK.' + c, '', v, 'B', '', '', grp, note]);
   });
   if (sum > 0) l.addRow(['Muhasebe', '600.YEMEK.ÇEK.KART', '', r2(sum), 'A', '', '', grp, note]);
+  });
   l.columns.forEach((c, k) => { c.width = k ? 16 : 30; });
 }
 function zRaporSheet(wb, days) {
