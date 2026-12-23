@@ -5800,7 +5800,7 @@ const loadExcelJS = () => __exjs || (__exjs = new Promise((res, rej) => {
   s.onerror = () => { __exjs = null; rej(new Error('ExcelJS yüklenemedi')); };
   document.head.appendChild(s);
 }));
-async function kasaStyledXlsxMulti(sheets, fileName) {
+async function kasaStyledXlsxMulti(sheets, fileName, extra) {
   const EJ = await loadExcelJS();
   const K = KSTYLE;
   const wb = new EJ.Workbook();
@@ -5845,6 +5845,7 @@ async function kasaStyledXlsxMulti(sheets, fileName) {
     });
     (wsObj['!merges'] || []).forEach(m => ws.mergeCells(m.s.r + 1, m.s.c + 1, m.e.r + 1, m.e.c + 1));
   }
+  if (extra) extra(wb);
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const l = document.createElement('a');
@@ -5960,6 +5961,9 @@ window.zPosXls = async (all) => {
   const EXROW = Object.assign(MV ? { '1427-52870738': [41, '1427-52870738'] } : { 'PS-02945336': [51, 'PS-02945336'], '04848224': [46, '04848224'] }, { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
     'PS9481-57307617': [47, 'PS9481-57307617'], 'PS0275-10043049': [48, 'PS0275-10043049'], 'PS4861-2D10008634': [49, 'PS4861-2D10008634'], 'PS4860-2D10008641': [50, 'PS4860-2D10008641'] });
   const FARK_ROW = MV ? { 35: [41], 36: [42, 47], 37: [43, 48], 38: [44, 49], 39: [45, 50] } : { 35: [42, 47], 36: [43, 48], 37: [44, 49], 38: [45, 50], 39: [46, 51] };
+  let mas = [];
+  try { mas = await gs('listMasraf', B, 400) || []; } catch (e) { zNetNote('⚠ Masraf okunamadı: Excel\'de KART HARCAMA boş kalacak', 'err', 8000); }
+  const zMasrafFill = (ws, yy, mm, d) => zKartHarcama(ws, mas, yy, mm, d);
   const build = d => {
     const dd = dayData(d), ws = {};
     const S = (a, v) => { ws[a] = { t: 's', v: String(v) }; };
@@ -6090,6 +6094,7 @@ window.zPosXls = async (all) => {
       X('J41', 'KDV - Z NAKİT - Z KREDİ FARKI', LB); ['L', 'M', 'N', 'O'].forEach(c => X(c + '41', '', TOT));
       if (any) X('K41', r2(s20 + s10 - tN - tK), TOT, 'K33+M33-D52-E52'); else X('K41', '', TOT);
     }
+    zMasrafFill(ws, +y, +m, d);
     ws['!ref'] = 'A1:O61';
     ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }, { s: { r: 20, c: 0 }, e: { r: 20, c: 3 } }].concat(kdM);
     ws['!cols'] = [{ wch: 22 }, { wch: 13 }, { wch: 15 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 14 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 12 }, { wch: 14 }];
@@ -6099,7 +6104,7 @@ window.zPosXls = async (all) => {
     const dk = Object.keys(days).map(Number).filter(d => d >= 1 && d <= maxD && (Object.keys((days[String(d)] || {}).main || {}).length || ((days[String(d)] || {}).garson || []).length)).sort((a, b) => a - b);
     if (!dk.length) { msg('Bu ayda kayıtlı kasa günü yok'); return; }
     try {
-      await kasaStyledXlsxMulti(dk.map(d => ({ wsObj: build(d), sheetName: String(d) })), 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '_TUMU.xlsx');
+      await kasaStyledXlsxMulti(dk.map(d => ({ wsObj: build(d), sheetName: String(d) })), 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '_TUMU.xlsx', wb => zRaporSheet(wb, dk.map(d => [d, build(d)])));
       msg('✓ ' + dk.length + ' günlük kasa föyü tek dosyada indirildi');
     } catch (e) { msg('Excel hata: ' + (e.message || e)); }
     return;
@@ -6107,7 +6112,12 @@ window.zPosXls = async (all) => {
   const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '-' + (ZPOS.day < 10 ? '0' : '') + ZPOS.day + '.xlsx';
   try {
     // Tek sayfa (seçili gün) · şablonla aynı renk/kenarlık/yazı tipi/ölçüler
-    await kasaStyledXlsx(build(ZPOS.day), String(ZPOS.day), fname);
+    const rec = Object.keys(days).map(Number).filter(d => d >= 1 && d <= maxD).sort((a, b) => a - b);
+    const cur = build(ZPOS.day);
+    await kasaStyledXlsxMulti([{ wsObj: cur, sheetName: String(ZPOS.day) }], fname, wb => {
+      zLucaSheet(wb, cur, new Date(+y, +m - 1, ZPOS.day), MV);
+      zRaporSheet(wb, rec.map(d => [d, build(d)]));
+    });
   } catch (e1) {
     try {   // ExcelJS yüklenemezse (internet yok): stilsiz yedek
       if (typeof XLSX === 'undefined') { msg('Excel hata: ' + (e1.message || e1)); return; }
@@ -14066,3 +14076,96 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 })();
 
 ;(function () { var st = document.createElement('style'); st.textContent = 'body:has(#ov:not([hidden])) #hmMuzik{display:none!important}'; document.head.appendChild(st); })();   // pencere açıkken 🎵 gizlenir
+
+// ===== Günsonu Excel ekleri: KART HARCAMA (Masraf'tan) · LUCA · Z RAPORLARI =====
+function zKartHarcama(ws, list, y, m, d) {
+  const day = list.filter(x => { const t = new Date(x.t); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; });
+  if (!day.length) return;
+  const g = { s: [0, 0], e: [0, 0] }, other = {};
+  day.forEach(x => {
+    const n = String(x.item || 'DİĞER').toLocaleUpperCase('tr'), k = /S[İI]M[İI]T/.test(n) ? 's' : /EKMEK/.test(n) ? 'e' : '';
+    if (k) { g[k][0] += Number(x.qty) || 1; g[k][1] += Number(x.amount) || 0; }
+    else other[n] = (other[n] || 0) + (Number(x.amount) || 0);
+  });
+  const put = (a, v) => { ws[a] = { t: typeof v === 'number' ? 'n' : 's', v: v }; };
+  const unit = (k, def) => g[k][0] ? Math.round(g[k][1] / g[k][0] * 10000) / 10000 : def;
+  const us = unit('s', 20), ue = unit('e', 17.5);
+  if (g.s[0]) put('M23', g.s[0]);
+  if (g.e[0]) put('M24', g.e[0]);
+  const o = Object.entries(other).sort((a, b) => b[1] - a[1]);
+  if (o.length > 2) o.splice(1, o.length - 1, ['DİĞER: ' + o.slice(1).map(x => x[0]).join(', '), o.slice(1).reduce((t, x) => t + x[1], 0)]);
+  o.forEach((x, i) => { put('L' + (25 + i), x[0]); put('M' + (25 + i), Math.round(x[1] * 100) / 100); });
+  ws.M27 = { t: 'n', f: '(M23*' + us + ')+(M24*' + ue + ')+M25+M26', v: Math.round(day.reduce((t, x) => t + (Number(x.amount) || 0), 0) * 100) / 100 };
+}
+function zLucaSheet(wb, src, date, mv) {
+  const l = wb.addWorksheet('LUCA'), r2 = x => Math.round(x * 100) / 100, n = a => Number((src[a] || {}).v) || 0;
+  const p2 = x => ('0' + x).slice(-2), dt = p2(date.getDate()) + '.' + p2(date.getMonth() + 1) + '.' + date.getFullYear();
+  const zno = String(date.getFullYear()).slice(2) + p2(date.getMonth() + 1) + p2(date.getDate());
+  const sube = mv ? 'MAVİBAHÇE' : 'OPTİMUM', grp = (mv ? '2 ' : '1 ') + sube, cari = mv ? 'MVBZRAPORU' : 'OPTZRAPORU';
+  const head = a => { l.addRow(a).font = { bold: true }; };
+  const title = t => { l.addRow([]); head([t]); };
+  const seq = (cell, i) => ({ formula: 'IF(' + cell + '="","",' + cell + '+' + i + ')', result: '' });
+  head(['LUCA AKTARIM · ' + sube + ' · ' + dt + ' · sarı hücrelere ilk sıra numaralarını yazın']);
+  ['POS ilk sıra no (P)', 'Z ilk sıra no (A)', 'Yemek kartı fiş sıra no (YK)'].forEach(t => { l.addRow([t, null]).getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }; });
+  title('1) POS – Toplu Tahsilat');
+  head(['Belge Tipi', 'Seri No', 'Sıra No', 'Tarih', 'TC No/Vergi No', 'Cari Kod', 'Cari Ad', 'Cari Kur', 'Kart Tipi', 'Kart Kodu', 'Kart Adı', 'Çek/Senet No', 'Sözleşme', 'Taksit Sayısı', 'Kart Kur', 'Tutar', 'Grup Kod', 'Özel Kod', 'Açıklama']);
+  let i = 0;
+  [['İŞ', 35, 40], ['GARANTİ', 41, 46], ['ZİRAAT', 47, 51]].forEach(([bank, a, b]) => {
+    let t = 0; for (let r = a; r <= b; r++) t += n('B' + r);
+    if (t > 0) l.addRow(['Tahsilat', 'P', seq('$B$2', i++), dt, '', cari, '', '', 'Kredi Kartı', 'POS.' + bank, '', '', 'SZ.' + bank, 1, '', r2(t), grp, '', 'POS ' + bank + ' - föy ' + dt]);
+  });
+  title('2) Z RAPORU – Toplu Yazar Kasa');
+  head(['Belge Tipi', 'Tarih', 'Seri No', 'Sıra No', 'Kasa Kart', 'Cari Kart', 'Stok Kart', 'Birim', 'Miktar', 'Birim Fiyat', 'Tutar', 'KDV Oran', 'KDV Tutar', 'Konaklama Oran', 'Konaklama Tutar', 'Toplam', 'Açıklama', 'Sözleşme', 'KK Tutar', 'Nakit Tutar', 'Taksit Sayısı', 'Grup Kodu', 'Grup Adı']);
+  let j = 0; const bad = [];
+  for (let r = 35; r <= 40; r++) {
+    const z = n('D' + r) + n('E' + r); if (z <= 0) continue;
+    const k20 = n('K' + r), k10 = n('M' + r), name = String((src['C' + r] || {}).v || '').replace('SABİT-', '');
+    const diff = r2(k20 + k10 - (z - n('G' + r) - n('H' + r)));
+    if (k20 + k10 <= 0 || Math.abs(diff) > 0.05) { bad.push([name, 'Z: ' + r2(z), 'fark: ' + diff]); continue; }
+    const cash = r2(Math.max(0, n('D' + r) - n('H' + r)));
+    [[k10, 10, 11, cash], [k20, 20, 6, k10 > 0 ? 0 : cash]].forEach(([tot, rate, div, nk]) => {
+      if (tot <= 0) return;
+      const vat = r2(tot / div), net = r2(tot - vat);
+      l.addRow(['Z Raporu', dt, 'A', seq('$B$3', j), mv ? '100.03' : '100.02', cari, 'YAZARKASA', '', 1, net, net, rate, vat, 0, 0, r2(tot), 'Yazar kasa ' + name + ' - föy ' + dt + ' - Z No ' + zno, '', 0, nk, 0, mv ? '2' : '1', sube]);
+    });
+    j++;
+  }
+  if (bad.length) { title('GİRİLMEYEN Z CİHAZLARI (KDV dökümü yok / tutmuyor)'); bad.forEach(x => l.addRow(x)); }
+  title('3) YEMEK KARTI 181 – Muhasebe Fişi (Seri YK)');
+  head(['Kart Tipi', 'Kart Kodu', 'Muhasebe Kart Kodu', 'Tutar', 'Borç-Alacak', 'Miktar', 'Birim', 'İşlem Tipi', 'Açıklama', 'Depo']);
+  const note = 'Yemek kartı POS ' + dt + ' ' + (mv ? 'MVB' : 'OPT'); let sum = 0;
+  ['EDENRED', 'SODEXO', 'MULTINET', 'METROPOL', 'SETCARD', 'TOKENFLEX'].forEach((c, k) => {
+    const v = r2(n('F' + (55 + k)) / 1.1); if (v <= 0) return; sum += v;
+    l.addRow(['Muhasebe', '181.YK.' + c, '', v, 'B', '', '', grp, note]);
+  });
+  if (sum > 0) l.addRow(['Muhasebe', '600.YEMEK.ÇEK.KART', '', r2(sum), 'A', '', '', grp, note]);
+  l.columns.forEach((c, k) => { c.width = k ? 16 : 30; });
+}
+function zRaporSheet(wb, days) {
+  const s = wb.addWorksheet('Z RAPORLARI');
+  const col = i => (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + i % 26);
+  const block = (title, labels, addr) => {
+    s.addRow([title]).font = { bold: true };
+    s.addRow(['SIRA', ...days.map(x => x[0]), 'GENEL TOPLAM']).font = { bold: true };
+    const first = s.rowCount + 1, last = col(days.length);
+    labels.forEach(([name, key]) => {
+      const vals = days.map(x => Number((x[1][key + addr.row] || x[1][addr.col + key] || {}).v) || 0);
+      const r = s.addRow([name, ...vals]);
+      r.getCell(days.length + 2).value = { formula: 'SUM(B' + r.number + ':' + last + r.number + ')', result: vals.reduce((a, b) => a + b, 0) };
+    });
+    const end = s.rowCount, t = s.addRow(['TOPLAM']); t.font = { bold: true };
+    for (let i = 1; i <= days.length + 1; i++) {
+      const c = col(i);
+      t.getCell(i + 1).value = { formula: 'SUM(' + c + first + ':' + c + end + ')' };
+    }
+    s.addRow([]);
+  };
+  if (!days.length) return;
+  const last = days[days.length - 1][1];
+  const dev = [35, 36, 37, 38, 39, 40].map(r => [String((last['C' + r] || {}).v || ''), r]).filter(x => x[0]);
+  block('Z NAKİT', dev, { col: 'D', row: '#' });
+  block('Z KREDİ', dev, { col: 'E', row: '#' });
+  block('YEMEK KARTLARI', ['TİCKET', 'SODEXHO', 'MULTİNET', 'METROPOL', 'SETCARD', 'TOKEN FLEX'].map((t, k) => [t, 55 + k]), { col: 'F', row: '#' });
+  s.columns.forEach((c, k) => { c.width = k ? 14 : 22; c.numFmt = '#,##0.00'; });
+  s.eachRow(r => { if (r.getCell(1).value === 'SIRA') r.numFmt = '0'; });
+}
