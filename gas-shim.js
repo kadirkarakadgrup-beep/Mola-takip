@@ -7656,6 +7656,16 @@ async function postaHazir() {
   postaFoto = yeni;
   try { const d = await col('cfg').doc('posta_not_' + B).get(); postaNot = (d.exists && d.data().t) || ''; } catch (e) {}
 }
+/* masa düzenleri (Optimum): teras 4/5/6 kişi, salon 3/4 kişi */
+const MASA_T = {
+  4: ['218 217 216 215 270 271 272 246 224 225 226', '244 245 254 255 256 273 274 275 269 268 267 266', '210 211 212 213 214 240 220 221 222 223 241', '260 261 262 263 264 265 250 251 252 253 242 243'],
+  5: ['218 217 216 215 226 225 224 270 271', '272 273 274 246 256 275 269 268 267', '242 243 244 245 265 266 253 254 255', '260 261 262 263 264 250 251 252 241', '240 220 221 222 223 210 211 212 213 214'],
+  6: ['218 217 216 225 226 270 271 246', '256 272 273 274 275 269 268 267', '215 214 222 223 224 242 243', '265 266 253 254 255 244 245', '240 241 220 221 210 211 212 213', '260 261 262 263 264 250 251 252'] };
+const MASA_S = {
+  1: ['111 112 113 114 130 131 140 141 142 150 151 152 160 161 162 163 115 116 117 118 119 170 171 172'],
+  2: ['111 112 113 114 130 131 140 141 142 150 151 152 160 161 162 163', '115 116 117 118 119 120 121 122 170 171 172 173 174'],
+  3: ['130 131 141 142 151 152 160 161 162', '111 112 113 114 115 116 170 171 140 150', '117 118 119 120 121 122 172 173 174'],
+  4: ['130 131 142 152 160 161 162 163', '111 112 113 140 141 150 151', '114 115 116 117 118 119 170 171', '120 121 122 172 173 174 13 14'] };
 function postaCanvas(rows, dt) {
   const W = 1080, RH = 104, LACI = '#14284b', ALTIN = '#c49a35';
   const by = {}; rows.forEach(r => { by[r.p] = r; });
@@ -7664,8 +7674,17 @@ function postaCanvas(rows, dt) {
     const ek = rows.map(r => r.p).filter(p => String(p).charAt(0) === harf && sabit.indexOf(p) < 0).sort();
     return { ad: ad, renk: renk, acik: acik, list: sabit.concat(ek) };
   };
-  const G = [grup('TERAS EKİBİ', 'T', ['T1', 'T2', 'T3', 'T4', 'T5', 'T6'], LACI, '#e8edf5'),
-    grup('SALON EKİBİ', 'S', ['S1', 'S2', 'S3'], '#3f7789', '#e6f0f2'),
+  /* kaç kişilik düzen: atanan en büyük posta numarasına göre */
+  const enBuyuk = h => Math.max(0, ...rows.filter(r => String(r.p).charAt(0) === h).map(r => parseInt(String(r.p).slice(1), 10) || 0));
+  const nT = Math.min(6, Math.max(4, enBuyuk('T'))), nS = Math.min(4, Math.max(1, enBuyuk('S')));
+  const masalar = p => { if (B !== 'opt') return ''; const i = parseInt(String(p).slice(1), 10) - 1, h = String(p).charAt(0); let t = h === 'T' ? MASA_T[nT][i] : h === 'S' ? MASA_S[nS][i] : '';
+    if (p === 'G1') { t = '10 11 12 13 14 20 21 22 23'; if (nS === 1) t += ' 120 121 122 173 174'; if (nS === 4) t = t.replace(' 13 14', ''); }   // 4'lü salonda 13-14 S4'te
+    return t ? t.split(' ').join(' · ') : ''; };
+  const sira = (h, n) => Array.from({ length: n }, (_, i) => h + (i + 1));
+  const satir = t => { const a = t.split(' · '); if (a.length <= 11) return [t]; const k = Math.ceil(a.length / 2); return [a.slice(0, k).join(' · '), a.slice(k).join(' · ')]; };
+  const boy = p => { const t = masalar(p); return t ? 116 + satir(t).length * 44 : RH; };
+  const G = [grup('TERAS EKİBİ', 'T', sira('T', B === 'opt' ? nT : 6), LACI, '#e8edf5'),
+    grup('SALON EKİBİ', 'S', sira('S', B === 'opt' ? nS : 3), '#3f7789', '#e6f0f2'),
     grup('GİRİŞ', 'G', ['G1'], ALTIN, '#faf1da'),
     grup('BAR EKİBİ', 'B', [], '#7a2e3a', '#f6e8ea')].filter(x => x.list.length);
   const diger = rows.map(r => r.p).filter(p => 'TSGB'.indexOf(String(p).charAt(0)) < 0);
@@ -7683,7 +7702,7 @@ function postaCanvas(rows, dt) {
     if (s) notlar.push(s);
   });
   const notH = 100 + Math.max(notlar.length, 3) * 44;
-  const H = 250 + G.reduce((a, x) => a + 84 + x.list.length * RH + 30, 0) + notH + 122;
+  const H = 250 + G.reduce((a, x) => a + 84 + x.list.reduce((t, p) => t + boy(p), 0) + 30, 0) + notH + 122;
   c.width = W; c.height = H; g.textBaseline = 'middle';
   g.fillStyle = '#f8f6f0'; g.fillRect(0, 0, W, H);
   g.strokeStyle = LACI; g.lineWidth = 4; g.strokeRect(20, 20, W - 40, H - 40);
@@ -7695,13 +7714,16 @@ function postaCanvas(rows, dt) {
   kutu(W / 2 - 250, 188, 500, 52, 26, '#fff', '#d8cfb8'); yaz(pgLbl(dt), W / 2, 215, '600', 30, LACI, 'center', 470);
   let y = 270;
   G.forEach(x => {
-    const h = 72 + x.list.length * RH + 12;
+    const h = 72 + x.list.reduce((t, p) => t + boy(p), 0) + 12;
     kutu(56, y, W - 112, h, 20, x.acik, x.renk);
     kutu(56, y, W - 112, 64, 20, x.renk); g.fillStyle = x.renk; g.fillRect(56, y + 40, W - 112, 24);
     yaz(x.ad, W / 2, y + 34, '800', 34, '#fff', 'center');
-    x.list.forEach((p, i) => {
-      const r = by[p], ry = y + 76 + i * RH, cy = ry + (RH - 10) / 2;
-      kutu(72, ry, W - 144, RH - 10, 16, '#fff', '#cbd2dc');
+    let ry = y + 76;
+    x.list.forEach(p => {
+      const r = by[p], cy = ry + (RH - 10) / 2, ms = masalar(p);
+      kutu(72, ry, W - 144, boy(p) - 10, 16, '#fff', '#cbd2dc');
+      if (ms) { const sl = satir(ms); g.fillStyle = x.acik; g.fillRect(88, ry + 96, W - 176, 44 * sl.length); sl.forEach((t, i) => yaz((i ? '' : 'Masalar: ') + t, W / 2, ry + 119 + i * 44, '700', 31, LACI, 'center', W - 196)); }
+      ry += boy(p);
       const im = r && postaFoto[idler[r.name]];
       g.save(); g.beginPath(); g.arc(128, cy, 40, 0, 7); g.clip();
       if (im) { const k = Math.min(im.width, im.height); g.drawImage(im, (im.width - k) / 2, (im.height - k) / 2, k, k, 88, cy - 40, 80, 80); }
