@@ -713,6 +713,8 @@ const API = {
     if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
     return out.join(' · ');
   },
+  async lucaList(branch, ym) { const d = await col('cfg').doc('luca_' + (branch === 'mavi' ? 'mavi' : 'opt') + '_' + ym).get(); return (d.exists && d.data().items) || []; },
+  async lucaSave(branch, ym, items) { await col('cfg').doc('luca_' + (branch === 'mavi' ? 'mavi' : 'opt') + '_' + ym).set({ items: items }); return 'ok'; },
   async tebrikGrup(branch) { const d = await col('cfg').doc('tebrik_wa').get(); return ((d.exists && d.data().g) || {})[branch] || ''; },
   async tebrikGrupSet(branch, gid, pin) { own_(pin); if (!/^[\d-]+@g\.us$/.test(String(gid))) throw new Error('Grup seçilmedi'); await col('cfg').doc('tebrik_wa').set({ g: { [branch === 'mavi' ? 'mavi' : 'opt']: gid } }, { merge: true }); return 'ok'; },
   async tebrikSend(branch, blob, caption) {
@@ -2622,6 +2624,69 @@ async function tebrikAc(x){
   msg('Otomatik gönderilemedi: '+(w.err||''));
   pop('🎉 Tebrik görseli','<img src="'+url+'" style="width:100%;border-radius:12px"><button class="a" style="width:100%;margin-top:10px" onclick="tebrikPaylas()">🟢 Grupta paylaş</button>',true);
 }
+// ===== 🧾 Luca masraf: fiş okut → Luca toplu fatura şablonu (LUCA_YUKLE) =====
+const LUCA_H = ["Belge Tipi", "Tarih", "Saat", "Seri No", "Sıra No", "Cari Kod", "Cari Ad", "Cari Kur", "Döviz Kod", "Kur", "Stok Kod", "Stok Ad", "Birim", "Grup Kodu", "Özel Kod", "Miktar", "Birim Fiyat", "Tutar", "İskonto Oran", "İskonto", "ÖTV Tutar", "ÖTV Oran", "KDV Oran", "KDV Tutar", "KDV İstisna Kod", "Tevkifat Oran", "Tevkifat Tutar", "KDV Tevkifat Kod", "ÖİV Oran", "ÖİV Tutar", "BSMV Oran", "BSMV Tutar", "Damga Vergisi Oran", "Damga Vergisi Tutar", "Konaklama Vergisi Oran", "Konaklama Vergisi Tutar", "Toplam", "İşnet Bayi No", "Vade Tarihi", "Açıklama", "Sözleşme", "KK Tutar", "Nakit Tutar", "Taksit Sayısı", "Efatura Senaryo", "VKN", "Unvan", "TCKN", "Ad", "Soyad", "Eposta", "İl", "İlçe", "Mahalle", "CSBM Tipi", "CSBM", "Dış Kapı No", "İç Kapı No", "E-Arşiv Fatura Gönderim Tipi", "İrsaliye Tarihi", "İrsaliye Seri No", "İrsaliye Sıra No", "İnternetten Satış", "Ödeme Türü", "Ödeme Tarihi", "Kargo", "Kargo Vkn/Tckn", "Web Adresi", "Cari Muhasebe Hesap Kod", "Başlık Açıklama", "Ödeme Aracısı", "Sevk Tarihi", "Sevk Saati", "Taşıyıcı VKN", "Taşıyıcı Unvan", "Plaka", "Şoför Ad", "Şoför Soyad", "Şoför TCKN", "Sipariş No", "Sipariş Tarihi", "Efatura Stopaj Türü", "Stopaj Tür", "Stopaj Oran", "Stopaj Tutar", "Detay Sipariş No", "Detay Sipariş Tarihi"];
+const LUCA_P = 'Bu bir Türk market/işletme fişi veya e-arşiv faturası. SADECE JSON döndür: {"unvan":"satıcı unvanı","vkn":"","tarih":"GG.AA.YYYY","saat":"SS:DD","belge":"FIS veya EARSIV","fis_no":"","z_no":"","ettn":"","odeme":"KART veya NAKIT","toplam":0,"kdv":[{"oran":1,"matrah":0,"kdv":0}]}. kdv: her KDV oranı için TEK satır; matrah KDV hariç tutar. Sayılar noktalı ondalık. Okuyamadığın alan boş kalsın, tahmin etme.';
+let LU = { ym: '', L: [], note: '' };
+const luNum = x => Math.round((Number(String(x == null ? '' : x).replace(',', '.')) || 0) * 100) / 100;
+const luGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
+function luDraw() {
+  const I = (id, ph, v) => '<input id="' + id + '" placeholder="' + ph + '" value="' + esc(v) + '" style="width:100%;margin-bottom:6px;padding:9px;border:1px solid #cbd5e1;border-radius:10px">';
+  const pick = cap => '<label class="a ed" style="flex:1;text-align:center;padding:11px">' + (cap ? '📷 Kamera' : '🖼️ Galeri (çoklu)') + '<input type="file" accept="image/*" ' + (cap ? 'capture="environment"' : 'multiple') + ' hidden onchange="lucaScan(this)"></label>';
+  pop('🧾 Luca masraf · ' + BR[B], I('lu_kisi', 'Fişi veren (Özel Kod), örn. MEHMET', luGet('lu_kisi', '')) + I('lu_kod', 'Stok kodu', luGet('lu_kod', 'İŞLETMEMALZ')) + I('lu_ad', 'Stok adı', luGet('lu_ad', 'İŞLETME MALZEME'))
+    + '<div style="display:flex;gap:8px">' + pick(true) + pick(false) + '</div><p class="sub">' + esc(LU.note) + '</p>'
+    + '<input type="month" value="' + LU.ym + '" onchange="lucaUI(this.value)">'
+    + LU.L.map((r, n) => '<div style="border-bottom:1px solid #e2e8f0;padding:6px 0">' + (r.warn ? '⚠ ' : '✅ ') + esc(r.tarih + ' · ' + r.unvan) + ' · <b>' + r.toplam.toFixed(2) + ' TL</b>' + (r.warn ? '<br><small style="color:#b91c1c">' + esc(r.warn) + '</small>' : '') + ' <button class="a x" onclick="lucaDel(' + n + ')">Sil</button></div>').join('')
+    + '<button class="a an" style="width:100%;margin-top:10px" onclick="lucaXls()">⬇ Luca Excel indir</button>', true);
+}
+window.lucaUI = async ym => { try { skAI().catch(() => {}); LU.ym = ym || LU.ym || new Date().toLocaleDateString('en-CA').slice(0, 7); LU.L = await gs('lucaList', B, LU.ym); luDraw(); } catch (e) { msg(emsg(e)); } };
+window.lucaScan = async inp => {
+  const files = Array.from(inp.files || []); if (!files.length) return;
+  const val = id => (document.getElementById(id).value || '').trim().toLocaleUpperCase('tr');
+  const kisi = val('lu_kisi'), kod = val('lu_kod'), ad = val('lu_ad'), br = B;
+  try { localStorage.setItem('lu_kisi', kisi); localStorage.setItem('lu_kod', kod); localStorage.setItem('lu_ad', ad); } catch (e) {}
+  LU.note = '⏳ ' + files.length + ' fiş okunuyor…'; luDraw();
+  try {
+    const ask = await skAI();
+    const res = await Promise.all(files.map(async f => { try { return await ask(LUCA_P, await skJpeg(f, 1400), { lite: true }); } catch (e) { return null; } }));
+    let ok = 0, hata = 0;
+    for (const o of res) {   // sırayla kaydet
+      const d = o && String(o.tarih || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+      if (!d) { hata++; continue; }
+      const ym = d[3] + '-' + d[2], L = await gs('lucaList', br, ym);
+      const kdv = (o.kdv || []).map(k => ({ oran: luNum(k.oran), matrah: luNum(k.matrah), kdv: luNum(k.kdv) })).filter(k => k.matrah);
+      const key = o.ettn || [o.vkn, o.tarih, o.z_no, o.fis_no].join('|');
+      if (L.some(r => r.key === key)) { hata++; continue; }
+      const toplam = luNum(o.toplam), top = kdv.reduce((a, k) => a + k.matrah + k.kdv, 0);
+      const warn = !kdv.length || Math.abs(top - toplam) > 0.05 ? 'KDV dökümü toplamla tutmuyor, silip daha net okutun' : (!kisi ? 'Fişi veren kişi boş' : '');
+      const gun = d[3].slice(2) + d[2] + d[1], seq = L.filter(r => r.no.startsWith(gun)).reduce((m, r) => Math.max(m, +r.no.slice(6)), 0) + 1;
+      L.push({ key, warn, kdv, toplam, tarih: o.tarih, saat: o.saat || '', unvan: o.unvan || '', vkn: o.vkn || '', z: o.z_no || '', fis: o.fis_no || '', ettn: o.ettn || '', seri: o.belge === 'EARSIV' ? 'EA' : 'FS', odeme: o.odeme || '', no: gun + ('000' + seq).slice(-4), kisi, kod, ad });
+      await gs('lucaSave', br, ym, L); LU.ym = ym; ok++;
+    }
+    LU.note = '✅ ' + ok + ' fiş kaydedildi' + (hata ? ' · ' + hata + ' fiş okunamadı ya da zaten kayıtlı' : '');
+    LU.L = await gs('lucaList', br, LU.ym);
+  } catch (e) { LU.note = '⚠ Okunamadı: ' + emsg(e); }
+  luDraw();
+};
+window.lucaDel = async n => { if (!confirm('Bu fiş silinsin mi?')) return; try { LU.L.splice(n, 1); await gs('lucaSave', B, LU.ym, LU.L); luDraw(); } catch (e) { msg(emsg(e)); } };
+function lucaRows() {
+  const mv = B === 'mavi', cari = mv ? 'SUBEMAVIBAHCE' : 'SUBEOPTIMUM', out = [];
+  LU.L.filter(r => !r.warn).forEach(r => r.kdv.forEach(k => {
+    const x = { 'Belge Tipi': 'Alış Faturası', 'Tarih': r.tarih, 'Saat': r.saat, 'Seri No': r.seri, 'Sıra No': r.no, 'Cari Kod': cari, 'Cari Ad': cari, 'Stok Kod': r.kod, 'Stok Ad': r.ad, 'Birim': 'ADET', 'Grup Kodu': mv ? '2-MAVİBAHÇE' : '1-OPTİMUM', 'Özel Kod': r.kisi, 'Miktar': 1, 'Birim Fiyat': k.matrah, 'Tutar': k.matrah, 'KDV Oran': k.oran, 'KDV Tutar': k.kdv, 'Toplam': luNum(k.matrah + k.kdv), 'Açıklama': [r.unvan, r.vkn, r.ettn || [r.z && 'Z' + r.z, r.fis && 'F' + r.fis].filter(Boolean).join(' ')].filter(Boolean).join(' ') };
+    if (r.odeme === 'KART') x['KK Tutar'] = r.toplam; else if (r.odeme === 'NAKIT') x['Nakit Tutar'] = r.toplam;
+    out.push(LUCA_H.map(h => x[h] === undefined ? '' : x[h]));
+  }));
+  return out;
+}
+window.lucaXls = async () => {
+  try {
+    const rows = lucaRows(); if (!rows.length) { msg('İndirilecek uygun fiş yok'); return; }
+    if (typeof XLSX === 'undefined') await zLoadJs('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([LUCA_H].concat(rows)), 'LUCA_YUKLE');
+    XLSX.writeFile(wb, 'Luca_Masraf_' + (B === 'mavi' ? 'MVB' : 'OPT') + '_' + LU.ym + '.xlsx');
+  } catch (e) { msg(emsg(e)); }
+};
 window.tebrikGrupSec=async()=>{try{
   const br=B,L=await gs('faturaWaGroups',PIN,'','','',br==='mavi'?'mavi':''),cur=await gs('tebrikGrup',br);
   if(!L.length){msg('WhatsApp grubu bulunamadı');return;}
@@ -11654,7 +11719,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       }).join('');
     }
     const mons = monthsOf(), xl = '<div class="mas-xr"><select id="mas_mon" class="mas-sel" onchange="masMon()">' + mons.map(k => '<option value="' + k + '"' + (k === mk ? ' selected' : '') + '>' + E(monLbl(k)) + '</option>').join('') + '</select><button type="button" class="mas-xl" onclick="masXls()">⬇ Bu ay</button><button type="button" class="mas-xl" onclick="masXlsAll()">⬇ Tümünü indir</button></div>';
-    return '<div class="mas">' + (S.note ? '<div class="mas-note">' + E(S.note) + '</div>' : '') + (S.fis ? fisPanel() : '<div class="mas-camr"><button type="button" class="mas-cam" onclick="masFis(\'cam\')">📷 Kameradan fiş</button><button type="button" class="mas-cam" onclick="masFis(\'gal\')">🖼️ Galeriden fiş</button></div>') + '<div class="mas-items">' + chips + '</div>' + form
+    return '<div class="mas">' + (S.note ? '<div class="mas-note">' + E(S.note) + '</div>' : '') + (S.fis ? fisPanel() : '<div class="mas-camr"><button type="button" class="mas-cam" onclick="masFis(\'cam\')">📷 Kameradan fiş</button><button type="button" class="mas-cam" onclick="masFis(\'gal\')">🖼️ Galeriden fiş</button></div><button type="button" class="mas-cam" style="width:100%;margin-top:8px" onclick="lucaUI()">🧾 Luca masraf</button>') + '<div class="mas-items">' + chips + '</div>' + form
       + '<div class="mas-tot"><div><b>' + tl(sumToday) + ' TL</b>Bugün</div><div><b>' + tl(sumMon) + ' TL</b>' + E(AY[mo - 1]) + ' ayı toplam</div></div>' + xl + '<div class="mas-gh">📅 Gün gün · ' + E(monLbl(mk)) + '</div>' + rows + '</div>';
   };
   const draw = () => { const mf = document.getElementById('mf'); if (mf) { mf.innerHTML = html(); window.masCalc(); } };
