@@ -5323,7 +5323,8 @@ function zPosRender() {
       + '<button onclick="zKdvClear(' + i + ')" style="' + kdBtn + ';color:#b91c1c;border-color:#fca5a5">🗑 Temizle</button></div>'
       + grid(cell('%10 TOPLAM', 'zkd_' + k + '_t10', v.t10, '#fef08a') + cell('%10 KDV (oto)', 'zkd_' + k + '_k10', v.k10) + box('POS TOPLAM', 'zkd_' + k + '_tt')
         + cell('%20 TOPLAM', 'zkd_' + k + '_t20', v.t20, '#fef08a') + cell('%20 KDV (oto)', 'zkd_' + k + '_k20', v.k20) + box('POS KDV', 'zkd_' + k + '_tk', '#2563eb')) + '<div id="zkd_' + k + '_zl">' + window.zZnoChips((ddata.zno || {})[p.id], i) + '</div></div>'; }).join('');
-  const kdvHtml = '<div style="font-size:11px;color:#64748b;margin:2px 0 6px">Cihazın yanındaki 📸 ya da 🖼 ile X/Z fişini okut: yalnızca %10 ve %20 KDV DAHİL toplamları okunur, KDV’ler otomatik hesaplanır (%10 ÷11 · %20 ÷6). Elle de yazabilirsin.</div>'
+  const kdvHtml = '<div style="display:flex;gap:6px;margin:2px 0 6px"><button type="button" onclick="zKdvCam()" style="' + kdBtn + ';flex:1;padding:12px">📸 Kamera</button><button type="button" onclick="zKdvGal()" style="' + kdBtn + ';flex:1;padding:12px">🖼 Galeri (çoklu)</button></div>'
+    + '<div style="font-size:11px;color:#64748b;margin:0 0 6px">En fazla 6 X/Z fişi seç. Her fiş, altındaki cihaz numarasına göre KDV, Z nakit ve Z kredi olarak işlenir. Elle de yazabilirsin.</div>'
     + '<input type="file" id="zkd_gal" accept="image/*" multiple hidden onchange="zKdvFiles(this)">'
     + '<div id="zkd_note" style="font-size:11px;font-weight:700;color:#475569;min-height:14px;margin-bottom:6px;white-space:pre-line"></div>' + kdPos
     + '<button onclick="zKdvRecalc()" style="width:100%;margin:0 0 8px;padding:9px 6px;border:1px dashed #2563eb;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:800">🔄 Bu günün KDV’lerini toplamdan yeniden hesapla (%10 ÷11 · %20 ÷6)</button>'
@@ -5708,36 +5709,28 @@ window.zNetPhoto = async inp => {
   } catch (e) { zNetNote('⚠ Fiş okunamadı: ' + ((e && e.message) || 'bağlantı hatası'), 'err', 6000); } finally { clearInterval(tm); }
 };
 const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğrafı. Fotoğraf yan, ters veya eğri çekilmiş olabilir; yazıyı döndürerek oku. SADECE JSON döndür:\n'
-  + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null,"nakit":sayı|null,"kredi":sayı|null,"karekod":sayı|null,"efaturaNakit":sayı|null,"efaturaKredi":sayı|null,"sicil":"metin"|null,"zno":"metin"|null}\n'
+  + '{"kdv10":sayı|null,"toplam10":sayı|null,"kdv20":sayı|null,"toplam20":sayı|null,"toplam":sayı|null,"topkdv":sayı|null,"nakit":sayı|null,"kredi":sayı|null,"karekod":sayı|null,"efaturaNakit":sayı|null,"efaturaKredi":sayı|null,"okcNakit":sayı|null,"okcKredi":sayı|null,"sicil":"metin"|null,"zno":"metin"|null}\n'
   + 'Kurallar: "KDV BİLGİLERİ" bölümünde "KDV %10.00" satırının sağındaki tutar kdv10, altındaki "TOPLAM" satırı toplam10 (KDV dahil satış). "KDV %20.00" varsa aynı şekilde kdv20 ve toplam20; fişte yoksa null. '
   + '"GÜNLÜK FİŞ DÖKÜMÜ" altındaki TOPLAM = toplam, TOPKDV = topkdv. MALİ BELLEK satırlarını KULLANMA. '
   + '"ÖDEME BİLGİLERİ" bölümünde: NAKİT satırının altındaki TOPLAM tutarı = nakit; KREDİ satırının altındaki TOPLAM tutarı = kredi (kredi kartı); KAREKOD KART satırının altındaki TOPLAM tutarı = karekod. Satır sonundaki küçük tam sayılar ADETTİR, tutar olarak alma; her zaman *’lı TUTARI al. '
   + 'E-FATURA / efaturaNakit / efaturaKredi: SADECE fişte açıkça "E-FATURA" veya "E FATURA" başlıklı bir bölüm varsa o bölümdeki "-NAKİT" = efaturaNakit, "-KREDİ" = efaturaKredi. '
   + 'ÖNEMLİ: "BELGE TİPLERİ", "OKC FİŞLERİ", "-KREDİ KARTI", "-SATIŞ TOPLAMI", "-NAKİT", "-DİĞER" satırları E-FATURA DEĞİLDİR — bunları efaturaNakit/efaturaKredi olarak YAZMA, null bırak. Fişte E-FATURA bölümü yoksa her iki alan da null olsun. '
+  + 'ÖKC: "BELGE TİPLERİ" bölümünde "OKC FİŞLERİ" başlığının altındaki "-NAKİT" tutarı = okcNakit, "-KREDİ KARTI" tutarı = okcKredi. İPTAL ve BİLGİ FİŞLERİ bölümlerinden alma. '
   + 'SİCİL: fişin EN ALTINDA, "EKÜ NO" ve "Z NO" satırlarının altında yazan terminal/cihaz numarasını (örn. "2D 10043049") boşluksuz sicil alanına yaz: "2D10043049". Okuyamazsan null. '
-  + 'ZNO: fişin altındaki "Z NO:0188" satırındaki numarayı zno alanına yaz ("0188", baştaki sıfırlar kalsın). X raporunda ya da okunamıyorsa null. '
+  + 'ZNO: fişin altındaki "Z NO:0188" satırındaki numarayı zno alanına yaz ("0188", baştaki sıfırlar kalsın). X raporunda da bu satır yazıyorsa yaz; okunamıyorsa null. '
   + 'Sayılar Türk biçimindedir (1.158,67 = 1158.67); JSON\'da nokta ondalıklı düz sayı yaz, baştaki * işaretini yok say. Fişte yazmayan veya okuyamadığın alan null olsun; fişte 0,00 yazıyorsa 0 yaz.';
-window.zKdvPhoto = async inp => {
+window.zKdvPhoto = async inp => {   // cihaz yanındaki 📸/🖼: aynı işlem, fişte cihaz no okunursa o cihaza yazılır
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
-  const P = zkdPos(), pos = P[ZPOS.kdvI || 0]; if (!pos) return;
-  const key = zkdKey(pos), note = t => { const e = document.getElementById('zkd_note'); if (e) e.textContent = t; };
-  const t0 = Date.now(), tm = setInterval(() => note('⏳ ' + pos.c + ' fişi okunuyor… ' + Math.round((Date.now() - t0) / 1000) + ' sn'), 1000);
-  note('⏳ ' + pos.c + ' fişi okunuyor…');
+  const secili = zkdPos()[ZPOS.kdvI || 0]; if (!secili) return;
+  const note = t => { const e = document.getElementById('zkd_note'); if (e) e.textContent = t; };
+  const t0 = Date.now(), tm = setInterval(() => note('⏳ ' + secili.c + ' fişi okunuyor… ' + Math.round((Date.now() - t0) / 1000) + ' sn'), 1000);
+  note('⏳ ' + secili.c + ' fişi okunuyor…');
   try {
-    const jp = skJpeg(f, 1280), ask = await skAI(), out = await ask(ZKDV_PROMPT, await jp);
-    const num = x => { if (x == null || x === '') return null; const n = typeof x === 'number' ? x : zNum(String(x).replace(/\*/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
-    const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
-    const r2 = x => Math.round(x * 100) / 100;
-    if (r.t10 == null && r.t20 == null) { note('⚠ ' + pos.c + ': KDV toplamı okunamadı. Daha yakından, düz çek ya da elle yaz.'); return; }
-    const got = [];
-    [['10', 11], ['20', 6]].forEach(([k, d]) => {
-      const t = r['t' + k]; if (t == null) return;
-      const a = document.getElementById('zkd_' + key + '_t' + k), b = document.getElementById('zkd_' + key + '_k' + k);
-      if (a) a.value = t ? String(t) : ''; if (b) b.value = t ? String(r2(t / d)) : '';
-      got.push('%' + k + ' toplam ' + zPosFmt(t));
-    });
+    const jp = skJpeg(f, 1600), ask = await skAI(), out = await ask(ZKDV_PROMPT, await jp);
+    const pos = zKdvMatch(out.sicil) || secili, res = zKdvApply(out, pos, {});
+    if (!res) { note('⚠ ' + pos.c + ': okunabilir bilgi yok. Daha yakından, düz çek ya da elle yaz.'); return; }
     zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);
-    note('✓ ' + pos.c + ' okundu: ' + got.join(' · '));
+    note('✓ ' + pos.c + ': ' + res.got.join(' · ') + (pos !== secili ? '\n(fişteki cihaz numarasına göre)' : '') + (res.notes.length ? '\n' + res.notes.join(' · ') : '') + (res.w.length ? '\nkontrol et: ' + res.w.join(', ') : ''));
   } catch (e) { note('⚠ Okunamadı: ' + (e.message || e) + ' · elle yazabilirsin.'); } finally { clearInterval(tm); }
 };
 
@@ -5783,6 +5776,9 @@ window.zKdvApply = (out, pos, ctx) => {   // AI çıktısını o POS'un Z defter
   const num = zkdNum, fmt = zPosFmt;
   const r = { k10: num(out.kdv10), t10: num(out.toplam10), k20: num(out.kdv20), t20: num(out.toplam20) };
   const o = { n: num(out.nakit), kr: num(out.kredi), qr: num(out.karekod), fn: num(out.efaturaNakit), fk: num(out.efaturaKredi) };
+  const okN_ = num(out.okcNakit), okK = num(out.okcKredi);   // ÖKC fişleri bölümü esas (kredi kartı karekodu da içerir)
+  if (okN_ != null) o.n = okN_;
+  if (okK != null) { o.kr = okK; o.qr = null; }
   if (!ctx.manual) { const pay = (o.kr || 0) + (o.qr || 0), tot = num(out.toplam);
     if (o.fk != null && (Math.abs(o.fk - pay) < 0.05 || (tot != null && Math.abs(o.fk - tot) < 0.05))) o.fk = null;
     if (o.fn != null && ((o.n != null && Math.abs(o.fn - o.n) < 0.05) || (tot != null && Math.abs(o.fn - tot) < 0.05 && (o.n == null || o.n === 0)))) o.fn = null; }
