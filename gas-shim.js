@@ -4733,7 +4733,8 @@ const ZPOS_CFG = {
   opt: {
     main: ZPOS_MAIN.map(x => Object.assign({}, x)),
     fark: JSON.parse(JSON.stringify(ZPOS_FARK_MAP)),
-    garson: ZPOS_GARSON_DEFAULT.slice()
+    garson: ZPOS_GARSON_DEFAULT.slice(),
+    extra: ZPOS_EXTRA.slice()
   },
   mavi: {
     main: [
@@ -4745,13 +4746,14 @@ const ZPOS_CFG = {
       { id: 'SABİT', a: '', c: 'SABİT-24817529' }
     ],
     fark: {
-      'S140YG02': ['1427-52870738'],
-      'S0WF3F01': ['1128-57307617', 'PS9481-57307617'],
-      'S0WF3F04': ['0988-10043049', 'PS0275-10043049'],
-      'S0WF3F02': ['2D10008634', 'PS4861-2D10008634'],
-      'S140YG03': ['2D10008641', 'PS4860-2D10008641'],
+      'S140YG02': ['3796548 - 51548495'],
+      'S0WF3F01': ['3367673 - 24815472', '1676190 - 24815472'],
+      'S0WF3F04': ['3375719 - 25048965', '1676189 - 25048965'],
+      'S0WF3F02': ['3367674 - 24826924', '1676188 - 24826924'],
+      'S140YG03': ['4742732 - 2D10042009'],
       'SABİT': []
     },
+    extra: ['3796548 - 51548495', '3367673 - 24815472', '3375719 - 25048965', '3367674 - 24826924', '4742732 - 2D10042009', '1676190 - 24815472', '1676189 - 25048965', '1676188 - 24826924', 'PS4860-2D10008641'],
     garson: ['SERHAT SOYLU', 'BERKAN YILDIRIM', 'SARP CALAY', 'MEHMET EFE ÖZDAL', 'CAFER KELTEN', 'MERT ALTUNTAŞ', 'EFE ALİ ERSOY', 'YASİN ÖRBEYİ', 'Solmaz Asadova', 'Melih Tuturmaz', 'ESAT ÖZGÜR', 'Evrim Yaşar', 'SARP ATALAY']
   }
 };
@@ -4762,6 +4764,17 @@ function zApplyBranch() {       // POS numaraları ve garson listesi şubeye gö
   ZPOS_MAIN.splice(0, ZPOS_MAIN.length, ...c.main.map(x => Object.assign({}, x)));
   Object.keys(ZPOS_FARK_MAP).forEach(k => delete ZPOS_FARK_MAP[k]); Object.assign(ZPOS_FARK_MAP, JSON.parse(JSON.stringify(c.fark)));
   ZPOS_GARSON_DEFAULT.splice(0, ZPOS_GARSON_DEFAULT.length, ...c.garson);
+  ZPOS_EXTRA.splice(0, ZPOS_EXTRA.length, ...c.extra);
+}
+function zMigEx(x) {   // Mavi Bahçe: eskiden Optimum terminal adıyla kaydedilen tutarlar kendi terminaline taşınır
+  if (ZPOS_BR !== 'mavi') return x;
+  const imp = x['04848224'] !== undefined;   // Excel'den aktarılan günlerde Ziraat satırları bir sıra kayık
+  const map = { '1427-52870738': '3796548 - 51548495', '1128-57307617': '3367673 - 24815472', '0988-10043049': '3375719 - 25048965', '2D10008634': '3367674 - 24826924', '2D10008641': '4742732 - 2D10042009',
+    '04848224': '1676190 - 24815472', 'PS9481-57307617': imp ? '1676189 - 25048965' : '1676190 - 24815472', 'PS0275-10043049': imp ? '1676188 - 24826924' : '1676189 - 25048965', 'PS4861-2D10008634': imp ? 'PS4860-2D10008641' : '1676188 - 24826924' };
+  const o = {};
+  Object.keys(x).forEach(k => { if (!map[k]) o[k] = x[k]; });
+  Object.keys(map).forEach(k => { if (x[k] !== undefined && o[map[k]] === undefined) o[map[k]] = x[k]; });
+  return o;
 }
 const zNormN = s => String(s || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, ' ').trim();
 function zSyncGarson() {      // Mavibahçe: garson listesi vardiyadaki SERVİS personelinden gelir (tam adlarıyla)
@@ -5237,7 +5250,7 @@ function zPosRender() {
   const ym = ZPOS.ym, day = ZPOS.day;
   const raw = ZPOS.days[String(day)] || {};
   const ddata = raw.main || raw.garson ? raw : { main: raw, extra: {}, yemek: {}, garson: [] };
-  const main = ddata.main || {}, extra = ddata.extra || {}, yemek = ddata.yemek || {};
+  const main = ddata.main || {}, extra = zMigEx(ddata.extra || {}), yemek = ddata.yemek || {};
   const _normG = s => String(s || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, ' ').trim();
   const eh = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const _byName = {};
@@ -5290,7 +5303,7 @@ function zPosRender() {
     const v = main[p.id] || {};
     const kc = [];
     if (p.a) kc.push(camCell(p.a, 'zpk_' + p.id, v.pk, BANK.is.bg, BANK.is.c));
-    (ZPOS_FARK_MAP[p.id] || []).forEach(l => kc.push(exCell(l, /^PS/i.test(l) ? BANK.zi : BANK.ga)));
+    (ZPOS_FARK_MAP[p.id] || []).concat(p.id === 'S140YG03' && extra['PS4860-2D10008641'] ? ['PS4860-2D10008641'] : []).forEach(l => kc.push(exCell(l, /^(PS|16761)/i.test(l) ? BANK.zi : BANK.ga)));
     return '<div style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;margin-bottom:8px">'
       + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:800;color:#111"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + (p.a ? p.a + ' · ' : '') + p.c + '</span><button onclick="zZnoAdd(' + zi + ')" style="margin:0;padding:3px 8px;border:1px solid #2563eb;border-radius:8px;background:#eff6ff;font-size:11px;font-weight:800;color:#1d4ed8">➕ Z ekle</button><button onclick="zZClear(' + zi + ')" style="margin:0;padding:3px 8px;border:1px solid #fca5a5;border-radius:8px;background:#fff;font-size:11px;font-weight:800;color:#b91c1c">🗑 Temizle</button><span style="font-size:10px;color:#64748b">FARK</span><span id="zfark_' + p.id + '" style="min-width:56px;text-align:right">0,00</span></div>'
       + grid(cell('Z NAKİT', 'zn_' + p.id, v.n) + cell('Z KREDİ', 'zk_' + p.id, v.k, '#fef08a') + cell('QR FAST', 'zqr_' + p.id, v.qr)
@@ -5360,9 +5373,9 @@ function zPosRender() {
     + '<button onclick="zPosClearFrom()" style="width:100%;margin:0 0 6px;padding:8px;border:1px dashed #dc2626;border-radius:10px;background:#fff;color:#b91c1c;font-size:12px;font-weight:800">🧹 Şu günden itibaren kasaları temizle</button>'
     + '<button onclick="zPosImportPick()" style="width:100%;margin:0 0 6px;padding:8px;border:1px dashed #94a3b8;border-radius:10px;background:#fff;color:#334155;font-size:12px;font-weight:800">⬆ Excel\'den aktar (ayın günleri)</button>'
     + '<div id="zs_st" style="font-size:11px;font-weight:700;color:#64748b;text-align:center;margin-bottom:4px">otomatik kaydedilir</div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:6px"><button class="a ed" style="flex:1;padding:10px 4px;font-size:13px" onclick="zPosXls()">⬇ Seçili günü indir</button><button class="a ed" style="flex:1;padding:10px 4px;font-size:13px" onclick="zPosXls(true)">⬇ Tümünü indir</button></div>'
     + '<div style="display:flex;gap:6px">'
     + '<button class="a" style="flex:1;padding:10px 4px;font-size:13px;background:linear-gradient(135deg,#16a34a,#15803d)" onclick="zPosSave()">💾 Kaydet</button>'
-    + '<button class="a ed" style="flex:2;padding:10px 4px;font-size:13px" onclick="zPosXls()">⬇ Kasa föyü indir</button>'
     + '<button class="a" style="flex:1.3;padding:10px 4px;font-size:13px;background:linear-gradient(135deg,#b45309,#92400e)" onclick="zPosCloseDay()">🔒 Günsonu Al</button>'
     + '<button style="flex:.8;margin:0;border:0;border-radius:10px;padding:10px 4px;font-size:13px;font-weight:800;background:#475569;color:#fff" onclick="zPosClose()">✕ Kapat</button>'
     + '</div></div></div>';
@@ -6051,7 +6064,8 @@ function kasaParseSheet(ws) {
     if (o.pk || o.n || o.k || o.qr || o.kf || o.nf) main[p.id] = o;
   });
   const extra = {};
-  Object.keys(KIMP_EX).forEach(lab => { const v = nv('B' + KIMP_EX[lab]); if (v) extra[lab] = v; });
+  const kx = ZPOS_BR === 'mavi' ? { '3796548 - 51548495': 41, '3367673 - 24815472': 42, '3375719 - 25048965': 43, '3367674 - 24826924': 44, '4742732 - 2D10042009': 45, '1676190 - 24815472': 46, '1676189 - 25048965': 47, '1676188 - 24826924': 48, 'PS4860-2D10008641': 49 } : KIMP_EX;
+  Object.keys(kx).forEach(lab => { const v = nv('B' + kx[lab]); if (v) extra[lab] = v; });
   const yemek = {};
   ZPOS_YEMEK.forEach((name, i) => { const r = 55 + i, o = { a: nv('C' + r), b: nv('D' + r), c: nv('E' + r) }; if (o.a || o.b || o.c) yemek[name] = o; });
   const kdv = {}; zkdPos().forEach(p => { const r = zkdRow(p), o = { t20: nv('K' + r), k20: nv('L' + r), t10: nv('M' + r), k10: nv('N' + r) }; if (o.k10 || o.t10 || o.k20 || o.t20) kdv[p.id] = o; });
@@ -6126,7 +6140,7 @@ window.zPosXls = async (all) => {
   const MON = { '01': 'OCAK', '02': 'ŞUBAT', '03': 'MART', '04': 'NİSAN', '05': 'MAYIS', '06': 'HAZİRAN', '07': 'TEMMUZ', '08': 'AĞUSTOS', '09': 'EYLÜL', '10': 'EKİM', '11': 'KASIM', '12': 'ARALIK' };
   const dayData = d => {
     const raw = days[String(d)] || {};
-    return { main: raw.main || {}, extra: raw.extra || {}, yemek: raw.yemek || {}, kdv: zkdNorm(raw.kdv), garson: (Array.isArray(raw.garson) ? raw.garson : []).map(g => { if (!g || !g.name) return g; const k = zResolveG(g.name), hit = ZPOS_GARSON_DEFAULT.find(n => zNormN(n) === k); return hit ? Object.assign({}, g, { name: hit }) : g; }).filter(g => !(g && g.name && B === 'mavi' && !ZPOS_GARSON_DEFAULT.some(n => zNormN(n) === zNormN(g.name)) && !zGHas(g))) };
+    return { main: raw.main || {}, extra: zMigEx(raw.extra || {}), yemek: raw.yemek || {}, kdv: zkdNorm(raw.kdv), garson: (Array.isArray(raw.garson) ? raw.garson : []).map(g => { if (!g || !g.name) return g; const k = zResolveG(g.name), hit = ZPOS_GARSON_DEFAULT.find(n => zNormN(n) === k); return hit ? Object.assign({}, g, { name: hit }) : g; }).filter(g => !(g && g.name && B === 'mavi' && !ZPOS_GARSON_DEFAULT.some(n => zNormN(n) === zNormN(g.name)) && !zGHas(g))) };
   };
   const norm = s => String(s || '').toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/\s+/g, ' ').trim();
   const defSet = {}; ZPOS_GARSON_DEFAULT.forEach(n => { defSet[norm(n)] = 1; });
@@ -6136,9 +6150,9 @@ window.zPosXls = async (all) => {
   const LET = 'BCDEFGHIJ';
   // Şablondaki ek satır etiketleri ve satır numaraları
   const MV = (typeof B !== 'undefined' ? B : ZPOS_BR) === 'mavi';   // Mavi Bahçe: 5 POS + SABİT (eski yerleşim) · Optimum: 4 POS + boş satır + SABİT
-  const EXROW = Object.assign(MV ? { '1427-52870738': [41, '1427-52870738'] } : { 'PS-02945336': [51, 'PS-02945336'], '04848224': [46, '04848224'] }, { '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
-    'PS9481-57307617': [47, 'PS9481-57307617'], 'PS0275-10043049': [48, 'PS0275-10043049'], 'PS4861-2D10008634': [49, 'PS4861-2D10008634'], 'PS4860-2D10008641': [50, 'PS4860-2D10008641'] });
-  const FARK_ROW = MV ? { 35: [41], 36: [42, 47], 37: [43, 48], 38: [44, 49], 39: [45, 50] } : { 35: [42, 47], 36: [43, 48], 37: [44, 49], 38: [45, 50], 39: [46, 51] };
+  const EXROW = MV ? { '3796548 - 51548495': [41, '3796548 - 51548495'], '3367673 - 24815472': [42, '3367673 - 24815472'], '3375719 - 25048965': [43, '3375719 - 25048965'], '3367674 - 24826924': [44, '3367674 - 24826924'], '4742732 - 2D10042009': [45, '4742732 - 2D10042009'], '1676190 - 24815472': [46, '1676190 - 24815472'], '1676189 - 25048965': [47, '1676189 - 25048965'], '1676188 - 24826924': [48, '1676188 - 24826924'] } : { 'PS-02945336': [51, 'PS-02945336'], '04848224': [46, '04848224'], '1128-57307617': [42, '1128- 57307617'], '0988-10043049': [43, '0988-10043049'], '2D10008634': [44, '2D10008634'], '2D10008641': [45, '2D10008641'],
+    'PS9481-57307617': [47, 'PS9481-57307617'], 'PS0275-10043049': [48, 'PS0275-10043049'], 'PS4861-2D10008634': [49, 'PS4861-2D10008634'], 'PS4860-2D10008641': [50, 'PS4860-2D10008641'] };
+  const FARK_ROW = MV ? { 35: [41], 36: [42, 46], 37: [43, 47], 38: [44, 48], 39: [45, 49] } : { 35: [42, 47], 36: [43, 48], 37: [44, 49], 38: [45, 50], 39: [46, 51] };
   let mas = [];
   try { mas = await gs('listMasraf', B, 400) || []; } catch (e) { zNetNote('⚠ Masraf okunamadı: Excel\'de KART HARCAMA boş kalacak', 'err', 8000); }
   const zMasrafFill = (ws, yy, mm, d) => zKartHarcama(ws, mas, yy, mm, d);
@@ -6210,6 +6224,7 @@ window.zPosXls = async (all) => {
       F('I' + r, f, N(v.k) - (N(v.pk) + es) - N(v.qr));
     });
     if (!MV && !ws['I39']) { V('B39', 0); F('I39', 'E39-(B39+B46)-F39-B51', 0); }   // şablondaki boş POS satırı
+    if (MV && dd.extra['PS4860-2D10008641']) EXROW['PS4860-2D10008641'] = [49, 'PS4860-2D10008641'];
     Object.keys(EXROW).forEach(lab => { const e = EXROW[lab]; S('A' + e[0], e[1]); if (dd.extra[lab] !== undefined && dd.extra[lab] !== '') V('B' + e[0], N(dd.extra[lab])); });
     S('A52', 'TOPLAM KASA');
     F('B52', 'SUM(B35:B51)+F35+F36+F37+F38+F39+F40', tPk); F('D52', 'SUM(D35:D51)', tN); F('E52', 'SUM(E35:E51)', tK);
@@ -6286,8 +6301,15 @@ window.zPosXls = async (all) => {
     if (!dolu) Object.keys(ws).forEach(a => { const c = ws[a]; if (a[0] !== '!' && c.t === 'n' && !c.f && c.v === 0) delete ws[a]; });
     return ws;
   };
+  const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + (all ? '' : '-' + String(sel).padStart(2, '0')) + '.xlsx';
+  if (!all) {   // yalnız seçili günün sayfası
+    try {
+      await kasaStyledXlsxMulti([{ wsObj: sheet(sel), sheetName: String(sel) }], fname);
+      msg('✓ ' + sel + '. günün kasa föyü indirildi');
+    } catch (e) { msg('Excel hata: ' + (e.message || e)); }
+    return;
+  }
   const list = dk.map(d => [d, sheet(d)]);
-  const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '.xlsx';
   if (!MV) {   // Optimum: ana dosya şablonu
     try {
       await zSablonXlsx(list, +y, +m, sel, fname);
@@ -14426,7 +14448,7 @@ function zLucaSheet(wb, list, y, mm, mv) {
   head(['Belge Tipi', 'Seri No', 'Sıra No', 'Tarih', 'TC No/Vergi No', 'Cari Kod', 'Cari Ad', 'Cari Kur', 'Kart Tipi', 'Kart Kodu', 'Kart Adı', 'Çek/Senet No', 'Sözleşme', 'Taksit Sayısı', 'Kart Kur', 'Tutar', 'Grup Kod', 'Özel Kod', 'Açıklama']);
   let i = 0;
   gunler.forEach(g => { src = g.src; const dt = g.dt;
-  [['İŞ', 35, 40], ['GARANTİ', 41, 46], ['ZİRAAT', 47, 51]].forEach(([bank, a, b]) => {
+  [['İŞ', 35, 40], ['GARANTİ', 41, mv ? 45 : 46], ['ZİRAAT', mv ? 46 : 47, 51]].forEach(([bank, a, b]) => {
     let t = 0; for (let r = a; r <= b; r++) t += n('B' + r);
     if (t > 0) l.addRow(['Tahsilat', 'P', seq('$B$2', i++), dt, '', cari, '', '', 'Kredi Kartı', 'POS.' + bank, '', '', 'SZ.' + bank, 1, '', r2(t), grp, '', 'POS ' + bank + ' - föy ' + dt]);
   });
