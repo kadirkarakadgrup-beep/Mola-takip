@@ -713,6 +713,13 @@ const API = {
     if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
     return out.join(' · ');
   },
+  async tebrikGrup(branch) { const d = await col('cfg').doc('tebrik_wa').get(); return ((d.exists && d.data().g) || {})[branch] || ''; },
+  async tebrikGrupSet(branch, gid, pin) { own_(pin); if (!/^[\d-]+@g\.us$/.test(String(gid))) throw new Error('Grup seçilmedi'); await col('cfg').doc('tebrik_wa').set({ g: { [branch === 'mavi' ? 'mavi' : 'opt']: gid } }, { merge: true }); return 'ok'; },
+  async tebrikSend(branch, blob, caption) {
+    const gid = await this.tebrikGrup(branch), c = Object.assign({}, await gaCfg_(branch), { gChat: gid });
+    if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Tebrik grubu ayarlı değil' };
+    return await waGroupFile_(c, blob, 'tebrik.jpg', caption);
+  },
   async yorumPending(branch) { branch = String(branch || 'opt'); const d = await col('cfg').doc('yorum_pending_' + branch).get(); const data = d.exists ? d.data() : {}; const items = data.items || []; const st = await allStaff_(branch); const nm = {}; st.forEach(s => nm[s.id] = s.name); return items.map(x => Object.assign({}, x, { name: nm[x.target || x.me] || x.target || x.me, by: x.target ? (nm[x.me] || '') : '' })).sort((a, b) => b.t - a.t); },
   async yorumApprove(branch, id, pin) { own_(pin); branch = String(branch || 'opt'); const docId = 'yorum_pending_' + branch; const d = await col('cfg').doc(docId).get(); const data = d.exists ? d.data() : {}; data.items = data.items || []; const idx = data.items.findIndex(x => x.id === id); if (idx < 0) throw new Error('Bulunamadı'); const it = data.items[idx]; data.items.splice(idx, 1); await col('cfg').doc(docId).set(data); const y = await yorumDoc_(branch); const who = it.target || it.me, tdy = today_(); y.data.counts[who] = (y.data.counts[who] || 0) + 1; y.data.days[tdy] = y.data.days[tdy] || {}; y.data.days[tdy][who] = (y.data.days[tdy][who] || 0) + 1; await col('cfg').doc(y.id).set(y.data); return 'ok'; },
   async yorumReject(branch, id, pin) { own_(pin); branch = String(branch || 'opt'); const docId = 'yorum_pending_' + branch; const d = await col('cfg').doc(docId).get(); const data = d.exists ? d.data() : {}; data.items = (data.items || []).filter(x => x.id !== id); await col('cfg').doc(docId).set(data); return 'ok'; },
@@ -2555,6 +2562,7 @@ async function yorumUp(f,note){
     await gs('yorumSubmit',me,B,img,note,window.__yorumTarget||'');
     $('mo').style.display='';$('ov').hidden=true;
     msg('Gönderildi! Yönetici onaylayınca servis personelinin sayısına eklenecek ⭐');
+    tebrikAc({target:window.__yorumTarget||'',img:img}).catch(e=>msg('Tebrik gönderilemedi: '+emsg(e)));
   }catch(e){
     $('mo').style.display='';$('mo').textContent='Tamam';
     $('mt').textContent='Gönderilemedi';$('mf').innerHTML='<p class="sub" style="line-height:1.5">'+esc(e&&e.message||'Hata')+'</p>';
@@ -2571,10 +2579,53 @@ window.yorumAdminUI=()=>{pop('⭐ Yorum Sayacı','<p class="sub">Yükleniyor…<
   window.__yorumImgs=window.__yorumImgs||{};(P||[]).forEach(x=>window.__yorumImgs[x.id]=x.img);
   const pend=(P||[]).map(x=>'<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;gap:10px;align-items:flex-start"><img src="data:image/jpeg;base64,'+x.img+'" onclick="yorumView(\''+esc(x.id)+'\')" style="width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none;cursor:pointer"><div style="flex:1;min-width:0"><b>'+esc(x.name)+'</b>'+(x.by?'<div class="sub" style="margin-top:2px">Yükleyen: '+esc(x.by)+'</div>':'')+(x.note?'<div class="sub" style="margin-top:2px">'+esc(x.note)+'</div>':'')+'</div></div><div style="display:flex;gap:6px"><button class="a" style="flex:1" onclick="yorumApp(\''+esc(x.id)+'\')">✅ Onayla</button><button class="a off" style="flex:1" onclick="yorumRej(\''+esc(x.id)+'\')">✖ Reddet</button></div></div>').join('');
   const rows=(L||[]).map(x=>'<div class="mdc"><div><b>'+esc(x.name)+'</b><small>'+x.count+' yorum</small></div><div style="display:flex;gap:6px"><button class="a off" style="padding:8px 12px" onclick="yorumAdj(\''+esc(x.id)+'\',-1)">－</button><button class="a off" style="padding:8px 12px" onclick="yorumAdj(\''+esc(x.id)+'\',1)">＋</button></div></div>').join('');
-  $('mf').innerHTML=(pend?'<p class="sub" style="margin:0 0 6px">📩 Onay bekleyenler</p>'+pend+'<div style="height:12px"></div>':'')+(rows||'<p class="sub">Bu şubede personel yok.</p>')+'<button class="a x" style="width:100%;margin-top:12px" onclick="yorumResetGo()">↻ Bu ayı sıfırla</button>';
+  $('mf').innerHTML=(pend?'<p class="sub" style="margin:0 0 6px">📩 Onay bekleyenler</p>'+pend+'<div style="height:12px"></div>':'')+(rows||'<p class="sub">Bu şubede personel yok.</p>')+'<button class="a ed" style="width:100%;margin-top:12px" onclick="tebrikGrupSec()">⚙ Tebrik grubu seç</button>'+'<button class="a x" style="width:100%;margin-top:12px" onclick="yorumResetGo()">↻ Bu ayı sıfırla</button>';
 }).catch(e=>{$('mf').innerHTML='<div class="err">'+esc(emsg(e))+'</div>';});};
 window.yorumView=id=>pop('🧾 Yorum ekran görüntüsü','<img src="data:image/jpeg;base64,'+((window.__yorumImgs||{})[id]||'')+'" style="width:100%;border-radius:12px">',true);
 window.yorumApp=id=>{gs('yorumApprove',B,id,PIN).then(()=>yorumAdminUI()).catch(e=>msg(emsg(e)));};
+// ===== 🎉 Google yorumu onaylanınca personel fotoğraflı tebrik görseli =====
+async function tebrikAc(x){
+  const br=B;
+  const st=((D&&D.staff)||[]).find(s=>s.id===x.target)||((D&&D.staff)||[]).find(s=>s.name===x.name||nice(s.name)===x.name)||{};
+  const ad=String(st.name||x.name||'').toLocaleUpperCase('tr');
+  const yukle=src=>new Promise(ok=>{if(!src)return ok(null);const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src;});
+  const fotos=await gs('getPhotos').catch(()=>({}));
+  const foto=await yukle(fotos['p_'+(st.id||x.target)]), yorum=await yukle(x.img?'data:image/jpeg;base64,'+x.img:'');
+  const c=document.createElement('canvas');c.width=1080;c.height=1440;const g=c.getContext('2d');
+  const gold=(y1,y2)=>{const q=g.createLinearGradient(0,y1,0,y2);q.addColorStop(0,'#fff0b8');q.addColorStop(.5,'#e7bd55');q.addColorStop(1,'#a87924');return q;};
+  const yaz=(s,y,px,renk,w)=>{g.fillStyle=renk;g.textAlign='center';g.textBaseline='middle';do{g.font=(w||800)+' '+px+'px Georgia, serif';px-=2;}while(g.measureText(s).width>980&&px>20);g.fillText(s,540,y);};
+  const bg=g.createRadialGradient(540,600,80,540,720,1000);bg.addColorStop(0,'#1d3f73');bg.addColorStop(1,'#08172f');g.fillStyle=bg;g.fillRect(0,0,1080,1440);
+  for(let i=0;i<150;i++){g.save();g.translate((i*397)%1080,(i*641)%1440);g.rotate(i);g.fillStyle=gold(-10,10);g.globalAlpha=.75;g.fillRect(-7,-3,6+i%12,6);g.restore();}
+  g.fillStyle='#102a54';g.fillRect(110,55,860,170);g.strokeStyle=gold(55,225);g.lineWidth=8;g.strokeRect(122,67,836,146);
+  yaz('TEBRİKLER!',145,104,gold(95,195));
+  yaz('GURURUMUZ:',285,58,'#fff6dc');
+  yaz(ad,365,76,gold(330,400));
+  yaz("Happy Moon’s İzmir "+(BR[B]||''),440,38,'#ffffff',400);
+  g.save();g.beginPath();g.arc(540,685,200,0,7);g.clip();
+  if(foto){const k=400/Math.min(foto.width,foto.height);g.drawImage(foto,540-foto.width*k/2,685-foto.height*k/2,foto.width*k,foto.height*k);}
+  else{g.fillStyle='#21477f';g.fillRect(340,485,400,400);yaz(ad.split(' ').map(w=>w[0]).join('').slice(0,2),685,150,'#fff');}
+  g.restore();g.beginPath();g.arc(540,685,208,0,7);g.lineWidth=16;g.strokeStyle=gold(477,893);g.stroke();
+  g.fillStyle='#fbf3df';g.fillRect(90,920,900,350);
+  yaz('★★★★★',925,80,gold(885,965));
+  if(yorum){const k=Math.min(860/yorum.width,270/yorum.height);g.drawImage(yorum,540-yorum.width*k/2,1115-yorum.height*k/2,yorum.width*k,yorum.height*k);}
+  yaz('Güler yüzün ve güzel hizmetin için teşekkürler!',1320,40,'#ffffff',400);
+  yaz('İyi ki varsın '+nice(st.name||x.name||'')+'!',1385,46,gold(1360,1410));
+  const url=c.toDataURL('image/jpeg',.92);
+  const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92));
+  window.__tebrik=new File([blob],'tebrik.jpg',{type:'image/jpeg'});window.__tebrikUrl=url;
+  let w={ok:false};try{w=await gs('tebrikSend',br,window.__tebrik,'🎉 Tebrikler '+nice(st.name||x.name||'')+'! Google’da güzel bir yorum aldın ⭐');}catch(e){w={ok:false,err:emsg(e)};}
+  if(w.ok){msg(w.unknown?'Tebrik gönderildi, grubu kontrol et':'🎉 Tebrik gruba gönderildi');return;}
+  msg('Otomatik gönderilemedi: '+(w.err||''));
+  pop('🎉 Tebrik görseli','<img src="'+url+'" style="width:100%;border-radius:12px"><button class="a" style="width:100%;margin-top:10px" onclick="tebrikPaylas()">🟢 Grupta paylaş</button>',true);
+}
+window.tebrikGrupSec=async()=>{try{
+  const br=B,L=await gs('faturaWaGroups',PIN),cur=await gs('tebrikGrup',br);
+  if(!L.length){msg('WhatsApp grubu bulunamadı');return;}
+  ask('🎉 Tebrikler hangi gruba gitsin? · '+BR[br],[{label:'WhatsApp grubu',type:'select',opts:L.map(g=>[g.id,g.name]),val:cur||L[0].id}],async v=>{try{await gs('tebrikGrupSet',br,(v&&v[0])||cur||L[0].id,PIN);msg('Kaydedildi ✅');}catch(e){msg(emsg(e));}},'Kaydet');
+}catch(e){msg(emsg(e));}};
+window.tebrikPaylas=async()=>{const f=window.__tebrik;if(!f)return;
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  const l=document.createElement('a');l.href=window.__tebrikUrl;l.download='tebrik.jpg';document.body.appendChild(l);l.click();l.remove();msg('Görsel indirildi, gruptan ekleyip gönderebilirsin');};
 window.yorumRej=id=>{ask('Bu gönderi reddedilsin mi?',[],()=>{gs('yorumReject',B,id,PIN).then(()=>yorumAdminUI()).catch(e=>msg(emsg(e)));},'Reddet');};
 window.yorumAdj=(id,d)=>{gs('yorumAdjust',B,id,d,PIN).then(()=>yorumAdminUI()).catch(e=>msg(emsg(e)));};
 window.yorumResetGo=()=>{ask('Bu ayın yorum sayaçları sıfırlansın mı?',[],()=>{gs('yorumReset',B,PIN).then(()=>yorumAdminUI()).catch(e=>msg(emsg(e)));},'Sıfırla');};
