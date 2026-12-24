@@ -6118,6 +6118,13 @@ window.zPosXls = async (all) => {
   };
   const list = dk.map(d => [d, sheet(d)]);
   const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + '.xlsx';
+  if (!MV) {   // Optimum: ana dosya şablonu
+    try {
+      await zSablonXlsx(list, +y, +m, sel, fname);
+      msg('✓ Kasa föyü indirildi');
+    } catch (e) { msg('Excel hata: ' + (e.message || e)); }
+    return;
+  }
   try {
     await kasaStyledXlsxMulti(list.map(x => ({ wsObj: x[1], sheetName: String(x[0]) })), fname, wb => {
       zYemekKesimSheet(wb, maxD);
@@ -14179,6 +14186,101 @@ function zOrtalamaSheet(wb, list) {
   list.forEach((x, i) => put(CL(i + 2) + a, f("IFERROR('" + x[0] + "'!L20/'" + x[0] + "'!N20,0)"), 'av'));
   const olcek = { type: 'colorScale', cfvo: [{ type: 'min' }, { type: 'max' }], color: [{ argb: 'FFFFFFFF' }, { argb: 'FF63BE7B' }] };
   ['B', 'C', 'D'].forEach(c => w.addConditionalFormatting({ ref: c + '2:' + c + last, rules: [olcek] }));
+}
+// ===== Kasa föyü: ana dosyanın birebir kopyası (kasa-sablon.xlsx) — yalnız değerler yazılır, renk/biçim/formül şablondan gelir =====
+const zLoadJs = src => new Promise((res, rej) => { const e = document.createElement('script'); e.src = src; e.onload = res; e.onerror = () => rej(new Error('Kütüphane yüklenemedi')); document.head.appendChild(e); });
+const zColNo = a => a.replace(/\d/g, '').split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+const zXml = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const zCellRe = a => new RegExp('<c r="' + a + '"(?![0-9])([^>]*?)(?:/>|>([\\s\\S]*?)</c>)');
+const zHasF = (x, a) => { const m = x.match(zCellRe(a)); return !!(m && m[2] && m[2].indexOf('<f') > -1); };
+// val: sayı, metin, {f:'formül'} ya da null (boşalt); hücrenin stili korunur
+function zSetCell(x, a, val) {
+  const make = st => {
+    const h = '<c r="' + a + '"' + st;
+    if (val === null || val === '') return h + '/>';
+    if (typeof val === 'number') return h + '><v>' + val + '</v></c>';
+    if (val.f) return h + '><f>' + zXml(val.f) + '</f></c>';
+    return h + ' t="inlineStr"><is><t xml:space="preserve">' + zXml(val) + '</t></is></c>';
+  };
+  const m = x.match(zCellRe(a));
+  if (m) { const st = (m[1].match(/ s="\d+"/) || [''])[0]; return x.slice(0, m.index) + make(st) + x.slice(m.index + m[0].length); }
+  const r = a.replace(/\D/g, ''), rm = x.match(new RegExp('<row r="' + r + '"([^>]*?)(?:/>|>([\\s\\S]*?)</row>)'));
+  if (!rm) return x;
+  let body = rm[2] || '', at = body.length;
+  const re = /<c r="([A-Z]+)\d+"/g; let c;
+  while ((c = re.exec(body))) if (zColNo(c[1]) > zColNo(a)) { at = c.index; break; }
+  body = body.slice(0, at) + make('') + body.slice(at);
+  return x.slice(0, rm.index) + '<row r="' + r + '"' + rm[1].replace(/\/$/, '') + '>' + body + '</row>' + x.slice(rm.index + rm[0].length);
+}
+// list: [[gün, build(gün)]] · sel: seçili gün
+async function zSablonDoldur(zip, list, y, m, sel) {
+  const oku = p => zip.file(p).async('string');
+  let wbx = await oku('xl/workbook.xml');
+  const rels = await oku('xl/_rels/workbook.xml.rels'), yol = {}, adlar = [];
+  const rid = {}; (rels.match(/<Relationship [^>]*>/g) || []).forEach(t => { rid[(t.match(/ Id="([^"]+)"/) || [])[1]] = 'xl/' + (t.match(/ Target="([^"]+)"/) || [])[1].replace(/^\/?(xl\/)?/, ''); });
+  (wbx.match(/<sheet [^>]*>/g) || []).forEach(t => { const n = t.match(/ name="([^"]+)"/)[1]; adlar.push(n); yol[n] = rid[t.match(/r:id="([^"]+)"/)[1]]; });
+  const sheets = {};
+  for (const n of adlar) sheets[n] = (await oku(yol[n])).replace(/ tabSelected="(1|true)"/g, '');
+  const maxD = list.length;
+  list.forEach(([d, ws]) => {
+    const n = String(d); let x = sheets[n];
+    Object.keys(ws).forEach(a => {
+      if (a[0] === '!') return;
+      const c = ws[a], col = a.replace(/\d/g, ''), row = +a.replace(/\D/g, '');
+      if (a === 'M27' && c.f) { x = zSetCell(x, a, { f: c.f }); return; }
+      if (c.f || zHasF(x, a)) return;
+      if (c.t === 'n' && typeof c.v === 'number') x = zSetCell(x, a, c.v);
+      else if (a === 'A1' || (col === 'A' && row >= 3 && row <= 19) || (col === 'L' && (row === 25 || row === 26))) x = zSetCell(x, a, c.v);
+    });
+    sheets[n] = x;
+  });
+  // ORTALAMA: garsonlar ada göre toplanır
+  const names = [];
+  list.forEach(([, ws]) => { for (let r = 3; r <= 19; r++) { const v = (ws['A' + r] || {}).v; if (v && names.indexOf(v) < 0) names.push(v); } });
+  const topla = (k, r) => list.map(([d]) => "SUMIF('" + d + "'!$A$3:$A$19,$A" + r + ",'" + d + "'!$" + k + "$3:$" + k + "$19)").join('+');
+  let o = sheets['ORTALAMA'];
+  const harf = i => { let s = ''; while (i) { i--; s = String.fromCharCode(65 + i % 26) + s; i = Math.floor(i / 26); } return s; };
+  for (let i = 0; i < 14; i++) {
+    const r = 2 + i, ad = names[i] || null;
+    o = zSetCell(o, 'A' + r, ad);
+    o = zSetCell(o, 'B' + r, ad ? { f: topla('L', r) } : null);
+    o = zSetCell(o, 'C' + r, ad ? { f: topla('N', r) } : null);
+    o = zSetCell(o, 'D' + r, ad ? { f: 'IFERROR(B' + r + '/C' + r + ',0)' } : null);
+  }
+  o = zSetCell(o, 'B16', { f: 'SUM(B2:B15)' });
+  for (let r = 27; r <= 38; r++) {
+    o = zSetCell(o, 'A' + r, names[r - 27] || null);
+    for (let d = 1; d <= 31; d++) {
+      const p = "'" + d + "'!", q = k => 'SUMIF(' + p + '$A$3:$A$19,$A' + r + ',' + p + '$' + k + '$3:$' + k + '$19)';
+      o = zSetCell(o, harf(d + 1) + r, names[r - 27] && d <= maxD ? { f: 'IFERROR(' + q('L') + '/' + q('N') + ',0)' } : null);
+    }
+  }
+  for (let d = 1; d <= 31; d++) o = zSetCell(o, harf(d + 1) + '39', d <= maxD ? { f: "IFERROR('" + d + "'!L20/'" + d + "'!N20,0)" } : null);
+  sheets['ORTALAMA'] = o;
+  // LUCA: föy tarihi = seçili gün
+  sheets['LUCA'] = zSetCell(sheets['LUCA'], 'B3', Math.round((Date.UTC(y, m - 1, sel) - Date.UTC(1899, 11, 30)) / 864e5));
+  // YEMEK KESİM: şablondaki elle girilenler Aralık 2026'ya ait; başka ayda boşalt
+  if (!(y === 2026 && m === 12)) {
+    for (let r = 8; r <= 13; r++) sheets['YEMEK KESİM'] = zSetCell(sheets['YEMEK KESİM'], 'C' + r, 0);
+    for (let r = 18; r <= 47; r++) ['A', 'B', 'C'].forEach(k => { sheets['YEMEK KESİM'] = zSetCell(sheets['YEMEK KESİM'], k + r, null); });
+  }
+  // Seçili gün açık gelsin; ayda olmayan günler gizli; formüller açılışta hesaplansın
+  const at = adlar.indexOf(String(sel));
+  sheets[String(sel)] = sheets[String(sel)].replace(/<sheetView /, '<sheetView tabSelected="1" ');
+  wbx = wbx.replace(/<sheet [^>]*>/g, t => { const n = +t.match(/ name="([^"]+)"/)[1]; return n > maxD ? t.replace(/ state="[^"]*"/, '').replace('<sheet ', '<sheet state="hidden" ') : t; });
+  wbx = wbx.replace(/ (activeTab|firstSheet)="\d+"/g, '').replace(/<workbookView /, '<workbookView activeTab="' + at + '" firstSheet="' + Math.max(0, at - 3) + '" ');
+  wbx = /<calcPr /.test(wbx) ? wbx.replace(/<calcPr /, '<calcPr fullCalcOnLoad="1" ').replace(/(<calcPr fullCalcOnLoad="1" [^>]*?) fullCalcOnLoad="[^"]*"/, '$1') : wbx.replace('</workbook>', '<calcPr fullCalcOnLoad="1"/></workbook>');
+  zip.file('xl/workbook.xml', wbx);
+  adlar.forEach(n => zip.file(yol[n], sheets[n]));
+}
+async function zSablonXlsx(list, y, m, sel, fname) {
+  if (!window.JSZip) await zLoadJs('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  const res = await fetch('kasa-sablon.xlsx?v=1'); if (!res.ok) throw new Error('kasa-sablon.xlsx bulunamadı');
+  const zip = await window.JSZip.loadAsync(await res.arrayBuffer());
+  await zSablonDoldur(zip, list, y, m, sel);
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = fname; document.body.appendChild(l); l.click();
+  setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000);
 }
 function zLucaSheet(wb, list, y, mm, mv) {
   const l = wb.addWorksheet('LUCA'), r2 = x => Math.round(x * 100) / 100;
