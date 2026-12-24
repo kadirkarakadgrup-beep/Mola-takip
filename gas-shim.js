@@ -6061,7 +6061,7 @@ window.zPosXls = async (all) => {
       S('J33', 'TOPLAM');
       F('K33', 'SUM(K35:K40)', s20); F('L33', 'SUM(L35:L40)', sk20); F('M33', 'SUM(M35:M40)', s10); F('N33', 'SUM(N35:N40)', sk10); F('O33', 'SUM(O35:O40)', s20 + s10 - sk20 - sk10);
       S('J41', 'KDV - Z NAKİT - Z KREDİ FARKI');   // KDV dahil toplam − Z nakit − Z kredi
-      F('O41', 'K33+M33-D52-E52', r2((s20 + s10) - tN - tK));
+      F('O41', 'K33+M33+G52+H52-D52-E52', r2((s20 + s10) + tKf + tNf - tN - tK));
     }
     // ---- YEMEK POS 54..61
     V('C54', 1); V('D54', 2); V('E54', 3); S('F54', 'YEMEK POS GENEL TOPLAM'); S('G54', 'FARK');
@@ -6100,7 +6100,7 @@ window.zPosXls = async (all) => {
         X('O33', r2(s20 + s10 - sk20 - sk10), TOT, 'SUM(O' + R0 + ':O' + RL + ')');
       } else ['K', 'L', 'M', 'N', 'O'].forEach(c => X(c + '33', '', TOT));
       X('J41', 'KDV - Z NAKİT - Z KREDİ FARKI', LB); ['L', 'M', 'N', 'O'].forEach(c => X(c + '41', '', TOT));
-      if (any) X('K41', r2(s20 + s10 - tN - tK), TOT, 'K33+M33-D52-E52'); else X('K41', '', TOT);
+      if (any) X('K41', r2(s20 + s10 + tKf + tNf - tN - tK), TOT, 'K33+M33+G52+H52-D52-E52'); else X('K41', '', TOT);
     }
     zMasrafFill(ws, +y, +m, d);
     ws['!ref'] = 'A1:O61';
@@ -14275,7 +14275,7 @@ async function zSablonDoldur(zip, list, y, m, sel) {
 }
 async function zSablonXlsx(list, y, m, sel, fname) {
   if (!window.JSZip) await zLoadJs('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
-  const res = await fetch('kasa-sablon.xlsx?v=1'); if (!res.ok) throw new Error('kasa-sablon.xlsx bulunamadı');
+  const res = await fetch('kasa-sablon.xlsx?v=2'); if (!res.ok) throw new Error('kasa-sablon.xlsx bulunamadı');
   const zip = await window.JSZip.loadAsync(await res.arrayBuffer());
   await zSablonDoldur(zip, list, y, m, sel);
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
