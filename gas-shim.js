@@ -2623,7 +2623,7 @@ async function tebrikAc(x){
   pop('🎉 Tebrik görseli','<img src="'+url+'" style="width:100%;border-radius:12px"><button class="a" style="width:100%;margin-top:10px" onclick="tebrikPaylas()">🟢 Grupta paylaş</button>',true);
 }
 window.tebrikGrupSec=async()=>{try{
-  const br=B,L=await gs('faturaWaGroups',PIN),cur=await gs('tebrikGrup',br);
+  const br=B,L=await gs('faturaWaGroups',PIN,'','','',br==='mavi'?'mavi':''),cur=await gs('tebrikGrup',br);
   if(!L.length){msg('WhatsApp grubu bulunamadı');return;}
   ask('🎉 Tebrikler hangi gruba gitsin? · '+BR[br],[{label:'WhatsApp grubu',type:'select',opts:L.map(g=>[g.id,g.name]),val:cur||L[0].id}],async v=>{try{await gs('tebrikGrupSet',br,(v&&v[0])||cur||L[0].id,PIN);msg('Kaydedildi ✅');}catch(e){msg(emsg(e));}},'Kaydet');
 }catch(e){msg(emsg(e));}};
