@@ -722,6 +722,7 @@ const API = {
     await col('cfg').doc('muhasebe').set({ name: 'Eda Nur Ağırdağ', h: await hash_(String(newPin)) }); return 'ok';
   },
   async muhGiris(pin) { const d = await col('cfg').doc('muhasebe').get(); MUH = !!(d.exists && d.data().h === await hash_(String(pin || ''))); return MUH; },
+  async muhCikis() { MUH = false; return 'ok'; },
   async lucaList(branch, ym) { muh_(); const d = await col('cfg').doc('luca_' + (branch === 'mavi' ? 'mavi' : 'opt') + '_' + ym).get(); return (d.exists && d.data().items) || []; },
   async lucaSave(branch, ym, items) { muh_(); await col('cfg').doc('luca_' + (branch === 'mavi' ? 'mavi' : 'opt') + '_' + ym).set({ items: items }); return 'ok'; },
   async tebrikGrup(branch) { const d = await col('cfg').doc('tebrik_wa').get(); return ((d.exists && d.data().g) || {})[branch] || ''; },
@@ -2640,14 +2641,44 @@ let LU = { ym: '', L: [], note: '' };
 const luNum = x => Math.round((Number(String(x == null ? '' : x).replace(',', '.')) || 0) * 100) / 100;
 const luGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
 function luDraw() {
-  const I = (id, ph, v) => '<input id="' + id + '" placeholder="' + ph + '" value="' + esc(v) + '" style="width:100%;margin-bottom:6px;padding:9px;border:1px solid #cbd5e1;border-radius:10px">';
-  const pick = cap => '<label class="a ed" style="flex:1;text-align:center;padding:11px">' + (cap ? '📷 Kamera' : '🖼️ Galeri (çoklu)') + '<input type="file" accept="image/*" ' + (cap ? 'capture="environment"' : 'multiple') + ' hidden onchange="lucaScan(this)"></label>';
-  pop('🧾 Luca masraf · ' + BR[B], I('lu_kisi', 'Fişi veren (Özel Kod), örn. MEHMET', luGet('lu_kisi', '')) + I('lu_kod', 'Stok kodu', luGet('lu_kod', 'İŞLETMEMALZ')) + I('lu_ad', 'Stok adı', luGet('lu_ad', 'İŞLETME MALZEME'))
-    + '<div style="display:flex;gap:8px">' + pick(true) + pick(false) + '</div><p class="sub">' + esc(LU.note) + '</p>'
-    + '<input type="month" value="' + LU.ym + '" onchange="lucaUI(this.value)">'
-    + LU.L.map((r, n) => '<div style="border-bottom:1px solid #e2e8f0;padding:6px 0">' + (r.warn ? '⚠ ' : '✅ ') + esc(r.tarih + ' · ' + r.unvan) + ' · <b>' + r.toplam.toFixed(2) + ' TL</b>' + (r.warn ? '<br><small style="color:#b91c1c">' + esc(r.warn) + '</small>' : '') + ' <button class="a x" onclick="lucaDel(' + n + ')">Sil</button></div>').join('')
-    + '<button class="a an" style="width:100%;margin-top:10px" onclick="lucaXls()">⬇ Luca Excel indir</button>', true);
+  const o = document.getElementById('muh'); if (!o) return;
+  const top = o.scrollTop, gunK = t => String(t).split('.').reverse().join(''), tl = x => x.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL';
+  const I = (id, ph, v) => '<input id="' + id + '" placeholder="' + ph + '" value="' + esc(v) + '">';
+  const pick = cap => '<label>' + (cap ? '📷 Kamera' : '🖼️ Galeri (çoklu)') + '<input type="file" accept="image/*" ' + (cap ? 'capture="environment"' : 'multiple') + ' hidden onchange="lucaScan(this)"></label>';
+  const G = {}; LU.L.forEach((r, n) => (G[r.tarih] = G[r.tarih] || []).push([r, n]));
+  const liste = Object.keys(G).sort((a, b) => gunK(b).localeCompare(gunK(a))).map(g => '<h3><span>' + esc(g) + ' · ' + G[g].length + ' fiş</span><span>' + tl(G[g].reduce((a, x) => a + x[0].toplam, 0)) + '</span></h3>'
+    + G[g].slice().reverse().map(x => '<div class="mr"><span>' + (x[0].warn ? '⚠ ' : '✅ ') + esc(x[0].unvan) + (x[0].warn ? '<small>' + esc(x[0].warn) + '</small>' : '') + '</span><b>' + tl(x[0].toplam) + '</b><button onclick="lucaDel(' + x[1] + ')">Sil</button></div>').join('')).join('');
+  o.innerHTML = '<header><b data-p="muh_eda" onclick="phMenu(\'muh_eda\',true)">EA</b><div><strong>Merhaba Eda 👋</strong><small>Muhasebe · ' + esc(BR[B]) + ' · resim için dokun 📷</small></div><button onclick="muhKapat()">Çıkış</button></header>'
+    + '<nav><button class="' + (LU.tab ? '' : 'on') + '" onclick="muhTab(0)">🧾 Fişler</button><button class="' + (LU.tab ? 'on' : '') + '" onclick="muhTab(1)">🧮 Hesap makinesi</button></nav>'
+    + (LU.tab ? '<output id="hmv">' + esc(HM || '0') + '</output><div class="hk">' + ['C', '⌫', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '00', '0', ',', '='].map(k => '<button onclick="muhHes(\'' + k + '\')">' + k + '</button>').join('') + '</div>'
+      : I('lu_kisi', 'Fişi veren (Özel Kod)', luGet('lu_kisi', '')) + I('lu_kod', 'Stok kodu', luGet('lu_kod', 'İŞLETMEMALZ')) + I('lu_ad', 'Stok adı', luGet('lu_ad', 'İŞLETME MALZEME'))
+      + '<div class="mp">' + pick(true) + pick(false) + '</div><p>' + esc(LU.note) + '</p><input type="month" value="' + LU.ym + '" onchange="lucaUI(this.value)">'
+      + '<h2><span>' + LU.L.length + ' fiş</span><span>' + tl(LU.L.reduce((a, r) => a + r.toplam, 0)) + '</span></h2>' + (liste || '<p>Bu ayda henüz fiş yok.</p>')
+      + '<button class="mx" onclick="lucaXls()">⬇ Luca Excel indir</button>');
+  o.scrollTop = top;
 }
+let HM = '';
+function muhCalc(t) {
+  const p = t.replace(/,/g, '.').match(/\d*\.?\d+%?|\d+\.|[+−×÷]/g) || []; let i = 0;
+  const num = () => { let sg = 1; if (p[i] === '−') { sg = -1; i++; } const x = p[i++] || '0'; return sg * parseFloat(x) / (x.endsWith('%') ? 100 : 1); };
+  const term = () => { let v = num(); while (p[i] === '×' || p[i] === '÷') { const op = p[i++], n = num(); v = op === '×' ? v * n : v / n; } return v; };
+  let v = term(); while (p[i] === '+' || p[i] === '−') { const op = p[i++], n = term(); v = op === '+' ? v + n : v - n; }
+  return isFinite(v) ? String(Number(v.toFixed(8))).replace('.', ',') : 'Hata';
+}
+window.muhHes = k => {
+  if (HM === 'Hata') HM = '';
+  if (k === 'C') HM = ''; else if (k === '⌫') HM = HM.slice(0, -1); else if (k === '=') HM = muhCalc(HM); else HM += k;
+  document.getElementById('hmv').textContent = HM || '0';
+};
+window.muhTab = t => { LU.tab = t; luDraw(); };
+window.muhKapat = () => { const o = document.getElementById('muh'); if (o) o.remove(); gs('muhCikis').catch(() => {}); };
+window.muhAc = () => {
+  if (!document.getElementById('muhcss')) { const st = document.createElement('style'); st.id = 'muhcss';
+    st.textContent = '#muh{position:fixed;inset:0;z-index:8;overflow:auto;background:#12080b;color:#fff;padding:max(16px,env(safe-area-inset-top)) 14px 40px}#muh header{display:flex;gap:12px;align-items:center}#muh header b{width:64px;height:64px;flex:none;border-radius:50%;background:#1f7a55;display:grid;place-items:center;overflow:hidden;font-size:22px}#muh header div{flex:1}#muh header strong{display:block;font-size:20px}#muh small{display:block;opacity:.7;font-size:12px}#muh button,#muh .mp label{border:0;border-radius:12px;padding:11px;background:#2a2a31;color:#fff;font-weight:700}#muh nav,#muh .mp{display:flex;gap:8px;margin:12px 0}#muh nav button,#muh .mp label{flex:1;text-align:center}#muh nav .on,#muh .mx{background:#b3262d}#muh input{width:100%;box-sizing:border-box;margin-bottom:6px;padding:11px;border-radius:12px;border:1px solid #444;background:#1c1c21;color:#fff;color-scheme:dark}#muh h2,#muh h3{display:flex;justify-content:space-between;margin:14px 0 4px;font-size:16px}#muh h3{font-size:13px;color:#f6c7ca;border-bottom:1px solid #444;padding-bottom:4px}#muh .mr{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #2a2a31;font-size:14px}#muh .mr span{flex:1}#muh .mr button{padding:6px 10px}#muh .mx{width:100%;margin-top:14px}#muh output{display:block;text-align:right;font-size:34px;padding:18px;background:#1c1c21;border-radius:14px;margin-bottom:10px;word-break:break-all}#muh .hk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#muh .hk button{font-size:24px;padding:16px 0}';
+    document.head.appendChild(st); }
+  if (!document.getElementById('muh')) { const o = document.createElement('div'); o.id = 'muh'; document.body.appendChild(o); }
+  LU.tab = 0; lucaUI();
+};
 window.lucaUI = async ym => { try { skAI().catch(() => {}); LU.ym = ym || LU.ym || new Date().toLocaleDateString('en-CA').slice(0, 7); LU.L = await gs('lucaList', B, LU.ym); luDraw(); } catch (e) { msg(emsg(e)); } };
 window.lucaScan = async inp => {
   const files = Array.from(inp.files || []); if (!files.length) return;
@@ -2657,9 +2688,11 @@ window.lucaScan = async inp => {
   LU.note = '⏳ ' + files.length + ' fiş okunuyor…'; luDraw();
   try {
     const ask = await skAI();
-    const res = await Promise.all(files.map(async f => { try { return await ask(LUCA_P, await skJpeg(f, 1400), { lite: true }); } catch (e) { return null; } }));
+    let sira = 0;
     let ok = 0, hata = 0;
-    for (const o of res) {   // sırayla kaydet
+    for (const file of files) {   // sırayla oku, kaydet, listeye ekle
+      LU.note = '⏳ ' + (++sira) + ' / ' + files.length + ' fiş okunuyor…'; luDraw();
+      let o = null; try { o = await ask(LUCA_P, await skJpeg(file, 1400), { lite: true }); } catch (e) {}
       const d = o && String(o.tarih || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
       if (!d) { hata++; continue; }
       const ym = d[3] + '-' + d[2], L = await gs('lucaList', br, ym);
@@ -2670,7 +2703,7 @@ window.lucaScan = async inp => {
       const warn = !kdv.length || Math.abs(top - toplam) > 0.05 ? 'KDV dökümü toplamla tutmuyor, silip daha net okutun' : (!kisi ? 'Fişi veren kişi boş' : '');
       const gun = d[3].slice(2) + d[2] + d[1], seq = L.filter(r => r.no.startsWith(gun)).reduce((m, r) => Math.max(m, +r.no.slice(6)), 0) + 1;
       L.push({ key, warn, kdv, toplam, tarih: o.tarih, saat: o.saat || '', unvan: o.unvan || '', vkn: o.vkn || '', z: o.z_no || '', fis: o.fis_no || '', ettn: o.ettn || '', seri: o.belge === 'EARSIV' ? 'EA' : 'FS', odeme: o.odeme || '', no: gun + ('000' + seq).slice(-4), kisi, kod, ad });
-      await gs('lucaSave', br, ym, L); LU.ym = ym; ok++;
+      await gs('lucaSave', br, ym, L); LU.ym = ym; ok++; LU.L = L; luDraw();
     }
     LU.note = '✅ ' + ok + ' fiş kaydedildi' + (hata ? ' · ' + hata + ' fiş okunamadı ya da zaten kayıtlı' : '');
     LU.L = await gs('lucaList', br, LU.ym);
@@ -14526,7 +14559,7 @@ function zRaporSheet(wb, days) {
     try {
       if (!await gs('muhDurum')) { belirle(); return; }
       sor('Muhasebe şifresi · Eda Nur Ağırdağ', [{ label: 'Şifre', type: 'password' }],
-        async v => { try { if (!await gs('muhGiris', v[0])) { msg('Şifre yanlış'); return; } lucaUI(); } catch (e) { hata(e); } });
+        async v => { try { if (!await gs('muhGiris', v[0])) { msg('Şifre yanlış'); return; } muhAc(); } catch (e) { hata(e); } });
     } catch (e) { hata(e); }
   };
   const ic = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="56" fill="#1f7a55"/><rect x="15" y="10" width="26" height="36" rx="4" fill="#fff"/><rect x="19" y="14" width="18" height="8" fill="#1f7a55"/><path d="M20 28h4m4 0h4m4 0h1M20 34h4m4 0h4m4 0h1M20 40h4m4 0h4m4 0h1" stroke="#1f7a55" stroke-width="3"/></svg>';
