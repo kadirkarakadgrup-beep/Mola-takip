@@ -2649,6 +2649,7 @@ function luDraw() {
   const liste = Object.keys(G).sort((a, b) => gunK(b).localeCompare(gunK(a))).map(g => '<h3><span>' + esc(g) + ' · ' + G[g].length + ' fiş</span><span>' + tl(G[g].reduce((a, x) => a + x[0].toplam, 0)) + '</span></h3>'
     + G[g].slice().reverse().map(x => '<div class="mr"><span>' + (x[0].warn ? '⚠ ' : '✅ ') + esc(x[0].unvan) + (x[0].warn ? '<small>' + esc(x[0].warn) + '</small>' : '') + '</span><b>' + tl(x[0].toplam) + '</b><button onclick="lucaDel(' + x[1] + ')">Sil</button></div>').join('')).join('');
   o.innerHTML = '<header><b data-p="muh_eda" onclick="phMenu(\'muh_eda\',true)">EA</b><div><strong>Merhaba Eda 👋</strong><small>Muhasebe · ' + esc(BR[B]) + ' · resim için dokun 📷</small></div><button onclick="muhKapat()">Çıkış</button></header>'
+    + '<nav>' + Object.keys(BR).map(k => '<button class="' + (k === B ? 'on' : '') + '"' + (LU.busy ? ' disabled' : '') + ' onclick="muhSube(\'' + k + '\')">' + BR[k] + '</button>').join('') + '</nav>'
     + '<nav><button class="' + (LU.tab ? '' : 'on') + '" onclick="muhTab(0)">🧾 Fişler</button><button class="' + (LU.tab ? 'on' : '') + '" onclick="muhTab(1)">🧮 Hesap makinesi</button></nav>'
     + (LU.tab ? '<output id="hmv">' + esc(HM || '0') + '</output><div class="hk">' + ['C', '⌫', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '00', '0', ',', '='].map(k => '<button onclick="muhHes(\'' + k + '\')">' + k + '</button>').join('') + '</div>'
       : I('lu_kisi', 'Fişi veren (Özel Kod)', luGet('lu_kisi', '')) + I('lu_kod', 'Stok kodu', luGet('lu_kod', 'İŞLETMEMALZ')) + I('lu_ad', 'Stok adı', luGet('lu_ad', 'İŞLETME MALZEME'))
@@ -2670,22 +2671,26 @@ window.muhHes = k => {
   if (k === 'C') HM = ''; else if (k === '⌫') HM = HM.slice(0, -1); else if (k === '=') HM = muhCalc(HM); else HM += k;
   document.getElementById('hmv').textContent = HM || '0';
 };
+window.muhSube = k => {
+  if (k === B || LU.busy) return;
+  B = k; lset('br', k); RPL = 0; RP = []; BP = []; LU.L = []; LU.note = ''; luDraw(); lucaUI();
+};
 window.muhTab = t => { LU.tab = t; luDraw(); };
 window.muhKapat = () => { const o = document.getElementById('muh'); if (o) o.remove(); gs('muhCikis').catch(() => {}); };
 window.muhAc = () => {
   if (!document.getElementById('muhcss')) { const st = document.createElement('style'); st.id = 'muhcss';
-    st.textContent = '#muh{position:fixed;inset:0;z-index:8;overflow:auto;background:#12080b;color:#fff;padding:max(16px,env(safe-area-inset-top)) 14px 40px}#muh header{display:flex;gap:12px;align-items:center}#muh header b{width:64px;height:64px;flex:none;border-radius:50%;background:#1f7a55;display:grid;place-items:center;overflow:hidden;font-size:22px}#muh header div{flex:1}#muh header strong{display:block;font-size:20px}#muh small{display:block;opacity:.7;font-size:12px}#muh button,#muh .mp label{border:0;border-radius:12px;padding:11px;background:#2a2a31;color:#fff;font-weight:700}#muh nav,#muh .mp{display:flex;gap:8px;margin:12px 0}#muh nav button,#muh .mp label{flex:1;text-align:center}#muh nav .on,#muh .mx{background:#b3262d}#muh input{width:100%;box-sizing:border-box;margin-bottom:6px;padding:11px;border-radius:12px;border:1px solid #444;background:#1c1c21;color:#fff;color-scheme:dark}#muh h2,#muh h3{display:flex;justify-content:space-between;margin:14px 0 4px;font-size:16px}#muh h3{font-size:13px;color:#f6c7ca;border-bottom:1px solid #444;padding-bottom:4px}#muh .mr{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #2a2a31;font-size:14px}#muh .mr span{flex:1}#muh .mr button{padding:6px 10px}#muh .mx{width:100%;margin-top:14px}#muh output{display:block;text-align:right;font-size:34px;padding:18px;background:#1c1c21;border-radius:14px;margin-bottom:10px;word-break:break-all}#muh .hk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#muh .hk button{font-size:24px;padding:16px 0}';
+    st.textContent = '#muh{position:fixed;inset:0;z-index:8;overflow:auto;background:#12080b;color:#fff;padding:max(16px,env(safe-area-inset-top)) 14px 40px}#muh header{position:relative;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}#muh header>button{position:absolute;top:0;right:0}#muh header b{width:84px;height:84px;flex:none;border-radius:50%;background:#1f7a55;display:grid;place-items:center;overflow:hidden;font-size:22px}#muh header strong{display:block;font-size:20px}#muh small{display:block;opacity:.7;font-size:12px}#muh button,#muh .mp label{border:0;border-radius:12px;padding:11px;background:#2a2a31;color:#fff;font-weight:700}#muh nav,#muh .mp{display:flex;gap:8px;margin:12px 0}#muh nav button,#muh .mp label{flex:1;text-align:center}#muh nav .on,#muh .mx{background:#b3262d}#muh input{width:100%;box-sizing:border-box;margin-bottom:6px;padding:11px;border-radius:12px;border:1px solid #444;background:#1c1c21;color:#fff;color-scheme:dark}#muh h2,#muh h3{display:flex;justify-content:space-between;margin:14px 0 4px;font-size:16px}#muh h3{font-size:13px;color:#f6c7ca;border-bottom:1px solid #444;padding-bottom:4px}#muh .mr{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #2a2a31;font-size:14px}#muh .mr span{flex:1}#muh .mr button{padding:6px 10px}#muh .mx{width:100%;margin-top:14px}#muh output{display:block;text-align:right;font-size:34px;padding:18px;background:#1c1c21;border-radius:14px;margin-bottom:10px;word-break:break-all}#muh .hk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#muh .hk button{font-size:24px;padding:16px 0}';
     document.head.appendChild(st); }
   if (!document.getElementById('muh')) { const o = document.createElement('div'); o.id = 'muh'; document.body.appendChild(o); }
   LU.tab = 0; lucaUI();
 };
-window.lucaUI = async ym => { try { skAI().catch(() => {}); LU.ym = ym || LU.ym || new Date().toLocaleDateString('en-CA').slice(0, 7); LU.L = await gs('lucaList', B, LU.ym); luDraw(); } catch (e) { msg(emsg(e)); } };
+window.lucaUI = async ym => { try { skAI().catch(() => {}); LU.ym = ym || LU.ym || new Date().toLocaleDateString('en-CA').slice(0, 7); const br = B, ay = LU.ym, L = await gs('lucaList', br, ay); if (br !== B || ay !== LU.ym) return; LU.L = L; luDraw(); } catch (e) { msg(emsg(e)); } };
 window.lucaScan = async inp => {
   const files = Array.from(inp.files || []); if (!files.length) return;
   const val = id => (document.getElementById(id).value || '').trim().toLocaleUpperCase('tr');
   const kisi = val('lu_kisi'), kod = val('lu_kod'), ad = val('lu_ad'), br = B;
   try { localStorage.setItem('lu_kisi', kisi); localStorage.setItem('lu_kod', kod); localStorage.setItem('lu_ad', ad); } catch (e) {}
-  LU.note = '⏳ ' + files.length + ' fiş okunuyor…'; luDraw();
+  LU.busy = true; LU.note = '⏳ ' + files.length + ' fiş okunuyor…'; luDraw();
   try {
     const ask = await skAI();
     let sira = 0;
@@ -2708,7 +2713,7 @@ window.lucaScan = async inp => {
     LU.note = '✅ ' + ok + ' fiş kaydedildi' + (hata ? ' · ' + hata + ' fiş okunamadı ya da zaten kayıtlı' : '');
     LU.L = await gs('lucaList', br, LU.ym);
   } catch (e) { LU.note = '⚠ Okunamadı: ' + emsg(e); }
-  luDraw();
+  LU.busy = false; luDraw();
 };
 window.lucaDel = async n => { if (!confirm('Bu fiş silinsin mi?')) return; try { LU.L.splice(n, 1); await gs('lucaSave', B, LU.ym, LU.L); luDraw(); } catch (e) { msg(emsg(e)); } };
 function lucaRows() {
