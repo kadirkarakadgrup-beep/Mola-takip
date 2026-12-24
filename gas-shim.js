@@ -123,6 +123,8 @@ const md_ = () => { const o = tp_(); return (+o.hour % 24) * 60 + +o.minute; };
 const wd_ = () => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(tp_().weekday);
 const copy_ = o => JSON.parse(JSON.stringify(o));
 const VER = {};
+let MUH = false;   // Muhasebe (Eda Nur Ağırdağ) girişi yapıldı mı
+const muh_ = () => { if (!MUH) throw new Error('Luca için Muhasebe Girişi gerekli'); };
 const auth_ = pin => { if (!VER[String(pin)]) throw new Error('Şifre yanlış'); };
 const srvAuth_ = () => {};   // servis girişi şifresiz: sadece Gülkan Korkusuz profili ve yönetici ekranda görür
 const barAuth_ = () => {};   // Bar Kontrol artık şifresiz: sadece bar personeli menüde görür
@@ -713,8 +715,15 @@ const API = {
     if (!ok) throw new Error(out.length ? out.join(' · ') : 'Gönderilemedi: ayarlar kapalı ya da eksik');
     return out.join(' · ');
   },
-  async lucaList(branch, ym) { const d = await col('cfg').doc('luca_' + (branch === 'mavi' ? 'mavi' : 'opt') + '_' + ym).get(); return (d.exists && d.data().items) || []; },
-  async lucaSave(branch, ym, items) { await col('cfg').doc('luca_' + (branch === 'mavi' ? 'mavi' : 'opt') + '_' + ym).set({ items: items }); return 'ok'; },
+  async muhDurum() { const d = await col('cfg').doc('muhasebe').get(); return !!(d.exists && d.data().h); },
+  async muhSet(ownerPin, newPin) {
+    const r = await roleOf_(ownerPin); if (!r || r.role !== 'owner') throw new Error('Ana yönetici şifresi yanlış');
+    if (String(newPin || '').length < 4) throw new Error('Şifre en az 4 karakter olmalı');
+    await col('cfg').doc('muhasebe').set({ name: 'Eda Nur Ağırdağ', h: await hash_(String(newPin)) }); return 'ok';
+  },
+  async muhGiris(pin) { const d = await col('cfg').doc('muhasebe').get(); MUH = !!(d.exists && d.data().h === await hash_(String(pin || ''))); return MUH; },
+  async lucaList(branch, ym) { muh_(); const d = await col('cfg').doc('luca_' + (branch === 'mavi' ? 'mavi' : 'opt') + '_' + ym).get(); return (d.exists && d.data().items) || []; },
+  async lucaSave(branch, ym, items) { muh_(); await col('cfg').doc('luca_' + (branch === 'mavi' ? 'mavi' : 'opt') + '_' + ym).set({ items: items }); return 'ok'; },
   async tebrikGrup(branch) { const d = await col('cfg').doc('tebrik_wa').get(); return ((d.exists && d.data().g) || {})[branch] || ''; },
   async tebrikGrupSet(branch, gid, pin) { own_(pin); if (!/^[\d-]+@g\.us$/.test(String(gid))) throw new Error('Grup seçilmedi'); await col('cfg').doc('tebrik_wa').set({ g: { [branch === 'mavi' ? 'mavi' : 'opt']: gid } }, { merge: true }); return 'ok'; },
   async tebrikSend(branch, blob, caption) {
@@ -10243,7 +10252,8 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
       if (S == 'home') {
         o.innerHTML = '<div class="lgx"><img src="' + logo() + '" alt=""><h1>Happy Moon\'s</h1><p>İzmir Şubeler</p>' + br + '</div>'
           + '<div class="lgc"><button class="lgcard" onclick="lgStage(\'staff\')"><i>👤</i><span><b>Personel Girişi</b><small>Adını seç, şifreni gir</small></span><em>›</em></button>'
-          + '<button class="lgcard lgadm" onclick="setM(\'y\')"><i>🔑</i><span><b>Yönetici Girişi</b><small>Yönetici şifresiyle gir</small></span><em>›</em></button></div>'
+          + '<button class="lgcard lgadm" onclick="setM(\'y\')"><i>🔑</i><span><b>Yönetici Girişi</b><small>Yönetici şifresiyle gir</small></span><em>›</em></button>'
+          + '<button class="lgcard lgmuh" onclick="muhGir()"><i>🧾</i><span><b>Muhasebe Girişi</b><small>Eda Nur Ağırdağ · Luca</small></span><em>›</em></button></div>'
           + '<div class="lgf2"><button onclick="regMe()">➕ Kayıt ol</button></div>';
       } else {
         o.innerHTML = '<div class="lgh"><div class="lgr"><button class="lgback" onclick="lgStage(\'home\')">‹ Geri</button>' + br + '</div><h1>Personel Girişi</h1><input id="pks" class="pks" placeholder="🔎 Adını yaz…" oninput="pkFilter(this.value)" autocomplete="off"></div>'
@@ -11719,7 +11729,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
       }).join('');
     }
     const mons = monthsOf(), xl = '<div class="mas-xr"><select id="mas_mon" class="mas-sel" onchange="masMon()">' + mons.map(k => '<option value="' + k + '"' + (k === mk ? ' selected' : '') + '>' + E(monLbl(k)) + '</option>').join('') + '</select><button type="button" class="mas-xl" onclick="masXls()">⬇ Bu ay</button><button type="button" class="mas-xl" onclick="masXlsAll()">⬇ Tümünü indir</button></div>';
-    return '<div class="mas">' + (S.note ? '<div class="mas-note">' + E(S.note) + '</div>' : '') + (S.fis ? fisPanel() : '<div class="mas-camr"><button type="button" class="mas-cam" onclick="masFis(\'cam\')">📷 Kameradan fiş</button><button type="button" class="mas-cam" onclick="masFis(\'gal\')">🖼️ Galeriden fiş</button></div><button type="button" class="mas-cam" style="width:100%;margin-top:8px" onclick="lucaUI()">🧾 Luca masraf</button>') + '<div class="mas-items">' + chips + '</div>' + form
+    return '<div class="mas">' + (S.note ? '<div class="mas-note">' + E(S.note) + '</div>' : '') + (S.fis ? fisPanel() : '<div class="mas-camr"><button type="button" class="mas-cam" onclick="masFis(\'cam\')">📷 Kameradan fiş</button><button type="button" class="mas-cam" onclick="masFis(\'gal\')">🖼️ Galeriden fiş</button></div>') + '<div class="mas-items">' + chips + '</div>' + form
       + '<div class="mas-tot"><div><b>' + tl(sumToday) + ' TL</b>Bugün</div><div><b>' + tl(sumMon) + ' TL</b>' + E(AY[mo - 1]) + ' ayı toplam</div></div>' + xl + '<div class="mas-gh">📅 Gün gün · ' + E(monLbl(mk)) + '</div>' + rows + '</div>';
   };
   const draw = () => { const mf = document.getElementById('mf'); if (mf) { mf.innerHTML = html(); window.masCalc(); } };
@@ -14505,3 +14515,22 @@ function zRaporSheet(wb, days) {
   s.columns.forEach((c, k) => { c.width = k ? 14 : 22; c.numFmt = '#,##0.00'; });
   s.eachRow(r => { if (r.getCell(1).value === 'SIRA') r.numFmt = '0'; });
 }
+
+// ===== 🧾 Muhasebe Girişi: Luca sadece muhasebe görevlisine (Eda Nur Ağırdağ) =====
+(function () {
+  const sor = (t, f, cb) => setTimeout(() => ask(t, f, cb, 'Tamam'), 50);
+  const hata = e => msg(emsg(e));
+  const belirle = () => sor('İlk kurulum · Muhasebe şifresi', [{ label: 'Ana yönetici şifresi', type: 'password' }, { label: 'Eda Nur için yeni şifre', type: 'password' }],
+    async v => { try { await gs('muhSet', v[0], v[1]); msg('Muhasebe şifresi kaydedildi'); } catch (e) { hata(e); } });
+  window.muhGir = async () => {
+    try {
+      if (!await gs('muhDurum')) { belirle(); return; }
+      sor('Muhasebe şifresi · Eda Nur Ağırdağ', [{ label: 'Şifre', type: 'password' }],
+        async v => { try { if (!await gs('muhGiris', v[0])) { msg('Şifre yanlış'); return; } lucaUI(); } catch (e) { hata(e); } });
+    } catch (e) { hata(e); }
+  };
+  const ic = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="56" fill="#1f7a55"/><rect x="15" y="10" width="26" height="36" rx="4" fill="#fff"/><rect x="19" y="14" width="18" height="8" fill="#1f7a55"/><path d="M20 28h4m4 0h4m4 0h1M20 34h4m4 0h4m4 0h1M20 40h4m4 0h4m4 0h1" stroke="#1f7a55" stroke-width="3"/></svg>';
+  const st = document.createElement('style'); st.id = 'hmMuhIcon';
+  st.textContent = 'html' + ':root'.repeat(17) + ' body #lgn .lgcard.lgmuh i{background:url("data:image/svg+xml,' + encodeURIComponent(ic) + '") center/cover!important}';
+  document.head.appendChild(st);
+})();
