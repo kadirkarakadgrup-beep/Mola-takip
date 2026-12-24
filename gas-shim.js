@@ -2562,7 +2562,7 @@ async function yorumUp(f,note){
     await gs('yorumSubmit',me,B,img,note,window.__yorumTarget||'');
     $('mo').style.display='';$('ov').hidden=true;
     msg('Gönderildi! Yönetici onaylayınca servis personelinin sayısına eklenecek ⭐');
-    tebrikAc({target:window.__yorumTarget||'',img:img}).catch(e=>msg('Tebrik gönderilemedi: '+emsg(e)));
+    skJpeg(f,2200).then(net=>tebrikAc({target:window.__yorumTarget||'',img:net})).catch(e=>msg('Tebrik gönderilemedi: '+emsg(e)));
   }catch(e){
     $('mo').style.display='';$('mo').textContent='Tamam';
     $('mt').textContent='Gönderilemedi';$('mf').innerHTML='<p class="sub" style="line-height:1.5">'+esc(e&&e.message||'Hata')+'</p>';
@@ -2591,11 +2591,15 @@ async function tebrikAc(x){
   const yukle=src=>new Promise(ok=>{if(!src)return ok(null);const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src;});
   const fotos=await gs('getPhotos').catch(()=>({}));
   const foto=await yukle(fotos['p_'+(st.id||x.target)]), yorum=await yukle(x.img?'data:image/jpeg;base64,'+x.img:'');
-  const c=document.createElement('canvas');c.width=1080;c.height=1440;const g=c.getContext('2d');
+  // Yorum büyük görünsün: tam telefon görüntüsünde üstteki harita/menü ve alttaki düğmeler kırpılır
+  let sy=0,sh=0,dh=0;
+  if(yorum){const uzun=yorum.height/yorum.width>1.7;sy=uzun?yorum.height*.24:0;sh=uzun?yorum.height*.62:yorum.height;dh=sh*960/yorum.width;}
+  const kart=yorum?dh+40:60,H=Math.round(955+kart+170);
+  const c=document.createElement('canvas');c.width=1080;c.height=H;const g=c.getContext('2d');
   const gold=(y1,y2)=>{const q=g.createLinearGradient(0,y1,0,y2);q.addColorStop(0,'#fff0b8');q.addColorStop(.5,'#e7bd55');q.addColorStop(1,'#a87924');return q;};
   const yaz=(s,y,px,renk,w)=>{g.fillStyle=renk;g.textAlign='center';g.textBaseline='middle';do{g.font=(w||800)+' '+px+'px Georgia, serif';px-=2;}while(g.measureText(s).width>980&&px>20);g.fillText(s,540,y);};
-  const bg=g.createRadialGradient(540,600,80,540,720,1000);bg.addColorStop(0,'#1d3f73');bg.addColorStop(1,'#08172f');g.fillStyle=bg;g.fillRect(0,0,1080,1440);
-  for(let i=0;i<150;i++){g.save();g.translate((i*397)%1080,(i*641)%1440);g.rotate(i);g.fillStyle=gold(-10,10);g.globalAlpha=.75;g.fillRect(-7,-3,6+i%12,6);g.restore();}
+  const bg=g.createRadialGradient(540,600,80,540,720,1000);bg.addColorStop(0,'#1d3f73');bg.addColorStop(1,'#08172f');g.fillStyle=bg;g.fillRect(0,0,1080,H);
+  for(let i=0;i<150;i++){g.save();g.translate((i*397)%1080,(i*641)%H);g.rotate(i);g.fillStyle=gold(-10,10);g.globalAlpha=.75;g.fillRect(-7,-3,6+i%12,6);g.restore();}
   g.fillStyle='#102a54';g.fillRect(110,55,860,170);g.strokeStyle=gold(55,225);g.lineWidth=8;g.strokeRect(122,67,836,146);
   yaz('TEBRİKLER!',145,104,gold(95,195));
   yaz('GURURUMUZ:',285,58,'#fff6dc');
@@ -2605,11 +2609,11 @@ async function tebrikAc(x){
   if(foto){const k=400/Math.min(foto.width,foto.height);g.drawImage(foto,540-foto.width*k/2,685-foto.height*k/2,foto.width*k,foto.height*k);}
   else{g.fillStyle='#21477f';g.fillRect(340,485,400,400);yaz(ad.split(' ').map(w=>w[0]).join('').slice(0,2),685,150,'#fff');}
   g.restore();g.beginPath();g.arc(540,685,208,0,7);g.lineWidth=16;g.strokeStyle=gold(477,893);g.stroke();
-  g.fillStyle='#fbf3df';g.fillRect(90,920,900,350);
-  yaz('★★★★★',925,80,gold(885,965));
-  if(yorum){const k=Math.min(860/yorum.width,270/yorum.height);g.drawImage(yorum,540-yorum.width*k/2,1115-yorum.height*k/2,yorum.width*k,yorum.height*k);}
-  yaz('Güler yüzün ve güzel hizmetin için teşekkürler!',1320,40,'#ffffff',400);
-  yaz('İyi ki varsın '+nice(st.name||x.name||'')+'!',1385,46,gold(1360,1410));
+  yaz('★★★★★',915,64,gold(885,945));
+  g.fillStyle='#fbf3df';g.fillRect(40,955,1000,kart);
+  if(yorum){g.imageSmoothingQuality='high';g.drawImage(yorum,0,sy,yorum.width,sh,60,975,960,dh);}
+  yaz('Güler yüzün ve güzel hizmetin için teşekkürler!',955+kart+60,40,'#ffffff',400);
+  yaz('İyi ki varsın '+nice(st.name||x.name||'')+'!',955+kart+125,46,gold(955+kart+100,955+kart+150));
   const url=c.toDataURL('image/jpeg',.92);
   const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92));
   window.__tebrik=new File([blob],'tebrik.jpg',{type:'image/jpeg'});window.__tebrikUrl=url;
