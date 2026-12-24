@@ -229,6 +229,9 @@ function shift_(s, md, wd) {
 }
 window.curMon = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).slice(0, 7);   // YYYY-AA (içinde bulunulan ay)
 window.tgtMon = () => window.__repMonth || window.curMon();
+// Kotalar ay ay: önce o ayın kotası, hiç yazılmamışsa eski (genel) kota
+window.zKota = (tg, sube, kind, ym) => { const v = tg[sube + '_' + kind + '@' + ym]; return +(v !== undefined ? v : tg[sube + '_' + kind]) || 0; };
+window.kotaYm = sel => (window.__kYm = sel ? window.ymOf(sel, x => x.title) : window.tgtMon());
 window.ymOf = (r, txt) => { const m = String(txt(r) || '').match(/\d{1,2}\.\d{1,2}\.\d{4}/g); if (m) { const p = m[m.length - 1].split('.'); return p[2] + '-' + ('0' + p[1]).slice(-2); } return new Date(r.t || 0).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).slice(0, 7); };
 window.monthBar = (list, txt) => { const cm = window.curMon(), set = {}; set[cm] = 1; (list || []).forEach(r => { set[window.ymOf(r, txt)] = 1; }); const sel = window.tgtMon(); return '<div class="pers" style="margin:4px 0 10px">' + Object.keys(set).sort().reverse().map(k => '<button class="' + (k == sel ? 'on' : '') + '" onclick="repMonth(\'' + k + '\')">' + new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }) + '</button>').join('') + '</div>'; };
 window.repCur = (list, txt) => (list || []).find(r => { const m = String(txt(r) || '').match(/\d{1,2}\.\d{1,2}\.\d{4}/g); let ym; if (m) { const p = m[m.length - 1].split('.'); ym = p[2] + '-' + ('0' + p[1]).slice(-2); } else ym = new Date(r.t || 0).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).slice(0, 7); return ym === window.tgtMon(); }) || null;   // seçili ayın (varsayılan: içinde bulunulan ay) raporu
@@ -2083,11 +2086,11 @@ const API = {
     return 'ok';
   },
   async getShiftImg(sube) { const d = await col('cfg').doc('shiftimg_' + sube).get(); return d.exists ? d.data() : null; },
-  async setTarget(sube, kind, val, pin) {
+  async setTarget(sube, kind, val, pin, ym) {
     auth_(pin);
     const v = Number(val);
     if ((sube !== 'opt' && sube !== 'mavi') || ['bira', 'cay', 'baslangic', 'tatli', 'meyve', 'sahcik', 'cikolata', 'sahlep'].indexOf(kind) < 0 || !(v >= 0) || (kind === 'bira' && !(v > 0))) throw new Error('Hedef geçersiz');
-    await col('cfg').doc('targets').set({ [sube + '_' + kind]: v }, { merge: true });
+    await col('cfg').doc('targets').set({ [sube + '_' + kind + (/^\d{4}-\d{2}$/.test(ym || '') ? '@' + ym : '')]: v }, { merge: true });
     return v;
   },
   async movePeriod(kind, sube, from, to, pin) {
@@ -2833,22 +2836,26 @@ async function renderPg(cache,vv0,ret){
       body=(v=='rep'?leadCards(L):'')+seg+(L.length?(bi?lbBira(L.sort((a,c)=>c.qty-a.qty),adm,T):lbCiro(L,adm,CSUB)):'<p class="sub" style="padding:10px">Bu şube için henüz kayıt yok.'+(adm?' 📎 Excel yükle ile "Personel Satış Detay Raporu"nu ekle.':'')+'</p>');
     }else if(v=='prim'&&PS()=='cay'){
       const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;
-      const T=await tgtK('cay');window.__cayT=T;const wc=Lr.filter(r=>(r.cols||[]).indexOf('Çay')>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
+      const wc=Lr.filter(r=>(r.cols||[]).indexOf('Çay')>0),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
+      window.kotaYm(sel);const T=await tgtK('cay');window.__cayT=T;
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('cay')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+kotaSeg()+(sel?cayKota(sel,T,adm,wc):'<p class="sub" style="padding:10px">Çay satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'&&PS()=='icek'){
-      const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;await window.iceLoad();
-      const z=ICE.find(u=>u.k==window.__icK)||ICE[0];window.__icK=z.k;const T=window.__icT[z.k]||0,wc=Lr.filter(r=>z.cols.some(c=>(r.cols||[]).findIndex(v=>String(v).toLocaleLowerCase('tr')===c.toLocaleLowerCase('tr'))>0)),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
+      const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;
+      const z=ICE.find(u=>u.k==window.__icK)||ICE[0];window.__icK=z.k;const wc=Lr.filter(r=>z.cols.some(c=>(r.cols||[]).findIndex(v=>String(v).toLocaleLowerCase('tr')===c.toLocaleLowerCase('tr'))>0)),sel=wc.find(r=>r.id==window.__repSel)||window.repCur(wc,x=>x.title);
+      window.kotaYm(sel);await window.iceLoad();const T=window.__icT[z.k]||0;
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('"+z.k+"')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+iceSeg()+(sel?grpKota(sel,T,adm,wc,z):'<p class="sub" style="padding:10px">'+z.nm+' satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'&&PS()=='bira'){
       const Lr=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=Lr;
-      const T=window.__biraT=await tgtK('bira'),wb=Lr.filter(r=>(r.cols||[]).indexOf('Bira')>0),sel=wb.find(r=>r.id==window.__repSel)||window.repCur(wb,x=>x.title);
+      const wb=Lr.filter(r=>(r.cols||[]).indexOf('Bira')>0),sel=wb.find(r=>r.id==window.__repSel)||window.repCur(wb,x=>x.title);
+      window.kotaYm(sel);const T=window.__biraT=await tgtK('bira');
       title='💎 Primli Ürünler';acts=pAct(sel)+(adm?b("setTgt('bira')",'🎯 Kota: '+(T||'yaz')):'');
       body=repTabs()+kotaSeg()+(sel?biraKota(sel,T,adm,wb):'<p class="sub" style="padding:10px">Bira satışı için önce <b>Primli ürünler</b> raporu (Ürün Excel) yüklenmeli.</p>');
     }else if(v=='prim'){
-      const L=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=L;window.__cayT=await tgtK('cay');window.__biraT=await tgtK('bira');await window.iceLoad();
+      const L=(await gs('listAiReports')).filter(r=>r.sube==B).map(x=>window.repNorm?window.repNorm(x):x);window.__reps=L;
       const sel=L.find(r=>r.id==window.__repSel)||window.repCur(L,x=>x.title);
+      window.kotaYm(sel);window.__cayT=await tgtK('cay');window.__biraT=await tgtK('bira');await window.iceLoad();
       title='💎 Primli Ürünler';acts=pAct(sel);
       body=repTabs()+(sel?(adm?window.repBoard(sel):window.repMine(sel)):'')+(L.length?'<div class="sec2">📁 KAYITLI RAPORLAR <span>'+L.length+'</span></div><div class="lb">'+L.map(r=>`<div class="lr"${sel&&r.id==sel.id?' style="border-color:#6366f1"':''}><b class="av">📊</b><div class="lm"><div class="ln">${esc(r.title)}</div><div class="ls">${new Date(r.t).toLocaleDateString('tr-TR')} · ${(r.cols||[]).length} sütun</div></div><div class="rb2"><button class="x2 w" data-i="${esc(r.id)}" onclick="repOpen(this.dataset.i)">👁</button>${adm?`<button class="x2 w" data-i="${esc(r.id)}" onclick="repXls(this.dataset.i)">⬇</button>`:''}${adm?`<button class="x2 w" data-i="${esc(r.id)}" onclick="repDel(this.dataset.i)">✕</button>`:''}</div></div>`).join('')+'</div>':'<p class="sub" style="padding:10px">Henüz kaydedilmiş rapor yok.'+(adm?' 🤖 ile bir tane oluştur.':'')+'</p>');
     }else if(v=='video'){
@@ -4022,8 +4029,8 @@ document.head.appendChild(sty3);
 
 // ===== Liderlik tabloları (Ciro / Bira) + hedef kotası =====
 const fmt=n=>Number(n).toLocaleString('tr-TR');
-const tgt=async()=>{try{const x=await gs('getTargets');return +x[B+'_bira']||620;}catch(e){return 620;}};
-window.setTgt=async(kind)=>{kind=typeof kind=='string'?kind:'bira';const cur=await tgtK(kind),nm={bira:'Bira',cay:'Çay',baslangic:'Başlangıç',tatli:'Tatlı',meyve:'Taze meyve suyu',sahcik:'Sahlep + Sıcak çikolata',cikolata:'Sıcak çikolata',sahlep:'Sahlep'}[kind];ask('🎯 '+nm+' hedef kotası · '+BR[B]+(kind=='bira'?'\nKotanın üstündeki her bira için 12 TL prim':(ICE.some(u=>u.k==kind)?'\nKotayı tutturan kişi sattığı TÜM adet için 12 TL prim alır\n0 yazarsan kota kapanır':kind=='cay'?'\nKotanın üstündeki her çay için 3 TL prim\n0 yazarsan kota kapanır':'\n0 yazarsan hedef kapanır')),[{label:'Hedef (miktar)',type:'number',val:String(cur)}],async v=>{try{await gs('setTarget',B,kind,num(v[0]),PIN);window.__T=0;PSIG='';pgSync();}catch(e){msg(emsg(e));}},'Kaydet');};
+const tgt=async()=>{try{const x=await gs('getTargets');return zKota(x,B,'bira',window.__kYm||tgtMon())||620;}catch(e){return 620;}};
+window.setTgt=async(kind)=>{kind=typeof kind=='string'?kind:'bira';const cur=await tgtK(kind),nm={bira:'Bira',cay:'Çay',baslangic:'Başlangıç',tatli:'Tatlı',meyve:'Taze meyve suyu',sahcik:'Sahlep + Sıcak çikolata',cikolata:'Sıcak çikolata',sahlep:'Sahlep'}[kind];ask('🎯 '+nm+' hedef kotası · '+BR[B]+(kind=='bira'?'\nKotanın üstündeki her bira için 12 TL prim':(ICE.some(u=>u.k==kind)?'\nKotayı tutturan kişi sattığı TÜM adet için 12 TL prim alır\n0 yazarsan kota kapanır':kind=='cay'?'\nKotanın üstündeki her çay için 3 TL prim\n0 yazarsan kota kapanır':'\n0 yazarsan hedef kapanır')),[{label:'Hedef (miktar) · '+(window.__kYm||tgtMon()).split('-').reverse().join('.')+' ayı',type:'number',val:String(cur)}],async v=>{try{await gs('setTarget',B,kind,num(v[0]),PIN,window.__kYm||tgtMon());window.__T=0;PSIG='';pgSync();}catch(e){msg(emsg(e));}},'Kaydet');};
 window.movPer=k=>{const g=selG(k);if(!g)return;ask('“'+g.k+'” dönemindeki '+g.rows.length+' kayıt hangi döneme taşınsın?\nBaşka bir dönemin adını yazarsan ikisi birleşir.',[{label:'Yeni dönem',val:g.k}],async v=>{try{const n=await gs('movePeriod',k,B,g.k,v[0].trim(),PIN);PSEL[k]=nR(v[0]);msg(n+' kayıt taşındı ✅');rptLoad();}catch(e){msg(emsg(e));}},'Taşı');};
 function podium(it,bolt){
   const o=it.length>=3?[1,0,2]:it.length==2?[1,0]:[0],h=[112,86,68],mk=['🥇','🥈','🥉'];
@@ -4049,7 +4056,7 @@ window.ICE=[{k:'meyve',cols:['Taze Meyve Suyu'],ico:'🍊',nm:'Taze meyve suyu'}
 window.ICE_TL=12;window.__icT=window.__icT||{};window.__icK=(window.__icK=='meyve'||window.__icK=='sahcik')?window.__icK:'meyve';
 window.iceQ=(z,cols,x)=>z.cols.reduce((a,c)=>{const i=cols.findIndex(v=>String(v).toLocaleLowerCase('tr')===c.toLocaleLowerCase('tr'));return a+(i>0?Number(x[i])||0:0);},0);   // grup toplamı (Sahlep + Sıcak çikolata birlikte tek kota)
 window.icePrim=(k,q)=>{const T=+((window.__icT||{})[k])||0;return T>0&&q>=T?q*window.ICE_TL:0;};   // kotayı tutturan: sattığı TÜM adet × 12 TL
-window.iceLoad=async()=>{try{const x=await gs('getTargets');ICE.forEach(z=>{window.__icT[z.k]=+x[B+'_'+z.k]||0;});}catch(e){}};
+window.iceLoad=async()=>{try{const x=await gs('getTargets');ICE.forEach(z=>{window.__icT[z.k]=zKota(x,B,z.k,window.__kYm||tgtMon());});}catch(e){}};
 window.kotaSel=k=>{window.__lastKota=k;if(k=='cay'||k=='bira'){REPSUB=k;}else{window.__icK=k;REPSUB='icek';}PSIG='';pgSync();};
 window.iceSel=window.kotaSel;
 const kotaSeg=()=>{const p=PS(),items=[['cay','🫖 Çay',p=='cay'],['bira','🍺 Bira',p=='bira']].concat(ICE.map(u=>[u.k,u.ico+' '+u.nm,p=='icek'&&window.__icK==u.k]));return '<div class="pers">'+items.map(a=>'<button class="'+(a[2]?'on':'')+'" onclick="kotaSel(\''+a[0]+'\')">'+a[1]+'</button>').join('')+'</div>';};
@@ -4165,7 +4172,7 @@ document.head.appendChild(sty4);
 // ===== Başlangıç & Tatlı: görselden sadece Miktar okunur =====
 let CATSUB='bas';
 window.setCs=x=>{CATSUB=x;renderPg(true);};
-const tgtK=async k=>{try{const x=await gs('getTargets');return +x[B+'_'+k]||0;}catch(e){return 0;}};
+const tgtK=async k=>{try{const x=await gs('getTargets');return zKota(x,B,k,window.__kYm||tgtMon());}catch(e){return 0;}};
 function catParse(W,st){
   const NR=/^\d{1,3}(?:\.\d{3})*,\d{2}$/,PR=/^\d{1,3}(?:\.\d{3})*,\d{2}/,out=[],NL=/^\d{1,3}(?:\.\d{3})*,\d{1,2}$/;
   const hs=W.map(w=>w.h).sort((a,b)=>a-b),H=hs[hs.length>>1]||12;
@@ -6020,7 +6027,7 @@ window.zPosXls = async (all) => {
     S('A24', 'KREDİ KARTI'); F('B24', 'E52', tK); S('J24', 'KK'); F('K24', 'B24', tK); S('L24', 'EKMEK');
     S('A25', 'NAKİT'); F('B25', 'I20', ct.nakit); S('J25', 'YÇ'); F('K25', 'B23', yGrand); S('L25', '….');
     S('A26', 'KREDİ FATURA'); F('B26', 'SUM(G35:G39)', kf5); S('C26', 'FARK'); F('D26', 'B33-D23', top - ct.ciro); S('J26', 'R'); F('K26', 'D52', tN); S('L26', '…..');
-    S('A27', 'NAKİT FATURA'); F('B27', 'H52', tNf); S('J27', 'GR'); F('K27', 'I20-SUM(D52)', ct.nakit - tN); S('L27', 'TOPLAM'); F('M27', '(M23*20)+(M24*17.5)+M25+M26', 0);
+    S('A27', 'NAKİT FATURA'); F('B27', 'H52', tNf); S('J27', 'GR'); F('K27', 'I20-SUM(D52)', ct.nakit - tN); S('L32', 'TOPLAM'); F('M32', '(M23*20)+(M24*17.5)+SUM(M25:M31)', 0);
     S('A28', 'HEDİYE ÇEKİ'); F('B28', 'J20', ct.hediye); F('K28', 'K27-K22-K21', ct.nakit - tN);
     F('B31', 'J59', 0); F('B32', 'I59', 0);
     S('A33', 'TOPLAM KASA'); F('B33', 'SUM(B23:B25)+B28', top);
@@ -6540,6 +6547,15 @@ function repList(r){
   const S=pc.map(i=>rows.reduce((a,x)=>a+(Number(x[i])||0),0));
   let h='<div class="simgh" style="padding:2px 2px 10px"><b>💎 '+esc(r.title)+'</b><span>'+new Date(r.t).toLocaleDateString('tr-TR')+'</span></div>';
   h+='<div style="display:flex;gap:6px;margin:0 0 10px">'+(hasTip?'<button class="a an" style="flex:1;padding:11px 4px;background:linear-gradient(135deg,#059669,#047857)" onclick="repTip()">💵 Bahşiş</button>':'')+'<button class="a ed" style="flex:1;padding:11px 4px" data-i="'+esc(r.id)+'" onclick="repTable(this.dataset.i)">📋 Tablo / Excel</button><button class="a ed" style="flex:1;padding:11px 4px" onclick="repView(\'rank\')">🏆 Sıralama</button></div>';
+  const P=rows.filter(x=>!isZeroAcc(x[0])).map(x=>{
+    const u=pc.reduce((a,i)=>a+(Number(x[i])||0)*primOf(cols[i]),0);
+    let k=cayPrim(ci>0?Number(x[ci])||0:0)+biraPrim(bi>0?Number(x[bi])||0:0);
+    ICE.forEach(z=>{k+=icePrim(z.k,iceQ(z,cols,x));});
+    return {name:String(x[0]),u:u,k:k,t:u+k};
+  }).filter(p=>p.t>0).sort((a,b)=>b.t-a.t);
+  const TU=P.reduce((a,p)=>a+p.u,0),TK=P.reduce((a,p)=>a+p.k,0);
+  h+='<div class="hot" style="margin-bottom:10px">💰 Toplam prim kazancı: <b>'+tlf(TU+TK)+' TL</b><br><small>Primli ürünler '+tlf(TU)+' TL · Kotalı ürünler '+tlf(TK)+' TL</small></div>';
+  if(P.length)h+='<div class="ctw"><table class="ct"><tr><th>#</th><th class="l">Garson</th><th>Primli</th><th>Kotalı</th><th>Toplam TL</th></tr>'+P.map((p,n)=>'<tr><td>'+(n+1)+'</td><td class="l">'+esc(nice(p.name))+'</td><td>'+tlf(p.u)+'</td><td>'+tlf(p.k)+'</td><td><b>'+tlf(p.t)+'</b></td></tr>').join('')+'</table></div>';
   if(!L.length)return h+'<p class="sub" style="padding:10px">Bu raporda primli ürün satışı yok.</p>';
   const td=(v,al)=>'<td style="border:1px solid #a6a6a6;padding:6px 7px;text-align:'+(al||'right')+'">'+v+'</td>';
   h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;background:#fff;color:#111;white-space:nowrap"><tr style="background:#e2efda;font-weight:800">'+td('#','center')+td('Garson','left')+pc.map(i=>td(esc(cols[i]),'center')).join('')+td('Toplam','center')+'</tr>'
@@ -13850,7 +13866,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
       { nm: 'Sahlep+Çik.', k: 'sahcik', c: ['sahlep', 'sıcak çikolata'], tl: 12 }
     ].filter(z => z.c.some(c => cols.indexOf(c) > 0));
     if (!Z.length) return null;
-    Z.forEach(z => { z.T = +tg[r.sube + '_' + z.k] || 0; });
+    Z.forEach(z => { z.T = window.zKota(tg, r.sube, z.k, window.ymOf(r, x => x.title)); });
     const ALL = JSON.parse(r.rj || '[]').filter(x => String(x[0]).toUpperCase() !== 'TOPLAM');
     const L = ALL.filter(x => !isZeroAcc(x[0])).map(x => {
       const v = Z.map(z => { const q = z.c.reduce((a, c) => { const i = cols.indexOf(c); return a + (i > 0 ? Number(x[i]) || 0 : 0); }, 0); return { q: q, p: z.T > 0 && (z.over ? q > z.T : q >= z.T) ? q * z.tl : 0 }; });
@@ -14098,21 +14114,24 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 function zKartHarcama(ws, list, y, m, d) {
   const day = list.filter(x => { const t = new Date(x.t); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; });
   if (!day.length) return;
-  const g = { s: [0, 0], e: [0, 0] }, other = {};
+  const g = { s: [0, 0], e: [0, 0] }, other = [];
   day.forEach(x => {
     const n = String(x.item || 'DİĞER').toLocaleUpperCase('tr'), k = /S[İI]M[İI]T/.test(n) ? 's' : /EKMEK/.test(n) ? 'e' : '';
     if (k) { g[k][0] += Number(x.qty) || 1; g[k][1] += Number(x.amount) || 0; }
-    else other[n] = (other[n] || 0) + (Number(x.amount) || 0);
+    else other.push([n, Number(x.amount) || 0]);
   });
   const put = (a, v) => { ws[a] = { t: typeof v === 'number' ? 'n' : 's', v: v }; };
   const unit = (k, def) => g[k][0] ? Math.round(g[k][1] / g[k][0] * 10000) / 10000 : def;
   const us = unit('s', 20), ue = unit('e', 17.5);
   if (g.s[0]) put('M23', g.s[0]);
   if (g.e[0]) put('M24', g.e[0]);
-  const o = Object.entries(other).sort((a, b) => b[1] - a[1]);
-  if (o.length > 2) o.splice(1, o.length - 1, ['DİĞER: ' + o.slice(1).map(x => x[0]).join(', '), o.slice(1).reduce((t, x) => t + x[1], 0)]);
+  // Her masraf ayrı satır (L25..L31), eskiden yeniye; TOPLAM 32. satırda
+  const o = other.reverse();
+  if (o.length > 7) { const kalan = o.splice(6); o.push(['DİĞER ' + kalan.length + ' KALEM: ' + kalan.map(x => x[0]).join(', '), kalan.reduce((t, x) => t + x[1], 0)]); }
   o.forEach((x, i) => { put('L' + (25 + i), x[0]); put('M' + (25 + i), Math.round(x[1] * 100) / 100); });
-  ws.M27 = { t: 'n', f: '(M23*' + us + ')+(M24*' + ue + ')+M25+M26', v: Math.round(day.reduce((t, x) => t + (Number(x.amount) || 0), 0) * 100) / 100 };
+  for (let r = 27; r <= 31; r++) if (!ws['L' + r]) delete ws['M' + r];
+  put('L32', 'TOPLAM');
+  ws.M32 = { t: 'n', f: '(M23*' + us + ')+(M24*' + ue + ')+SUM(M25:M31)', v: Math.round(day.reduce((t, x) => t + (Number(x.amount) || 0), 0) * 100) / 100 };
 }
 // ===== Kasa föyü ek sayfaları: YEMEK KESİM ve ORTALAMA (ana dosya düzeni) =====
 const ZEK_S = [{"font":{"bold":true,"italic":false,"name":"Calibri","size":13.0}},{"font":{"bold":true,"italic":false,"name":"Calibri","size":11.0}},{"fill":{"fgColor":{"argb":"FFFFF2CC"},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"dd\\.mm\\.yyyy"},{"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0}},{"fill":{"fgColor":{"argb":"FFF4B183"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"italic":false,"name":"Calibri","size":14.0}},{"alignment":{"horizontal":"center","vertical":"center","wrapText":true},"fill":{"fgColor":{"argb":"FF1F3864"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"argb":"FFFFFFFF"},"italic":false,"name":"Calibri","size":11.0}},{"fill":{"fgColor":{"argb":"FFFFF2CC"},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"dd\\.mm\\.yyyy;;"},{"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"font":{"bold":true,"italic":false,"name":"Calibri","size":12.0}},{"fill":{"fgColor":{"argb":"FFFFF2CC"},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0}},{"border":{"bottom":{"style":"medium"},"left":{"style":"medium"},"top":{"style":"medium"}},"fill":{"fgColor":{"theme":9},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"theme":0},"italic":true,"name":"Calibri","size":11.0}},{"border":{"left":{"style":"thick"}},"fill":{"fgColor":{"argb":"FFFFFF00"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"italic":true,"name":"Calibri","size":9.0}},{"alignment":{"horizontal":"left","vertical":"top"},"border":{"left":{"style":"hair"}},"fill":{"fgColor":{"theme":1},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"_-\"₺\"* #,##0_-;\\-\"₺\"* #,##0_-;_-\"₺\"* \"-\"??_-;_-@_-"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"left":{"style":"hair"}},"fill":{"fgColor":{"theme":1},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0_-;\\-* #,##0_-;_-* \"-\"??_-;_-@_-"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"left":{"style":"medium"},"right":{"style":"medium"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"#,##0"},{"alignment":{"horizontal":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0}},{"alignment":{"horizontal":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"medium"},"right":{"style":"thin"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0_-;\\-* #,##0_-;_-* \"-\"??_-;_-@_-"},{"alignment":{"horizontal":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0.00_-;\\-* #,##0.00_-;_-* \"-\"??_-;_-@_-"},{"alignment":{"horizontal":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"medium"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"0"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"bottom":{"style":"medium"},"left":{"style":"medium"},"top":{"style":"medium"}},"fill":{"fgColor":{"argb":"FFFF0000"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"theme":0},"italic":true,"name":"Arial Black","size":11.0}},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"bottom":{"style":"medium"},"left":{"style":"thin"},"top":{"style":"medium"}},"fill":{"fgColor":{"argb":"FFFF0000"},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"theme":0},"italic":true,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"border":{"left":{"style":"medium"},"top":{"style":"medium"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":true,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"border":{"left":{"style":"medium"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"left":{"style":"thin"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0}},{"border":{"left":{"style":"thin"},"right":{"style":"medium"},"top":{"style":"thin"}},"font":{"bold":false,"color":{"theme":1},"italic":true,"name":"Calibri","size":11.0},"numFmt":"\"₺\"#,##0.00"},{"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0_-;\\-* #,##0_-;_-* \"-\"??_-;_-@_-"},{"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"#,##0.00"},{"alignment":{"horizontal":"center","vertical":"center"},"border":{"bottom":{"style":"thin"},"left":{"style":"thin"},"right":{"style":"thin"},"top":{"style":"thin"}},"fill":{"fgColor":{"theme":0},"pattern":"solid","type":"pattern"},"font":{"bold":false,"color":{"theme":1},"italic":false,"name":"Calibri","size":11.0},"numFmt":"_-* #,##0.00_-;\\-* #,##0.00_-;_-* \"-\"??_-;_-@_-"}];
@@ -14168,10 +14187,11 @@ function zOrtalamaSheet(wb, list) {
   // Kart harcama toplamları
   const e = tot + 1, gun = c => list.map(x => "N('" + x[0] + "'!" + c + ")").join('+');
   put('A' + e, 'KREDİ KARTI HARCAMA', 'sec');
-  [['SİMİT', 23, 20], ['EKMEK', 24, 17.5], ['CHİVAS 35CL', 25, 1079], ['DİĞER', 26, 1]].forEach((x, i) => {
+  [['SİMİT', 23, 20], ['EKMEK', 24, 17.5]].forEach((x, i) => {
     const r = e + 1 + i;
     put('A' + r, x[0], 'en'); put('B' + r, f(gun('M' + x[1])), 'ev'); put('C' + r, f('B' + r + '*' + x[2]), 'et');
   });
+  put('A' + (e + 3), 'DİĞER HARCAMA', 'en'); put('C' + (e + 3), f(list.map(x => "SUM('" + x[0] + "'!M25:M31)").join('+')), 'et');
   put('A' + (e + 5), 'TOPLAM', 'tn'); put('C' + (e + 5), f('SUM(C' + (e + 1) + ':C' + (e + 4) + ')'), 'et');
   // Günlük garson ortalaması
   const h = e + 9;
@@ -14227,10 +14247,10 @@ async function zSablonDoldur(zip, list, y, m, sel) {
     Object.keys(ws).forEach(a => {
       if (a[0] === '!') return;
       const c = ws[a], col = a.replace(/\d/g, ''), row = +a.replace(/\D/g, '');
-      if (a === 'M27' && c.f) { x = zSetCell(x, a, { f: c.f }); return; }
+      if (a === 'M32' && c.f) { x = zSetCell(x, a, { f: c.f }); return; }
       if (c.f || zHasF(x, a)) return;
       if (c.t === 'n' && typeof c.v === 'number') x = zSetCell(x, a, c.v);
-      else if (a === 'A1' || (col === 'A' && row >= 3 && row <= 19) || (col === 'L' && (row === 25 || row === 26))) x = zSetCell(x, a, c.v);
+      else if (a === 'A1' || (col === 'A' && row >= 3 && row <= 19) || (col === 'L' && row >= 25 && row <= 31)) x = zSetCell(x, a, c.v);
     });
     sheets[n] = x;
   });
@@ -14256,6 +14276,9 @@ async function zSablonDoldur(zip, list, y, m, sel) {
     }
   }
   for (let d = 1; d <= 31; d++) o = zSetCell(o, harf(d + 1) + '39', d <= maxD ? { f: "IFERROR('" + d + "'!L20/'" + d + "'!N20,0)" } : null);
+  o = zSetCell(o, 'A20', 'DİĞER HARCAMA'); o = zSetCell(o, 'B20', null);
+  o = zSetCell(o, 'C20', { f: list.map(([d]) => "SUM('" + d + "'!M25:M31)").join('+') });
+  ['A21', 'B21', 'C21'].forEach(a => { o = zSetCell(o, a, null); });
   sheets['ORTALAMA'] = o;
   // LUCA: föy tarihi = seçili gün
   sheets['LUCA'] = zSetCell(sheets['LUCA'], 'B3', Math.round((Date.UTC(y, m - 1, sel) - Date.UTC(1899, 11, 30)) / 864e5));
@@ -14275,7 +14298,7 @@ async function zSablonDoldur(zip, list, y, m, sel) {
 }
 async function zSablonXlsx(list, y, m, sel, fname) {
   if (!window.JSZip) await zLoadJs('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
-  const res = await fetch('kasa-sablon.xlsx?v=2'); if (!res.ok) throw new Error('kasa-sablon.xlsx bulunamadı');
+  const res = await fetch('kasa-sablon.xlsx?v=3'); if (!res.ok) throw new Error('kasa-sablon.xlsx bulunamadı');
   const zip = await window.JSZip.loadAsync(await res.arrayBuffer());
   await zSablonDoldur(zip, list, y, m, sel);
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
