@@ -14185,12 +14185,12 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
   var S = 'https://playerservices.streamtheworld.com/api/livestream-redirect/';
   var liste = [
     ['PowerTürk', 'https://live.powerapp.com.tr/powerturk/abr/playlist.m3u8'],
-    ['Kral Pop', 'https://dygedge.radyotvonline.net/kralpop/playlist.m3u8'],
-    ['Kral FM', 'https://dygmaster.radyotvonline.net/kralfm/playlist.m3u8'],
+    ['Süper FM', S + 'SUPER_FM128AAC.aac'],
+    ['Virgin Radio', S + 'VIRGIN_RADIO128AAC.aac'],
     ['JoyTürk Akustik', S + 'JOYTURK_AKUSTIK128AAC.aac'],
     ['Joy FM', S + 'JOY_FM128AAC.aac'],
     ['Metro FM', S + 'METRO_FM128AAC.aac'],
-    ['Power FM', 'https://listen.powerapp.com.tr/powerfm/abr/playlist.m3u8']
+    ['Süper 2', S + 'SUPER2128AAC.aac']
   ];
   var sira = -1, ses = new Audio(), ac, pano, kutu, durum;
   var el = function (t, css, yazi) { var e = document.createElement(t); if (css) e.style.cssText = css; if (yazi) e.textContent = yazi; return e; };
