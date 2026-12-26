@@ -2923,11 +2923,109 @@ function vardArr_(st){   // Kadir Kara + Mahmut Yıldan + Ahmet Çancı en altta
     return s;});
 }
 window.vardArr_=vardArr_;window.yshRows_=yshRows_;
+// ===== 🗓 Gelecek hafta şift taslağı (sesle doldurulur) =====
+function stCoz(t) {   // "10:00-22:00", "on yirmi iki", "izin" → hücre değeri
+  t = String(t || '').toLocaleLowerCase('tr');
+  if (/(^|\s)(izin|izinli|off)/.test(t)) return 'İZİN';
+  const bir = { 'sıfır': 0, bir: 1, iki: 2, 'üç': 3, 'dört': 4, 'beş': 5, 'altı': 6, yedi: 7, sekiz: 8, dokuz: 9 }, on = { on: 10, yirmi: 20 };
+  const w = t.replace(/(pazartesi|salı|çarşamba|perşembe|cumartesi|cuma|pazar)/g, ' ').split(/[\s,\-–—]+/), k = [];
+  for (let i = 0; i < w.length; i++) {
+    if (w[i] in on) { let n = on[w[i]]; if (bir[w[i + 1]] > 0) n += bir[w[++i]]; k.push(String(n)); }
+    else if (w[i] in bir) k.push(String(bir[w[i]]));
+    else if (w[i] === 'buçuk' && k.length) k[k.length - 1] += ':30';
+    else k.push(w[i]);
+  }
+  const s = [];
+  (k.join(' ').match(/\d{1,2}[:.]\d{2}|\d{3,4}|\d{1,2}/g) || []).forEach(x => {
+    let h, m = 0;
+    if (/[:.]/.test(x)) [h, m] = x.split(/[:.]/).map(Number);
+    else if (x.length > 2) { h = Number(x.slice(0, -2)); m = Number(x.slice(-2)); if (m % 15) { s.push([h, 0], [m, 0]); return; } }
+    else h = Number(x);
+    s.push([h, m]);
+  });
+  if (s.length === 4 && [0, 30].includes(s[1][0]) && [0, 30].includes(s[3][0])) s.splice(0, 4, [s[0][0], s[1][0]], [s[2][0], s[3][0]]);   // "12 00 24 00"
+  if (s.length !== 2 || s[0][0] > 23 || s[1][0] > 24 || s.some(a => a[1] > 59)) return null;
+  if (!s[1][0] && !s[1][1]) s[1][0] = 24;
+  return s.map(a => String(a[0]).padStart(2, '0') + ':' + String(a[1]).padStart(2, '0')).join('-');
+}
+window.shTaslak = () => {
+  if (M !== 'y') return;
+  const iso = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  const bu = [0, 1, 2, 3, 4, 5, 6].map(iso), ileri = [7, 8, 9, 10, 11, 12, 13].map(iso), br = B, anahtar = 'shtaslak_' + br + '_' + ileri[0];
+  const kisi = vardArr_(shiftStaff_()).filter(s => !s.mgr);
+  let T = {}, sec = null, rec = null, mesgul = false;
+  try { T = JSON.parse(localStorage.getItem(anahtar)) || {}; } catch (e) {}
+  const sakla = () => { try { localStorage.setItem(anahtar, JSON.stringify(T)); } catch (e) {} };
+  const el = (t, css, yazi) => { const e = document.createElement(t); e.style.cssText = css || ''; if (yazi) e.textContent = yazi; return e; };
+  const dugme = (yazi, is, renk) => { const b = el('button', 'flex:1;border:0;border-radius:12px;padding:13px 6px;font-weight:800;font-size:14px;color:#fff;background:' + (renk || '#374151'), yazi); b.onclick = is; return b; };
+  const ov = el('div', 'position:fixed;inset:0;z-index:9002;background:#12080b;color:#fff;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px));gap:8px');
+  const orta = el('div', 'flex:1;overflow:auto'), bilgi = el('div', 'font-size:13px;color:#fde68a;min-height:18px', 'Bir kutuya dokun, 🎤 bas ve “10:00 22:00” ya da “izin” de.');
+  const kutular = {};
+  const isaretle = k => { if (sec && kutular[sec]) kutular[sec].style.borderColor = '#4b5563'; sec = k; const e = kutular[k]; if (e) { e.style.borderColor = '#f59e0b'; e.scrollIntoView({ block: 'center' }); } };
+  const yaz = (k, v) => { const [id, i] = k.split('|'); (T[id] = T[id] || ['', '', '', '', '', '', ''])[i] = v; kutular[k].value = v; sakla(); };
+  kisi.forEach(s => {
+    orta.appendChild(el('b', 'display:block;margin:10px 0 4px', nice(s.name)));
+    const g = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px');
+    DAYS.forEach((d, i) => {
+      const k = s.id + '|' + i, l = el('label', 'font-size:11px;color:#9ca3af', VD_SH[i] + ' ' + ileri[i].slice(8) + '.' + ileri[i].slice(5, 7));
+      const inp = el('input', 'display:block;width:100%;box-sizing:border-box;background:#17191f;color:#fff;border:2px solid #4b5563;border-radius:10px;padding:9px;font-size:15px');
+      inp.value = (T[s.id] || [])[i] || ''; inp.onfocus = () => isaretle(k); inp.onchange = () => yaz(k, inp.value.trim());
+      kutular[k] = inp; l.appendChild(inp); g.appendChild(l);
+    });
+    orta.appendChild(g);
+  });
+  const duyulan = m => {
+    const t = m.toLocaleLowerCase('tr'), gun = [['pazartesi', 0], ['salı', 1], ['çarşamba', 2], ['perşembe', 3], ['cumartesi', 5], ['cuma', 4], ['pazar', 6]].find(g => t.indexOf(g[0]) >= 0);
+    if (!sec) return;
+    if (gun) isaretle(sec.split('|')[0] + '|' + gun[1]);
+    const v = stCoz(t);
+    if (!v) { bilgi.textContent = gun ? 'Gün seçildi, saati söyle.' : 'Anlayamadım: “' + m + '”'; return; }
+    yaz(sec, v); bilgi.textContent = '✓ ' + v;
+    const hepsi = Object.keys(kutular), j = hepsi.indexOf(sec); if (hepsi[j + 1]) isaretle(hepsi[j + 1]);
+  };
+  const dur = () => { const r = rec; rec = null; if (r) r.abort(); mik.textContent = '🎤 Sesle yaz'; };
+  const mik = dugme('🎤 Sesle yaz', () => {
+    if (rec) return dur();
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { bilgi.textContent = 'Bu telefonda uygulama içi mikrofon yok. Kutuya dokunup klavyedeki mikrofonu kullan.'; return; }
+    if (!sec) isaretle(Object.keys(kutular)[0]);
+    const r = new SR(); rec = r; r.lang = 'tr-TR'; r.interimResults = false;
+    r.onresult = e => duyulan(e.results[e.results.length - 1][0].transcript);
+    r.onerror = e => { if (e.error !== 'no-speech' && rec === r) { dur(); bilgi.textContent = 'Mikrofon açılamadı (' + e.error + '). Klavyedeki mikrofonu kullanabilirsin.'; } };
+    r.onend = () => { if (rec === r) { try { r.start(); } catch (e) { dur(); } } };
+    r.start(); mik.textContent = '⏹ Dinliyor…';
+  }, '#b91c1c');
+  const kaydet = dugme('💾 Şifti yayınla', async () => {
+    if (mesgul) return;
+    const dolu = kisi.filter(s => (T[s.id] || []).some(Boolean));
+    if (!dolu.length) { bilgi.textContent = 'Taslak boş.'; return; }
+    const kotu = dolu.find(s => T[s.id].some(v => v && !stCoz(v)));
+    if (kotu) { bilgi.textContent = 'Saat hatalı: ' + nice(kotu.name); return; }
+    if (kaydet.textContent !== 'Emin misin? Tekrar bas') { kaydet.textContent = 'Emin misin? Tekrar bas'; bilgi.textContent = dolu.length + ' kişi kaydedilecek. Boş kalan günler izinli sayılır.'; return; }
+    mesgul = true; dur();
+    try {
+      for (let n = 0; n < dolu.length; n++) {
+        const s = dolu[n]; bilgi.textContent = '⏳ Kaydediliyor ' + (n + 1) + '/' + dolu.length;
+        // bu haftanın tarihli kaydı yoksa önce onu sabitle; yoksa gelecek hafta bu haftanın yerine görünür
+        if (s.sh && !bu.some(d => s.shd && d in s.shd)) await gs('setShiftWeek', s.id, bu.map((d, i) => s.sh[i] || ''), bu, '', PIN);
+        await gs('setShiftWeek', s.id, T[s.id].map(v => { const c = v ? stCoz(v) : ''; return c === 'İZİN' ? '' : c; }), ileri, '', PIN);
+      }
+      bilgi.textContent = '✅ Gelecek haftanın şifti yayınlandı.'; load();
+    } catch (e) { bilgi.textContent = 'Kaydedilemedi: ' + (e.message || e); }
+    mesgul = false; kaydet.textContent = '💾 Şifti yayınla';
+  }, '#047857');
+  ov.appendChild(el('b', 'font-size:18px', '🗓 Gelecek hafta şift · ' + BR[br]));
+  ov.appendChild(orta); ov.appendChild(bilgi);
+  const alt = el('div', 'display:flex;gap:6px'); alt.appendChild(mik); alt.appendChild(kaydet);
+  alt.appendChild(dugme('Kapat', () => { if (mesgul) return; dur(); ov.remove(); })); ov.appendChild(alt);
+  document.body.appendChild(ov);
+};
+
 function vardHtml(){
   const td=(new Date().getDay()+6)%7,me=getMe();let st=shiftStaff_();
   st=vardArr_(st.concat(yshRows_(st)));
-  if(!st.some(s=>s.sh))return '<p class="sub" style="padding:10px">Bu şube için vardiya henüz yüklenmedi.</p>';
-  const wn=window.weekNote?window.weekNote():'';
+  if(!st.some(s=>s.sh))return (M=='y'?'<button class="a ed" style="width:100%;margin:6px 0;padding:11px" onclick="shTaslak()">🗓 Gelecek hafta şift taslağı 🎤</button>':'')+'<p class="sub" style="padding:10px">Bu şube için vardiya henüz yüklenmedi.</p>';
+  const wn=(M=='y'?'<button class="a ed" style="width:100%;margin:6px 0;padding:11px" onclick="shTaslak()">🗓 Gelecek hafta şift taslağı 🎤</button>':'')+(window.weekNote?window.weekNote():'');
   st.sort((a,b)=>((a.ord||1e9)-(b.ord||1e9))||a.name.localeCompare(b.name,'tr'));
   const sk=s=>String(s.sec||'').toLocaleUpperCase('tr').replace(/İ/g,'I').trim(),so=[];st.forEach(s=>{const k=sk(s);if(so.indexOf(k)<0)so.push(k);});
   st.sort((a,b)=>so.indexOf(sk(a))-so.indexOf(sk(b)));let ps='';   // yeni eklenenler de kendi departmanının altına girer
