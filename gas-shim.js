@@ -2952,7 +2952,11 @@ window.shTaslak = () => {
   if (M !== 'y') return;
   const iso = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
   const bu = [0, 1, 2, 3, 4, 5, 6].map(iso), ileri = [7, 8, 9, 10, 11, 12, 13].map(iso), br = B, anahtar = 'shtaslak_' + br + '_' + ileri[0];
-  const kisi = vardArr_(shiftStaff_()).filter(s => !s.mgr);
+  const bolum = s => String(s.sec || 'DİĞER').toLocaleUpperCase('tr').trim();
+  const kisi = vardArr_(shiftStaff_()).filter(s => !s.mgr).sort((a, b) => (a.ord || 1e9) - (b.ord || 1e9) || a.name.localeCompare(b.name, 'tr'));
+  const bolumler = [...new Set(kisi.map(bolum))].sort((a, b) => (a === 'DİĞER') - (b === 'DİĞER'));
+  kisi.sort((a, b) => bolumler.indexOf(bolum(a)) - bolumler.indexOf(bolum(b)));
+  let onceki = null;
   let T = {}, sec = null, rec = null, mesgul = false;
   try { T = JSON.parse(localStorage.getItem(anahtar)) || {}; } catch (e) {}
   const sakla = () => { try { localStorage.setItem(anahtar, JSON.stringify(T)); } catch (e) {} };
@@ -2964,6 +2968,7 @@ window.shTaslak = () => {
   const isaretle = k => { if (sec && kutular[sec]) kutular[sec].style.borderColor = '#4b5563'; sec = k; const e = kutular[k]; if (e) { e.style.borderColor = '#f59e0b'; e.scrollIntoView({ block: 'center' }); } };
   const yaz = (k, v) => { const [id, i] = k.split('|'); (T[id] = T[id] || ['', '', '', '', '', '', ''])[i] = v; kutular[k].value = v; sakla(); };
   kisi.forEach(s => {
+    if (bolum(s) !== onceki) { onceki = bolum(s); orta.appendChild(el('div', 'margin:14px 0 2px;padding:9px 12px;border-radius:10px;background:#a63232;font-weight:800', onceki)); }
     orta.appendChild(el('b', 'display:block;margin:10px 0 4px', nice(s.name)));
     const g = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px');
     DAYS.forEach((d, i) => {
@@ -2974,13 +2979,41 @@ window.shTaslak = () => {
     });
     orta.appendChild(g);
   });
+  let onay = 0, sonYazilan = null;
+  const temizle = () => { if (!sec) { bilgi.textContent = 'Önce bir kutuya dokun.'; return; } if (!kutular[sec].value && sonYazilan) isaretle(sonYazilan); sonYazilan = null; yaz(sec, ''); bilgi.textContent = '✓ Kutu temizlendi'; };
+  const tumTemizle = () => {
+    if (Date.now() - onay > 8000) { onay = Date.now(); bilgi.textContent = 'Tüm taslak silinsin mi? Bir kez daha “tümünü temizle” de ya da bas.'; return; }
+    onay = 0; T = {}; Object.values(kutular).forEach(e => { e.value = ''; }); sakla(); bilgi.textContent = '✓ Tüm taslak temizlendi';
+  };
+  const excel = async () => {
+    try {
+      const EJ = await loadExcelJS(), wb = new EJ.Workbook(), ws = wb.addWorksheet('ŞİFT', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+      const ince = { style: 'thin' }, bicim = (row, renk, kalin) => { for (let c = 1; c <= 8; c++) { const h = row.getCell(c); h.border = { top: ince, left: ince, bottom: ince, right: ince }; h.alignment = { horizontal: c > 1 ? 'center' : 'left', vertical: 'middle', wrapText: true }; h.font = { bold: kalin, color: { argb: renk ? 'FFFFFFFF' : 'FF000000' } }; if (renk) h.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: renk } }; } };
+      ws.columns = [28, 15, 15, 15, 15, 15, 15, 15].map(w => ({ width: w }));
+      bicim(ws.addRow([BR[br] + ' ŞİFT'].concat(DAYS.map((d, i) => d + '\n' + ileri[i].slice(8) + '.' + ileri[i].slice(5, 7)))), 'FF1F2937', true);
+      ws.lastRow.height = 34;
+      let son = null;
+      kisi.forEach(s => {
+        if (bolum(s) !== son) { son = bolum(s); bicim(ws.addRow([son]), 'FFA63232', true); ws.mergeCells(ws.rowCount, 1, ws.rowCount, 8); }
+        bicim(ws.addRow([nice(s.name)].concat([0, 1, 2, 3, 4, 5, 6].map(i => (T[s.id] || [])[i] || ''))));
+      });
+      const l = document.createElement('a');
+      l.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      l.download = 'SIFT_' + BR[br].replace(/\s+/g, '_') + '_' + ileri[0] + '.xlsx'; document.body.appendChild(l); l.click();
+      setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000);
+      bilgi.textContent = '✓ Excel indirildi';
+    } catch (e) { bilgi.textContent = 'Excel hata: ' + (e.message || e); }
+  };
   const duyulan = m => {
-    const t = m.toLocaleLowerCase('tr'), gun = [['pazartesi', 0], ['salı', 1], ['çarşamba', 2], ['perşembe', 3], ['cumartesi', 5], ['cuma', 4], ['pazar', 6]].find(g => t.indexOf(g[0]) >= 0);
+    const t = m.toLocaleLowerCase('tr');
+    if (/(tümünü|tümü|hepsini) ?(temizle|sil)/.test(t)) return tumTemizle();
+    if (/(^|\s)(temizle|sil)($|\s|\.)/.test(t)) return temizle();
+    const gun = [['pazartesi', 0], ['salı', 1], ['çarşamba', 2], ['perşembe', 3], ['cumartesi', 5], ['cuma', 4], ['pazar', 6]].find(g => t.indexOf(g[0]) >= 0);
     if (!sec) return;
     if (gun) isaretle(sec.split('|')[0] + '|' + gun[1]);
     const v = stCoz(t);
     if (!v) { bilgi.textContent = gun ? 'Gün seçildi, saati söyle.' : 'Anlayamadım: “' + m + '”'; return; }
-    yaz(sec, v); bilgi.textContent = '✓ ' + v;
+    yaz(sec, v); sonYazilan = sec; bilgi.textContent = '✓ ' + v;
     const hepsi = Object.keys(kutular), j = hepsi.indexOf(sec); if (hepsi[j + 1]) isaretle(hepsi[j + 1]);
   };
   const dur = () => { const r = rec; rec = null; if (r) r.abort(); mik.textContent = '🎤 Sesle yaz'; };
@@ -3016,6 +3049,7 @@ window.shTaslak = () => {
   }, '#047857');
   ov.appendChild(el('b', 'font-size:18px', '🗓 Gelecek hafta şift · ' + BR[br]));
   ov.appendChild(orta); ov.appendChild(bilgi);
+  const ust = el('div', 'display:flex;gap:6px'); ust.appendChild(dugme('Temizle', temizle)); ust.appendChild(dugme('Tümünü temizle', tumTemizle)); ust.appendChild(dugme('⬇ Excel indir', excel, '#1d4ed8')); ov.appendChild(ust);
   const alt = el('div', 'display:flex;gap:6px'); alt.appendChild(mik); alt.appendChild(kaydet);
   alt.appendChild(dugme('Kapat', () => { if (mesgul) return; dur(); ov.remove(); })); ov.appendChild(alt);
   document.body.appendChild(ov);
