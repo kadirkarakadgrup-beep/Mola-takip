@@ -2948,12 +2948,46 @@ function stCoz(t) {   // "10:00-22:00", "on yirmi iki", "izin" → hücre değer
   if (!s[1][0] && !s[1][1]) s[1][0] = 24;
   return s.map(a => String(a[0]).padStart(2, '0') + ':' + String(a[1]).padStart(2, '0')).join('-');
 }
+function shExcelYap(EJ, baslik, gunler, kisiler) {   // kisiler: {ad, bolum, h:[7 hücre]}; İzmir Optimum şift föyü düzeni
+  const wb = new EJ.Workbook(), ws = wb.addWorksheet('SERVİS ŞİFT', { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.2, right: 0.2, top: 0.2, bottom: 0.2, header: 0, footer: 0 } } });
+  [36.6, 17.9, 11, 14.6, 10.9, 15.9, 10.7, 17.4, 10.9, 16.9, 10.3, 17.9, 8.7, 17.7, 8.7, 22, 4, 4, 4, 4, 4, 4, 14].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  for (let c = 17; c <= 22; c++) ws.getColumn(c).hidden = true;
+  const S = 'ABCDEFGHIJKLMNOPQRSTUVW', ince = { style: 'thin' };
+  const koy = (a, v, f, dolgu) => { const h = ws.getCell(a); h.value = v; h.font = f; h.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; h.border = { top: ince, left: ince, bottom: ince, right: ince }; if (dolgu) h.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: dolgu } }; return h; };
+  const kalin = { name: 'Arial Black', size: 10, bold: true }, ad = { name: 'Arial Black', size: 11, bold: true }, saat = { name: 'Arial Tur', size: 12, bold: true }, mavi = { name: 'Arial Tur', size: 10, bold: true, color: { argb: 'FF0432FF' } };
+  const cift = (r, i, v, f) => { const a = S[1 + i * 2] + r, b = S[2 + i * 2] + r; koy(a, v, f); koy(b, null, f); ws.mergeCells(a + ':' + b); return ws.getCell(a); };
+  const tarih = g => new Date(Date.UTC(+g.slice(0, 4), +g.slice(5, 7) - 1, +g.slice(8, 10))), gunAd = ['PAZARTESİ', 'SALI', 'ÇARŞAMBA', 'PERŞEMBE', 'CUMA', 'CUMARTESİ', 'PAZAR'];
+  const kisa = g => +g.slice(8, 10) + '/' + g.slice(5, 7);
+  koy('A1', 'TARİH', kalin); koy('A2', kisa(gunler[0]) + '-' + kisa(gunler[6]) + '/' + gunler[6].slice(0, 4), { name: 'Arial Black', size: 14, bold: true });
+  gunler.forEach((g, i) => { cift(1, i, tarih(g), kalin).numFmt = 'dd.mm.yyyy'; cift(2, i, gunAd[i], mavi); });
+  koy('P2', 'ÇALIŞMA SAATİ', kalin); koy('W2', 'BORÇ SAAT', kalin);
+  ws.getRow(1).height = 24; ws.getRow(2).height = 30;
+  const grup = b => /BAR/.test(b) ? 'BAR' : /RUNNER/.test(b) ? 'RUNNER' : /TEMİZ/.test(b) ? 'TEMİZLİK' : /HOST/.test(b) ? 'HOSTES' : /YÖNET|MÜDÜR/.test(b) ? 'YÖNETİM' : /SERV|GARSON|SALON|DİĞER/.test(b) ? '' : b;
+  const sira = ['', 'BAR', 'RUNNER', 'TEMİZLİK', 'HOSTES', 'YÖNETİM'], yer = g => { const i = sira.indexOf(g); return i < 0 ? 4.5 : i; };
+  const renk = s => s === 0 ? 'FFFF0000' : s < 10 ? 'FFFFFF00' : s < 11 ? 'FFFFC000' : s < 14 ? 'FF00FFFF' : s < 16 ? 'FF92D050' : 'FF00B050';
+  let r = 3, son = '';
+  kisiler.map(k => Object.assign({ g: grup(k.bolum) }, k)).sort((a, b) => yer(a.g) - yer(b.g) || a.g.localeCompare(b.g, 'tr')).forEach(k => {
+    if (k.g !== son) { son = k.g; koy('A' + r, son, { name: 'Arial Tur', size: 11, bold: true }, 'FFFFFF00'); gunAd.forEach((g, i) => cift(r, i, g, mavi)); ws.getRow(r).height = 30; r++; }
+    koy('A' + r, k.ad, ad);
+    let toplam = 0;
+    k.h.forEach((v, i) => {
+      const m = String(v || '').match(/^(\d\d):(\d\d)-(\d\d):(\d\d)$/), bas = m ? +m[1] + m[2] / 60 : 0, bit = m ? +m[3] + m[4] / 60 : 0;
+      toplam += bit - bas;
+      koy(S[1 + i * 2] + r, bas, saat, renk(bas)); koy(S[2 + i * 2] + r, bit, saat);
+    });
+    const f = [0, 1, 2, 3, 4, 5, 6].map(i => '(' + S[2 + i * 2] + r + '-' + S[1 + i * 2] + r + ')').join('+');
+    koy('P' + r, { formula: f, result: toplam }, saat); koy('W' + r, { formula: 'P' + r + '-54', result: toplam - 54 }, saat);
+    ws.getRow(r).height = 30; r++;
+    if (!k.g) { koy('A' + r, null, ad); ws.mergeCells('A' + (r - 1) + ':A' + r); gunAd.forEach((g, i) => cift(r, i, null, saat)); ws.getRow(r).height = 30; r++; }   // görev kodu satırı (T1, S2…)
+  });
+  return wb;
+}
 window.shTaslak = () => {
   if (M !== 'y') return;
   const iso = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
   const bu = [0, 1, 2, 3, 4, 5, 6].map(iso), ileri = [7, 8, 9, 10, 11, 12, 13].map(iso), br = B, anahtar = 'shtaslak_' + br + '_' + ileri[0];
-  const bolum = s => String(s.sec || 'DİĞER').toLocaleUpperCase('tr').trim();
-  const kisi = vardArr_(shiftStaff_()).filter(s => !s.mgr).sort((a, b) => (a.ord || 1e9) - (b.ord || 1e9) || a.name.localeCompare(b.name, 'tr'));
+  const bolum = s => s.mgr ? 'YÖNETİM' : String(s.sec || 'DİĞER').toLocaleUpperCase('tr').trim();
+  const kisi = vardArr_(shiftStaff_()).sort((a, b) => (a.ord || 1e9) - (b.ord || 1e9) || a.name.localeCompare(b.name, 'tr'));
   const bolumler = [...new Set(kisi.map(bolum))].sort((a, b) => (a === 'DİĞER') - (b === 'DİĞER'));
   kisi.sort((a, b) => bolumler.indexOf(bolum(a)) - bolumler.indexOf(bolum(b)));
   let onceki = null;
@@ -2987,16 +3021,7 @@ window.shTaslak = () => {
   };
   const excel = async () => {
     try {
-      const EJ = await loadExcelJS(), wb = new EJ.Workbook(), ws = wb.addWorksheet('ŞİFT', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-      const ince = { style: 'thin' }, bicim = (row, renk, kalin) => { for (let c = 1; c <= 8; c++) { const h = row.getCell(c); h.border = { top: ince, left: ince, bottom: ince, right: ince }; h.alignment = { horizontal: c > 1 ? 'center' : 'left', vertical: 'middle', wrapText: true }; h.font = { bold: kalin, color: { argb: renk ? 'FFFFFFFF' : 'FF000000' } }; if (renk) h.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: renk } }; } };
-      ws.columns = [28, 15, 15, 15, 15, 15, 15, 15].map(w => ({ width: w }));
-      bicim(ws.addRow([BR[br] + ' ŞİFT'].concat(DAYS.map((d, i) => d + '\n' + ileri[i].slice(8) + '.' + ileri[i].slice(5, 7)))), 'FF1F2937', true);
-      ws.lastRow.height = 34;
-      let son = null;
-      kisi.forEach(s => {
-        if (bolum(s) !== son) { son = bolum(s); bicim(ws.addRow([son]), 'FFA63232', true); ws.mergeCells(ws.rowCount, 1, ws.rowCount, 8); }
-        bicim(ws.addRow([nice(s.name)].concat([0, 1, 2, 3, 4, 5, 6].map(i => (T[s.id] || [])[i] || ''))));
-      });
+      const wb = shExcelYap(await loadExcelJS(), BR[br], ileri, kisi.map(k => ({ ad: String(k.name).toLocaleUpperCase('tr'), bolum: bolum(k), h: [0, 1, 2, 3, 4, 5, 6].map(i => { const v = (T[k.id] || [])[i]; return v ? stCoz(v) || '' : ''; }) })));
       const l = document.createElement('a');
       l.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       l.download = 'SIFT_' + BR[br].replace(/\s+/g, '_') + '_' + ileri[0] + '.xlsx'; document.body.appendChild(l); l.click();
