@@ -14688,3 +14688,15 @@ function zRaporSheet(wb, days) {
   st.textContent = 'html' + ':root'.repeat(17) + ' body #lgn .lgcard.lgmuh i{background:url("data:image/svg+xml,' + encodeURIComponent(ic) + '") center/cover!important}';
   document.head.appendChild(st);
 })();
+
+// ===== İnternetsiz açılış (sw.js) ve uyarı şeridi =====
+(function () {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  var b = document.createElement('div');
+  b.textContent = 'İnternet yok · cihazdaki kayıtlı veriler gösteriliyor';
+  b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#b45309;color:#fff;font:700 13px system-ui;text-align:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));pointer-events:none';
+  var ciz = function () { b.style.display = navigator.onLine ? 'none' : 'block'; };
+  var kur = function () { document.body.appendChild(b); ciz(); };
+  window.addEventListener('online', ciz); window.addEventListener('offline', ciz);
+  if (document.body) kur(); else document.addEventListener('DOMContentLoaded', kur);
+})();
