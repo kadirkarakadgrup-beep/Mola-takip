@@ -343,11 +343,19 @@ async function waSend_(text) {
 }
 
 // ---------- WhatsApp GRUBU (Green API; fotoğraflı) ----------
+const waClean_ = v => {
+  const url = x => { x = String(x || '').trim().replace(/\/+$/, '').slice(0, 80); if (x && !/^https:\/\/[\w.-]+$/.test(x)) throw new Error('Adres https://… biçiminde olmalı'); return x; };
+  return { id: String(v.id || '').replace(/[^\d]/g, '').slice(0, 20), tok: String(v.tok || '').trim().slice(0, 100), host: url(v.host), media: url(v.media) };
+};
 const gaUrl_ = (c, m) => String((m === 'sendFileByUpload' && c.gMedia) ? c.gMedia : (c.gHost || 'https://api.green-api.com')).replace(/\/+$/, '') + '/waInstance' + encodeURIComponent(c.gId) + '/' + m + '/' + encodeURIComponent(c.gTok);
 const b64Blob_ = (b64, type) => { const bin = atob(String(b64).replace(/^data:[^,]*,/, '')), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: type || 'image/jpeg' }); };
 // Şubeye göre Green API numarası: Mavi Bahçe için ayrı instance tanımlıysa (gMv) Mavi Bahçe mesajları onunla gider, yoksa ortak (Optimum) numara kullanılır
-async function gaCfg_(branch) {
+async function gaCfg_(branch, sec) {
   const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {};
+  if (sec) {   // bölümün kendi numarası kayıtlıysa o kullanılır
+    const w = await col('cfg').doc('wa_sec').get(), o = w.exists && (w.data()[sec] || {})[branch || 'opt'];
+    if (o && o.id && o.tok) return Object.assign({}, c, { gId: o.id, gTok: o.tok, gHost: o.host || '', gMedia: o.media || '' });
+  }
   if (branch === 'mavi' && c.gMv && c.gMv.id && c.gMv.tok) return Object.assign({}, c, { gId: c.gMv.id, gTok: c.gMv.tok, gHost: c.gMv.host || '', gMedia: c.gMv.media || '' });
   return c;
 }
@@ -377,7 +385,7 @@ async function combineImgs_(imgs, stamp) {   // birden çok fotoğrafı (+ üstt
 }
 const fatChat_ = (c, branch) => { const b = c.gFatB || {}; return (b.opt || b.mavi) ? (b[branch] || '') : (c.gChat || ''); };   // şubenin fatura grubu (şube grupları hiç girilmediyse eski tek grup)
 async function waGroupSend_(imgs, caption, stamp, branch) {
-  const c0 = await gaCfg_(branch), gid = fatChat_(c0, branch), c = Object.assign({}, c0, { gChat: gid });
+  const c0 = await gaCfg_(branch, 'fatura'), gid = fatChat_(c0, branch), c = Object.assign({}, c0, { gChat: gid });
   if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Grup ayarlı değil' };
   let list = imgs; try { const one = await combineImgs_(imgs, stamp); if (one) list = [one]; } catch (e) {}   // olmazsa ayrı ayrı gider
   let res = { ok: true };
@@ -387,8 +395,8 @@ async function waGroupSend_(imgs, caption, stamp, branch) {
   }
   return res;
 }
-async function waGroupText_(chatId, text, branch) {
-  const c = await gaCfg_(branch); if (!c.gId || !c.gTok || !chatId) return { ok: false, err: 'Grup ayarlı değil' };
+async function waGroupText_(chatId, text, branch, sec, direct) {
+  const c = direct || await gaCfg_(branch, sec); if (!c.gId || !c.gTok || !chatId) return { ok: false, err: 'Grup ayarlı değil' };
   const url = gaUrl_(Object.assign({}, c, { gMedia: '' }), 'sendMessage'), body = JSON.stringify({ chatId: chatId, message: text });
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, err: 'İnternet yok' };
   try {
@@ -408,13 +416,13 @@ async function molaWaTick_() {
     const now = Date.now(), due = a => a && !a.paused && !a.waSent && now >= end_(a) && now - end_(a) < 15 * 60000;
     const list = (await allStaff_()).filter(x => x.phone && !x.off && due(x.active));
     if (!list.length) return;
-    const on = await col('cfg').doc('molawa').get(), c = await gaCfg_();
-    if (!on.exists || !on.data().on || ((!c.gId || !c.gTok) && !(c.gMv && c.gMv.id))) return;
+    const on = await col('cfg').doc('molawa').get();
+    if (!on.exists || !on.data().on) return;
     for (const x of list) {
       let mine = false;
       await upd_(x.id, s => { mine = false; if (due(s.active)) { s.active.waSent = true; mine = true; } });   // iki cihaz aynı mesajı atmasın
       const no = phone_(x.phone).replace(/\D/g, '');
-      if (mine && no.length >= 11) await waGroupText_(no + '@c.us', '☕ ' + String(x.name || '').split(' ')[0] + ', molan bitti. Lütfen görevine dön ve uygulamadan “Molayı Bitir”e bas.', x.branch);
+      if (mine && no.length >= 11) await waGroupText_(no + '@c.us', '☕ ' + String(x.name || '').split(' ')[0] + ', molan bitti. Lütfen görevine dön ve uygulamadan “Molayı Bitir”e bas.', x.branch, 'mola');
     }
   } catch (e) {} finally { molaBusy_ = false; }
 }
@@ -430,15 +438,15 @@ const zM3_ = (b, m, s) => {
 const zMerge_ = (d, cur) => { if (!d || !d.base) return d; const o = Object.assign({}, d); ['main', 'extra', 'yemek', 'kdv', 'zno', 'bk'].forEach(k => { o[k] = zM3_(d.base[k], d[k], cur[k]) || {}; }); return o; };
 
 async function waWcSend_(text, branch) {
-  const c = await gaCfg_(branch), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
+  const c = await gaCfg_(branch, 'tuvalet'), gid = (c.gWcB && c.gWcB[branch]) || (branch === 'opt' ? c.gWc : '');
   if (!c.gWcOn || !gid || !c.gId || !c.gTok) return { ok: false, err: 'Tuvalet grubu ayarlı değil' };
-  return await waGroupText_(gid, text, branch);
+  return await waGroupText_(gid, text, branch, 'tuvalet');
 }
 const waWcB_ = (b, t) => waWcSend_(t, b);
 async function waRezSend_(text, branch) {
-  const c = await gaCfg_(branch), gid = (c.gRezB && c.gRezB[branch]) || '';
+  const c = await gaCfg_(branch, 'rezerve'), gid = (c.gRezB && c.gRezB[branch]) || '';
   if (!c.gRezOn || !gid || !c.gId || !c.gTok) return { ok: false, off: true, err: 'Rezerve grubu ayarlı değil' };
-  return await waGroupText_(gid, text, branch);
+  return await waGroupText_(gid, text, branch, 'rezerve');
 }
 // ===== 🚫 86 listesi → WhatsApp grubu (Green API): yeni biten ürün = tek mesaj · geri gelen = "aktif" mesajı · sabah 08–10 arası uygulama açılınca tüm liste =====
 const E86CAT_ = { bar: ['🍸', 'Bar 86'], mutfak: ['🍳', 'Mutfak 86'] };
@@ -447,7 +455,7 @@ async function e86Cfg_() { const d = await col('cfg').doc('e86_wa').get(); retur
 async function e86Send_(branch, text) {
   const c = await e86Cfg_(), gid = (c.groups && c.groups[branch]) || '';
   if (!c.on || !gid) return { ok: false, off: true, err: '86 WhatsApp grubu ayarlı değil' };
-  return await waGroupText_(gid, text, branch);
+  return await waGroupText_(gid, text, branch, 'e86');
 }
 function e86Day_() { try { return new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'Europe/Istanbul' }); } catch (e) { return ''; } }
 function e86Msg_(branch, list) {
@@ -671,6 +679,51 @@ const API = {
     if (!Array.isArray(L)) throw new Error('Green API: ' + ((L && (L.message || L.error)) || 'yanıt anlaşılamadı'));
     return L.filter(x => x && /@g\.us$/.test(String(x.id || ''))).slice(0, 60).map(x => ({ id: x.id, name: String(x.name || x.id).slice(0, 60) }));
   },
+  async waSecGet(pin, sec, br) {
+    own_(pin); br = br === 'mavi' ? 'mavi' : 'opt';
+    const get = async n => { const d = await col('cfg').doc(n).get(); return d.exists ? d.data() : {}; };
+    const c = await gaCfg_(br, sec), r = { id: c.gId || '', tok: c.gTok || '', host: c.gHost || '', media: c.gMedia || '', group: '', on: false };
+    if (sec === 'fatura') { r.group = fatChat_(c, br); r.on = !!c.gOn; }
+    else if (sec === 'tuvalet') { r.group = (c.gWcB || {})[br] || (br === 'opt' ? c.gWc || '' : ''); r.on = !!c.gWcOn; }
+    else if (sec === 'rezerve') { r.group = (c.gRezB || {})[br] || ''; r.on = !!c.gRezOn; }
+    else if (sec === 'posta') { r.group = (c.gPosB || {})[br] || ''; r.on = !!c.gPosOn; }
+    else if (sec === 'e86') { const e = await get('e86_wa'); r.group = (e.groups || {})[br] || ''; r.on = !!e.on; }
+    else if (sec === 'mola') r.on = !!(await get('molawa')).on;
+    else if (sec === 'rapor') { const k = await get('rapor_wa'); r.group = (k.g || {})[br] || ''; r.on = k.auto !== false; }
+    else if (sec === 'tebrik') r.group = ((await get('tebrik_wa')).g || {})[br] || '';
+    return r;
+  },
+  async waSecSave(pin, sec, br, v) {
+    own_(pin); br = br === 'mavi' ? 'mavi' : 'opt';
+    const o = waClean_(v), g = String(v.group || '').trim(), on = !!v.on;
+    if (g && !/^[\d-]+@g\.us$/.test(g)) throw new Error('Grup kimliği 1203…@g.us biçiminde olmalı');
+    if (!!o.id !== !!o.tok) throw new Error('Instance no ve token birlikte yazılmalı');
+    await col('cfg').doc('wa_sec').set({ [sec]: { [br]: o } }, { merge: true });
+    const put = (n, x) => col('cfg').doc(n).set(x, { merge: true });
+    const F = { fatura: ['gFatB', 'gOn'], tuvalet: ['gWcB', 'gWcOn'], rezerve: ['gRezB', 'gRezOn'], posta: ['gPosB', 'gPosOn'] }[sec];
+    if (F) {
+      const d = await col('cfg').doc('fatura_wa').get(), c = d.exists ? d.data() : {}, x = { [F[0]]: { [br]: g }, [F[1]]: on };
+      // eski tek grup alanı varsa iki şubeye taşınır ki diğer şube bozulmasın
+      if (sec === 'fatura' && c.gChat) { const f = c.gFatB || {}; x.gFatB = (f.opt || f.mavi) ? { [br]: g } : Object.assign({ opt: c.gChat, mavi: c.gChat }, { [br]: g }); x.gChat = ''; }
+      if (sec === 'tuvalet' && c.gWc) { x.gWcB = Object.assign({ opt: (c.gWcB || {}).opt || c.gWc }, { [br]: g }); x.gWc = ''; }
+      await put('fatura_wa', x);
+    } else if (sec === 'e86') await put('e86_wa', { on: on, groups: { [br]: g } });
+    else if (sec === 'mola') await put('molawa', { on: on, t: Date.now() });
+    else if (sec === 'rapor') await put('rapor_wa', { g: { [br]: g }, auto: on });
+    else if (sec === 'tebrik') await put('tebrik_wa', { g: { [br]: g } });
+    return 'ok';
+  },
+  async waSecTest(pin, sec, br, v, to) {   // yalnız bu bölümün ekrandaki bilgileriyle tek mesaj
+    own_(pin); const o = waClean_(v);
+    if (!o.id || !o.tok) throw new Error('Instance no ve token yaz');
+    let chat = String(v.group || '').trim();
+    if (sec === 'mola') { const no = phone_(to).replace(/\D/g, ''); if (no.length < 11) throw new Error('Test numarasını yaz (ör. 0532 111 22 33)'); chat = no + '@c.us'; }
+    if (!chat) throw new Error('Önce grup seç');
+    const names = { fatura: 'Fatura', tuvalet: 'Tuvalet kontrol', rezerve: 'Rezerve', posta: 'Posta', e86: 'Biten ürün', mola: 'Mola', rapor: 'Rapor', tebrik: 'Tebrik' };
+    const w = await waGroupText_(chat, '✅ Test: ' + names[sec] + ' · ' + (br === 'mavi' ? 'Mavi Bahçe' : 'Optimum'), br, sec, { gId: o.id, gTok: o.tok, gHost: o.host });
+    if (!w.ok) throw new Error(w.err);
+    return w.unknown ? 'İstek gitti, WhatsApp’tan kontrol et.' : 'Gönderildi ✅';
+  },
   async getMolaWa() { const d = await col('cfg').doc('molawa').get(); return !!(d.exists && d.data().on); },
   async setMolaWa(on, pin) {
     own_(pin);
@@ -728,8 +781,8 @@ const API = {
   async tebrikGrup(branch) { const d = await col('cfg').doc('tebrik_wa').get(); return ((d.exists && d.data().g) || {})[branch] || ''; },
   async tebrikGrupSet(branch, gid, pin) { own_(pin); if (!/^[\d-]+@g\.us$/.test(String(gid))) throw new Error('Grup seçilmedi'); await col('cfg').doc('tebrik_wa').set({ g: { [branch === 'mavi' ? 'mavi' : 'opt']: gid } }, { merge: true }); return 'ok'; },
   async tebrikSend(branch, blob, caption) {
-    const gid = await this.tebrikGrup(branch), c = Object.assign({}, await gaCfg_(branch), { gChat: gid });
-    if (!c.gOn || !c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Tebrik grubu ayarlı değil' };
+    const gid = await this.tebrikGrup(branch), c = Object.assign({}, await gaCfg_(branch, 'tebrik'), { gChat: gid });
+    if (!c.gId || !c.gTok || !c.gChat) return { ok: false, err: 'Tebrik grubu ayarlı değil' };
     return await waGroupFile_(c, blob, 'tebrik.jpg', caption);
   },
   async yorumPending(branch) { branch = String(branch || 'opt'); const d = await col('cfg').doc('yorum_pending_' + branch).get(); const data = d.exists ? d.data() : {}; const items = data.items || []; const st = await allStaff_(branch); const nm = {}; st.forEach(s => nm[s.id] = s.name); return items.map(x => Object.assign({}, x, { name: nm[x.target || x.me] || x.target || x.me, by: x.target ? (nm[x.me] || '') : '' })).sort((a, b) => b.t - a.t); },
@@ -2734,7 +2787,8 @@ window.lucaXls = async () => {
     XLSX.writeFile(wb, 'Luca_Masraf_' + (B === 'mavi' ? 'MVB' : 'OPT') + '_' + LU.ym + '.xlsx');
   } catch (e) { msg(emsg(e)); }
 };
-window.tebrikGrupSec=async()=>{try{
+window.tebrikGrupSec=async()=>{window.faturaWaUI('tebrik');};
+window.tebrikGrupSecEski=async()=>{try{
   const br=B,L=await gs('faturaWaGroups',PIN,'','','',br==='mavi'?'mavi':''),cur=await gs('tebrikGrup',br);
   if(!L.length){msg('WhatsApp grubu bulunamadı');return;}
   ask('🎉 Tebrikler hangi gruba gitsin? · '+BR[br],[{label:'WhatsApp grubu',type:'select',opts:L.map(g=>[g.id,g.name]),val:cur||L[0].id}],async v=>{try{await gs('tebrikGrupSet',br,(v&&v[0])||cur||L[0].id,PIN);msg('Kaydedildi ✅');}catch(e){msg(emsg(e));}},'Kaydet');
@@ -8254,7 +8308,7 @@ window.postaShare = async function () {
 };
 window.postaGroupSend = async function (dates, auto) {      // postaları WhatsApp grubuna görsel olarak gönderir (Green API)
   try {
-    const c = await gaCfg_(B), gid = (c.gPosB && c.gPosB[B]) || '';
+    const c = await gaCfg_(B, 'posta'), gid = (c.gPosB && c.gPosB[B]) || '';
     if (!c.gPosOn || !gid || !c.gId || !c.gTok) return { ok: false, off: true, sent: 0 };
     let hs = {}; try { const dd = await col('cfg').doc('posta_sent_' + B).get(); hs = dd.exists ? dd.data() : {}; } catch (e) {}
     const pl = (await gs('getPostaList', B)) || []; let sent = 0, skip = 0, err = '';
@@ -8279,7 +8333,7 @@ window.postaGrpSched = d => { clearTimeout(postaGT); postaGT = setTimeout(() => 
 window.postaGroupNow = async function () {
   pgMsg('⏳ Gruba gönderiliyor…');
   const r = await window.postaGroupSend([PD], false);
-  pgMsg(r.off ? '⚠ Posta grubu ayarlı değil (Fatura › Otomatik WhatsApp › Posta grupları)' : r.ok ? '✓ Gruba gönderildi' : '⚠ ' + (r.err || (r.sent ? '' : 'Gönderilecek posta yok')));
+  pgMsg(r.off ? '⚠ Posta grubu ayarlı değil (Postalar › Posta WhatsApp ayarı)' : r.ok ? '✓ Gruba gönderildi' : '⚠ ' + (r.err || (r.sent ? '' : 'Gönderilecek posta yok')));
 };
 // ---- 🌅 Her sabah 08:00: o günün postası gruba (08:00'den sonra uygulamayı açan İLK cihaz gönderir; çift gönderimi Firestore kilidi önler) ----
 const pmKey = () => 'pm_' + B;
@@ -8293,7 +8347,7 @@ const postaMorning = async () => {
     if (st.d === today && ((st.n || 0) >= 4 || Date.now() - (st.t || 0) < 20 * 60000)) return;   // en fazla günde 4 deneme, 20 dk arayla
     st = { d: today, n: st.d === today ? (st.n || 0) + 1 : 1, t: Date.now(), done: '' };
     const save = () => { try { localStorage.setItem(pmKey(), JSON.stringify(st)); } catch (e) {} }; save();
-    const c = await gaCfg_(B), gid = (c.gPosB && c.gPosB[B]) || '';
+    const c = await gaCfg_(B, 'posta'), gid = (c.gPosB && c.gPosB[B]) || '';
     if (!c.gPosOn || !gid || !c.gId || !c.gTok) return;
     const ref = col('cfg').doc('posta_morning_' + B), cur = await ref.get();
     if (cur.exists && cur.data().day === today) { st.done = today; save(); return; }          // başka cihaz göndermiş
@@ -12644,7 +12698,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     m.innerHTML = (PD.length ? PD.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a" style="flex:1" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button><button type="button" class="a x" style="flex:0 0 auto;padding-left:16px;padding-right:16px" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('')
       : '<p class="sub">Bekleyen fatura talebi yok.</p>')
       + (DN.length ? '<div style="font-weight:800;margin:14px 0 6px">✅ Kesilen faturalar (' + DN.length + ')</div>' + DN.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px;opacity:.92"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">Yüklendi: ' + E(whenS(x.t)) + '</div><div class="sub" style="margin-top:2px;color:#16a34a">✅ Kesildi: ' + E(whenS(x.doneAt || x.t)) + (x.doneBy ? ' · ' + E(NZ(x.doneBy)) : '') + '</div>' + doneInfo(x.info) + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a x" style="flex:1" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('') : '')
-      + (window.waBtn ? waBtn('fatura') + waBtn('main') : '');
+      + (window.waBtn ? waBtn('fatura') + waBtn('mola') + waBtn('tebrik') : '');
   };
   window.faturaAdminUI = async () => {
     shell('🧾 Fatura talepleri', '<p class="sub">Yükleniyor…</p>');
@@ -12774,77 +12828,37 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
   const o = window.faturaAdminUI;
   window.faturaAdminUI = function () { markSeen(); return o.apply(this, arguments); };
 
-  // ---------- Ana yönetici: otomatik WhatsApp ayarı ----------
-  const WA = { phone: '', on: false, hasKey: false, gOn: false, gId: '', gMvId: '', gMvHost: '', gMvMedia: '', hasGMvTok: false, gChat: '', gFatB: {}, gHost: '', gMedia: '', gWcB: {}, gWcOn: false, gRezB: {}, gRezOn: false, gPosB: {}, gPosOn: false, e86On: false, e86O: '', e86M: '', pick: 'main', hasGTok: false, groups: [], t: {}, msg: '', ok: false };
-  const drawWa = () => {
+  // ---------- Ana yönetici: her bölümün kendi WhatsApp ayarı ----------
+  const WAT = { fatura: '📲 Fatura WhatsApp ayarı', tuvalet: '📲 Tuvalet WhatsApp ayarı', rezerve: '📲 Rezerve WhatsApp ayarı', posta: '📲 Posta WhatsApp ayarı', e86: '📲 Biten ürün WhatsApp ayarı', mola: '☕ Mola WhatsApp ayarı', rapor: '📲 Rapor WhatsApp ayarı', tebrik: '🎉 Tebrik WhatsApp ayarı' };
+  const ONT = { fatura: 'Fatura fotoğraflarını gönder', tuvalet: 'Tuvalet mesajlarını gönder', rezerve: 'Rezerve mesajlarını gönder', posta: 'Postaları otomatik gönder', e86: 'Biten ürün mesajlarını gönder', mola: 'Molası bitene mesaj gönder', rapor: 'Rapor yüklenince otomatik gönder' };
+  let S = 'fatura', SB = 'opt', V = {}, groups = [], note = '', good = false;
+  const $i = id => document.getElementById(id);
+  const read = () => { ['id', 'tok', 'host', 'media', 'group', 'to'].forEach(k => { const e = $i('ws_' + k); if (e) V[k] = e.value.trim(); }); const c = $i('ws_on'); if (c) V.on = c.checked; return V; };
+  const draw = () => {
     const m = mf(); if (!m) return;
-    const T = (k, d) => WA.t[k] != null ? WA.t[k] : d, S = 'width:100%;box-sizing:border-box;margin-bottom:8px';
-    const I = (id, ph, v) => '<input id="' + id + '" placeholder="' + ph + '" value="' + E(v || '') + '" style="' + S + '">';
-    const B = (mode, t) => '<button type="button" class="a off" style="width:100%;margin-bottom:8px" onclick="faturaWaGroups(\'' + mode + '\')">' + t + '</button>';
-    const CK = (id, on, t) => '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:700"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '> ' + t + '</label>';
-    const wc = (id, title, v, mode) => '<div style="border-top:1px dashed #cbd5e1;margin:8px 0;padding-top:8px"><div style="font-weight:800;margin-bottom:4px">' + title + '</div>' + I(id, 'Grup kimliği (1203…@g.us)', v) + B(mode, '🔎 Grubu listeden seç') + '</div>';
-    const mv = WA.br === 'mavi', bn = mv ? 'Mavi Bahçe' : 'Optimum';
-    const sec = (k, h) => '<div data-sec="' + k + '">' + h + '</div>';
-    const bf = (idO, idM, title, vO, vM, mO, mM) => mv ? wc(idM, '📍 Mavi Bahçe ' + title, vM, mM) : wc(idO, '📍 Optimum ' + title, vO, mO);   // sadece açık şubenin alanı gösterilir
-    const cred = mv
-      ? '<div style="font-weight:800;margin-bottom:4px">📱 Mavi Bahçe WhatsApp numarası (Green API)</div><div class="sub" style="margin:0 0 8px;line-height:1.4">Mavi Bahçe\'nin tüm mesajları (fatura, tuvalet, rezerve, posta, 86, mola) bu numaradan gider. Boş bırakırsan Optimum\'un numarası kullanılır.</div>'
-        + I('fw_mgh', 'API adresi (apiUrl, konsolda yazar)', T('mgh', WA.gMvHost)) + I('fw_mgm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('mgm', WA.gMvMedia))
-        + I('fw_mgid', 'Instance no (idInstance) · Mavi Bahçe', T('mgid', WA.gMvId)) + I('fw_mgtok', WA.hasGMvTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance) · Mavi Bahçe', WA.t.mgtok || '')
-      : '<div style="font-weight:800;margin-bottom:4px">📱 Optimum WhatsApp numarası (Green API)</div>'
-        + I('fw_gh', 'API adresi (apiUrl, konsolda yazar)', T('gh', WA.gHost)) + I('fw_gm', 'Dosya adresi (mediaUrl, konsolda yazar)', T('gm', WA.gMedia))
-        + I('fw_gid', 'Instance no (idInstance) · Optimum', T('gid', WA.gId)) + I('fw_gtok', WA.hasGTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance)', WA.t.gtok || '');
-    m.innerHTML = '<div style="padding:8px 10px;border-radius:12px;margin-bottom:10px;font-weight:800;background:' + (mv ? '#dbeafe;color:#1e3a8a' : '#fee2e2;color:#991b1b') + '">📍 Bu ekran sadece ' + bn + ' şubesinin WhatsApp ayarıdır</div>'
-      + '<p class="sub" style="margin:0 0 10px;line-height:1.5">' + (mv ? 'Optimum' : 'Mavi Bahçe') + ' ayarı için yönetici ana sayfasında şubeyi değiştirip bu ekranı yeniden aç. Green API\'ye bağlı numara, mesaj atılacak gruplara üye olmalı.</p>'
-      + sec('main', cred)
-      + '<div data-sec="fatura"><div style="font-weight:800;margin:14px 0 2px">📷 Fatura fotoğrafları</div>'
-      + bf('fw_gfo', 'fw_gfm', 'fatura grubu', T('gfo', (WA.gFatB || {}).opt || (((WA.gFatB || {}).mavi) ? '' : WA.gChat)), T('gfm', (WA.gFatB || {}).mavi), 'ft_opt', 'ft_mavi') + CK('fw_gon', WA.gOn, 'Fotoğrafları şubenin grubuna gönder')
-      + '</div><div data-sec="tuvalet"><div style="font-weight:800;margin:14px 0 2px">🚽 Tuvalet kontrol grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Grubu boş olan şubeye mesaj gitmez. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
-      + bf('fw_gwo', 'fw_gwm', 'tuvalet grubu', T('gwo', (WA.gWcB || {}).opt), T('gwm', (WA.gWcB || {}).mavi), 'wc_opt', 'wc_mavi') + CK('fw_gwon', WA.gWcOn, 'Tuvalet mesajlarını gruplara gönder')
-      + '</div><div data-sec="rezerve"><div style="font-weight:800;margin:14px 0 2px">📅 Rezerve grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni rezerve kaydedilince şubenin grubuna mesaj gider. Grubu boş olan şubeye mesaj gitmez.</p>'
-      + bf('fw_gro', 'fw_grm', 'rezerve grubu', T('gro', (WA.gRezB || {}).opt), T('grm', (WA.gRezB || {}).mavi), 'rz_opt', 'rz_mavi') + CK('fw_gron', WA.gRezOn, 'Rezerve mesajlarını gruplara gönder')
-      + '</div><div data-sec="posta"><div style="font-weight:800;margin:14px 0 2px">📋 Posta grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her sabah 08:00\'den sonra uygulamayı açan ilk cihaz o günün postasını gruba gönderir. Ayrıca haftalık posta dağıtımı yapılınca ve bir günün postası değiştirilince (yaklaşık 90 sn sonra, değişmediyse tekrar göndermez) şubenin grubuna posta görseli otomatik gider. Grubu boş olan şubeye gitmez.</p>'
-      + bf('fw_gpo', 'fw_gpm', 'posta grubu', T('gpo', (WA.gPosB || {}).opt), T('gpm', (WA.gPosB || {}).mavi), 'ps_opt', 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder')
-      + '</div><div data-sec="e86"><div style="font-weight:800;margin:14px 0 2px">🚫 86 (biten ürün) grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni biten ürün anında tek mesaj olarak, geri gelince “aktif” diye gider. Sabah 08:00–10:00 arası uygulama açılınca tüm liste “Bar 86 / Mutfak 86” diye şubenin grubuna gider. Grubu boş olan şubeye gitmez.</p>'
-      + bf('fw_e86o', 'fw_e86m', '86 grubu', T('e86o', WA.e86O), T('e86m', WA.e86M), 'e8_opt', 'e8_mavi') + CK('fw_e86on', WA.e86On, '86 mesajlarını gruplara gönder')
-      + '</div>' + sec('main', '<div style="font-weight:800;margin:14px 0 6px">☕ Mola mesajı</div>' + CK('fw_mola', false, '☕ Molası bitene WhatsApp mesajı gönder'))
-      + (WA.groups.length ? '<div style="font-weight:800;margin:10px 0 6px">Grubunu seç:</div><div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
-      + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
-      + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
-      + '<button type="button" class="a off" style="width:100%" onclick="waGeri()">← Geri</button>';
-    m.querySelectorAll('[data-sec]').forEach(el => { el.style.display = el.dataset.sec === WA.sec ? '' : 'none'; });
+    const inp = (k, label) => '<label style="display:block;font-weight:700;font-size:13px;margin:8px 0 3px">' + label + '</label><input id="ws_' + k + '" autocomplete="off" value="' + E(V[k] || '') + '" style="width:100%;box-sizing:border-box">';
+    const btn = (cls, fn, t) => '<button type="button" class="a ' + cls + '" style="width:100%;margin-top:8px" onclick="' + fn + '">' + t + '</button>';
+    m.innerHTML = '<p class="sub" style="margin:0">' + (SB === 'mavi' ? 'Mavi Bahçe' : 'Optimum') + ' · Bu bilgiler sadece bu bölüme ait.</p>'
+      + inp('id', 'Instance no (idInstance)') + inp('tok', 'Token (apiTokenInstance)') + inp('host', 'API adresi (apiUrl)') + inp('media', 'Dosya adresi (mediaUrl)')
+      + (S === 'mola' ? inp('to', 'Test numarası (05…)') : inp('group', 'Grup kimliği (1203…@g.us)') + btn('off', 'waSecList()', '🔎 Grubu listeden seç'))
+      + groups.map((g, n) => btn('off', 'waSecPick(' + n + ')', '👥 ' + E(g.name))).join('')
+      + (ONT[S] ? '<label style="display:flex;gap:8px;margin-top:10px;font-weight:700"><input id="ws_on" type="checkbox"' + (V.on ? ' checked' : '') + '> ' + ONT[S] + ' (iki şube için ortak)</label>' : '')
+      + (note ? '<p style="font-weight:700;color:' + (good ? '#4ade80' : '#f87171') + '">' + E(note) + '</p>' : '')
+      + btn('', 'waSecSave()', '💾 Kaydet') + btn('off', 'waSecTest()', '🧪 Sadece bunu test et') + btn('off', 'waGeri()', '← Geri');
   };
-  const WAT = { main: '📲 WhatsApp numarası ve mola', fatura: '📲 Fatura WhatsApp ayarı', tuvalet: '📲 Tuvalet WhatsApp ayarı', rezerve: '📲 Rezerve WhatsApp ayarı', posta: '📲 Posta WhatsApp ayarı', e86: '📲 Biten ürün WhatsApp ayarı' };
+  const run = async (fn) => { read(); try { note = await fn(); good = true; } catch (e) { note = (e && e.message) || 'Olmadı'; good = false; } draw(); };
   window.waBtn = k => (window.__ADM && window.__ADM.role === 'owner') ? '<button type="button" class="a off" style="width:100%;margin-top:12px" onclick="faturaWaUI(\'' + k + '\')">' + WAT[k] + '</button>' : '';
-  window.waGeri = () => ({ tuvalet: window.tuvaletUI, rezerve: window.rezUI, posta: window.postaUI, e86: window.e86UI }[WA.sec] || window.faturaAdminUI)();
-  window.faturaWaUI = async k => {
-    WA.sec = WAT[k] ? k : 'main';
-    shell(WAT[WA.sec], '<p class="sub">Yükleniyor…</p>');
-    WA.msg = ''; WA.ok = false; WA.t = {}; WA.groups = []; WA.br = (B === 'mavi') ? 'mavi' : 'opt';
-    try { Object.assign(WA, await gs('faturaWaGet', PIN)); } catch (e) { WA.msg = (e && e.message) || 'Yüklenemedi'; }
-    try { const q = await gs('e86WaGet', PIN); WA.e86On = !!q.on; WA.e86O = (q.groups || {}).opt || ''; WA.e86M = (q.groups || {}).mavi || ''; } catch (e) {}
-    drawWa();
+  window.waGeri = () => ({ tuvalet: window.tuvaletUI, rezerve: window.rezUI, posta: window.postaUI, e86: window.e86UI }[S] || window.faturaAdminUI)();
+  window.faturaWaUI = async (k, br) => {
+    S = WAT[k] ? k : 'fatura'; SB = (br || B) === 'mavi' ? 'mavi' : 'opt'; V = {}; groups = []; note = '';
+    shell(WAT[S], '<p class="sub">Yükleniyor…</p>');
+    try { V = await gs('waSecGet', PIN, S, SB); draw(); }
+    catch (e) { const m = mf(); if (m) m.innerHTML = '<p class="sub">' + E((e && e.message) || 'Yüklenemedi') + '</p>'; }   // yüklenemezse boş formla kaydedilmesin
   };
-  const waRead = () => { const g = (id, d) => { const e = document.getElementById(id); return e ? e.value : (d == null ? '' : d); }; const fb = WA.gFatB || {}, wc = WA.gWcB || {}, rz = WA.gRezB || {}, ps = WA.gPosB || {};
-    return { gh: g('fw_gh', WA.gHost), gm: g('fw_gm', WA.gMedia), gid: g('fw_gid'), gtok: g('fw_gtok'), mgh: g('fw_mgh', WA.gMvHost), mgm: g('fw_mgm', WA.gMvMedia), mgid: g('fw_mgid'), mgtok: g('fw_mgtok'), gc: g('fw_gc'), gwo: g('fw_gwo', wc.opt), gwm: g('fw_gwm', wc.mavi), gro: g('fw_gro', rz.opt), grm: g('fw_grm', rz.mavi), gpo: g('fw_gpo', ps.opt), gpm: g('fw_gpm', ps.mavi), gfo: g('fw_gfo', fb.opt), gfm: g('fw_gfm', fb.mavi), e86o: g('fw_e86o', WA.e86O), e86m: g('fw_e86m', WA.e86M) }; };
-  window.faturaWaSave = async () => {
-    const ck = id => !!(document.getElementById(id) || {}).checked, v = waRead(); WA.t = v;
-    try { await gs('faturaWaSet', PIN, v.gid, v.gtok, '', v.gh, ck('fw_gon'), v.gm, v.gwo, v.gwm, ck('fw_gwon'), v.gro, v.grm, ck('fw_gron'), v.gpo, v.gpm, ck('fw_gpon'), v.gfo, v.gfm, v.mgid, v.mgtok, v.mgh, v.mgm); Object.assign(WA, await gs('faturaWaGet', PIN)); await gs('e86WaSet', PIN, ck('fw_e86on'), v.e86o, v.e86m); WA.e86On = ck('fw_e86on'); WA.e86O = v.e86o; WA.e86M = v.e86m; WA.t = {}; WA.msg = 'Kaydedildi ✅'; WA.ok = true; }
-    catch (e) { WA.msg = (e && e.message) || 'Kaydedilemedi'; WA.ok = false; }
-    drawWa();
-  };
-  window.faturaWaGroups = async mode => {
-    WA.pick = mode || 'main'; WA.t = waRead();
-    WA.msg = '⏳ Gruplar aranıyor…'; WA.ok = true; drawWa();
-    try { const mv = /_mavi$/.test(WA.pick); WA.groups = (await gs('faturaWaGroups', PIN, mv ? WA.t.mgid : WA.t.gid, mv ? WA.t.mgtok : WA.t.gtok, mv ? WA.t.mgh : WA.t.gh, mv ? 'mavi' : '')) || []; WA.msg = WA.groups.length ? 'Aşağıdan grubunu seç.' : 'Grup bulunamadı (numara grupta mı?).'; WA.ok = !!WA.groups.length; }
-    catch (e) { WA.msg = (e && e.message) || 'Gruplar alınamadı'; WA.ok = false; }
-    drawWa();
-  };
-  window.faturaWaPickGroup = i => { const x = WA.groups[i]; if (!x) return; const k = WA.pick === 'wc_opt' ? 'gwo' : WA.pick === 'wc_mavi' ? 'gwm' : WA.pick === 'rz_opt' ? 'gro' : WA.pick === 'rz_mavi' ? 'grm' : WA.pick === 'ps_opt' ? 'gpo' : WA.pick === 'ps_mavi' ? 'gpm' : WA.pick === 'ft_opt' ? 'gfo' : WA.pick === 'ft_mavi' ? 'gfm' : WA.pick === 'e8_opt' ? 'e86o' : WA.pick === 'e8_mavi' ? 'e86m' : 'gfo'; WA.t = Object.assign({}, WA.t, { [k]: x.id }); WA.msg = '“' + x.name + '” seçildi. Kaydet’e bas.'; WA.ok = true; drawWa(); };
-  window.faturaWaTest = async () => {
-    try { const r = await gs('faturaWaTest', PIN); WA.msg = (r && r !== 'ok' ? r + '. ' : '') + 'Test isteği gönderildi. 1-2 dakika içinde WhatsApp\'a düşmezse ayarları kontrol et. (Önce Kaydet’e bas.)'; WA.ok = true; }
-    catch (e) { WA.msg = (e && e.message) || 'Gönderilemedi'; WA.ok = false; }
-    drawWa();
-  };
+  window.waSecSave = () => run(async () => { await gs('waSecSave', PIN, S, SB, V); return 'Kaydedildi ✅'; });
+  window.waSecTest = () => run(() => gs('waSecTest', PIN, S, SB, V, V.to));
+  window.waSecList = () => run(async () => { if (!V.id || !V.tok) throw new Error('Önce instance no ve token yaz'); groups = (await gs('faturaWaGroups', PIN, V.id, V.tok, V.host, '')) || []; return groups.length ? 'Listeden grubunu seç.' : 'Grup bulunamadı.'; });
+  window.waSecPick = n => { read(); V.group = groups[n].id; note = '“' + groups[n].name + '” seçildi. Kaydet’e bas.'; good = true; groups = []; draw(); };
 })();
 
 // ===== ⚪ Beyaz giriş ekranı + logo yazısı gibi "Happy Moon's" başlığı + 3D başlıklar =====
@@ -14269,7 +14283,7 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
 
   async function send(T, br) {
     if (Array.isArray(T)) { let res = { ok: true }; for (const t of T) { const x = await send(t, br); if (!x.ok) return x; if (x.unknown) res = x; } return res; }
-    const c = await gaCfg_(br), k = await cfg(), gid = (k.g || {})[br];
+    const c = await gaCfg_(br, 'rapor'), k = await cfg(), gid = (k.g || {})[br];
     if (!gid) return { ok: false, err: 'Rapor grubu seçilmemiş' };
     if (!c.gId || !c.gTok) return { ok: false, err: 'Green API bilgisi yok' };
     return waGroupFile_(Object.assign({}, c, { gChat: gid }), await draw(T), T.name + '_' + br + '.png', '📊 ' + T.title + (T.sub ? '\n' + T.sub : ''));
@@ -14290,10 +14304,11 @@ ${S(['#bnav button.on i', '#bnav button.on i.hasimg'])}{filter:none!important;ba
     pop('🟢 WhatsApp', blobs.map(b => '<div style="overflow:auto;margin-bottom:8px"><img src="' + URL.createObjectURL(b) + '" style="width:100%;border:1px solid #ccc"></div>').join('')
       + '<button class="a an" style="width:100%;margin-top:10px" onclick="waRapSend()">Rapor grubuna gönder</button>'
       + '<button class="a" style="width:100%;margin-top:8px" onclick="waRapShare()">WhatsApp\'ta paylaş</button>'
-      + '<button class="a off" style="width:100%;margin-top:8px" onclick="waRapSet()">⚙ Rapor grubu ayarı</button><p class="sub" id="waSt"></p>', true);
+      + '<button class="a off" style="width:100%;margin-top:8px" onclick="faturaWaUI(\'rapor\', waRapBr())">⚙ Rapor grubu ayarı</button><p class="sub" id="waSt"></p>', true);
     $('mo').textContent = 'Kapat';
   }
   const st = t => { const e = document.getElementById('waSt'); if (e) e.textContent = t; };
+  window.waRapBr = () => curBr;
   window.waRapSend = async () => { st('⏳ Gönderiliyor…'); try { st(said(await send(cur, curBr))); } catch (e) { st('⚠ ' + err(e)); } };
   window.waRapShare = async () => {
     const files = blobs.map((b, i) => new File([b], cur[i].name + '.png', { type: 'image/png' }));

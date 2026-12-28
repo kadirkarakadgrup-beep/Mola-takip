@@ -1,6 +1,6 @@
 // Hm uygulaması: internetsiz açılış. Kendi dosyalarımız önce internetten (güncel kalsın), yoksa cihazdan; sabit sürümlü kütüphaneler cihazdan.
 const AD = 'hm-v3';
-const DOSYA = ["./", "index.html", "gas-shim.js?v=186", "ai-rapor.js"];
+const DOSYA = ["./", "index.html", "gas-shim.js?v=187", "ai-rapor.js"];
 const KUTUPHANE = [
   "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js",
   "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
