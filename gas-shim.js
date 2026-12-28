@@ -4767,6 +4767,7 @@ window.tuvaletUI = async function () {
       html += '</div>';
     });
     html += '</div>';
+    if (isAdm && window.waBtn) html += waBtn('tuvalet');
     $('mf').innerHTML = html;
   } catch (e) {
     $('mf').innerHTML = '<p class="sub" style="color:#f87171">' + esc(emsg(e)) + '</p>';
@@ -5051,13 +5052,14 @@ function e86Render() {
     + '<button class="a" style="background:linear-gradient(135deg,#16a34a,#15803d);padding:8px 10px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap" onclick="e86Del(\'' + x.id + '\')">✓ Geldi</button></div>';
   const grp = k => { const G = L.filter(x => (x.cat === 'bar' ? 'bar' : 'mutfak') == k); return '<div style="font-weight:800;font-size:13px;margin:10px 0 6px;color:#7f1d1d">' + E86CAT_UI[k] + ' (' + G.length + ')</div>' + (G.length ? G.map(row).join('') : '<p class="sub" style="color:#64748b;margin:0 0 4px">Yok.</p>'); };
   const admin = (M == 'y' && PIN) ? '<div style="margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px"><button class="a an" style="width:100%" onclick="e86WaNow()">📤 Listeyi şimdi WhatsApp grubuna gönder</button>'
-    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Grup ayarı: Fatura › 📲 Otomatik WhatsApp ayarı › 🚫 86 grupları. Yeni biten ürün anında tek mesaj olur, geri gelince “aktif” mesajı gider; sabah 08:00–10:00 arası uygulama açılınca tüm liste gider.</p></div>' : '';
+    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Yeni biten ürün anında tek mesaj olur, geri gelince “aktif” mesajı gider; sabah 08:00–10:00 arası uygulama açılınca tüm liste gider.</p></div>' : '';
+  const waAyar = (M == 'y' && window.waBtn) ? waBtn('e86') : '';
   mf.innerHTML = '<div style="background:#f8fafc;color:#111;border-radius:14px;padding:10px;max-width:100%;box-sizing:border-box">'
     + '<div style="display:flex;gap:6px;margin-bottom:8px">' + tb('bar', '🍸 Bar') + tb('mutfak', '🍳 Mutfak') + '</div>'
     + '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="e86_in" type="text" maxlength="60" placeholder="' + (cat == 'bar' ? 'Biten bar ürünü (örn. Efes Draft)' : 'Biten mutfak ürünü (örn. Tavuk)') + '" autocomplete="off" style="flex:1;min-width:0;box-sizing:border-box;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:15px;margin:0" onkeydown="if(event.key===\'Enter\')e86Add()">'
     + '<button class="a" style="background:linear-gradient(135deg,#dc2626,#b91c1c);padding:0 14px;border-radius:8px;font-weight:800" onclick="e86Add()">＋ Ekle</button></div>'
     + grp('bar') + grp('mutfak')
-    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Herkes ekleyebilir. Ürün tekrar gelince "✓ Geldi" ile listeden kaldır.</p>' + admin + '</div>';
+    + '<p class="sub" style="font-size:11px;color:#64748b;margin-top:6px">Herkes ekleyebilir. Ürün tekrar gelince "✓ Geldi" ile listeden kaldır.</p>' + admin + waAyar + '</div>';
   const inp = document.getElementById('e86_in'); if (inp && kv) inp.value = kv;
 }
 const E86CAT_UI = { bar: '🍸 Bar 86', mutfak: '🍳 Mutfak 86' };
@@ -7902,6 +7904,7 @@ function postaDraw() {
     + '<p class="sub" style="margin:4px 2px 10px">Postalar sabit. Her postanın karşısına o gün çalışan personeli seç. Garsonlar kendi postasını uygulamada görür.</p>'
     + PL.map((p, i) => '<div class="prow"><b class="ptag">' + esc(p) + '</b><select class="psel" data-i="' + i + '" onchange="postaPut(' + i + ',this.value)">' + opt(p) + '</select></div>').join('')
     + '<div id="pmsg" class="svst"></div><button class="a an" style="width:100%;margin-top:6px" onclick="postaAuto()">🎲 Haftalık otomatik dağıt (servis)</button><button class="a ed" style="width:100%;margin-top:6px" onclick="postaPerf()">📊 Posta ciro / ortalama</button><button class="a x" style="width:100%;margin-top:6px" onclick="postaEditList()">✏️ Posta listesini düzenle</button><button class="a an" style="width:100%;margin-top:8px" onclick="postaShare()">🖼 WhatsApp görseli oluştur</button><button class="a an" style="width:100%;margin-top:6px" onclick="postaGroupNow()">📲 Gruba şimdi gönder</button><button class="a x" style="width:100%;margin-top:8px" onclick="postaClear()">Bu günü temizle</button>';
+  if (M == 'y' && window.waBtn) $('mf').insertAdjacentHTML('beforeend', waBtn('posta'));
 }
 window.postaPut = (i, id) => {
   const p = PL[i]; if (id) { Object.keys(PA).forEach(k => { if (PA[k] == id && k != p) delete PA[k]; }); PA[p] = id; } else delete PA[p];
@@ -9831,6 +9834,7 @@ html body .grid.one .btns button{padding:11px 6px!important;font-size:14px!impor
       + filt + '<div style="display:flex;gap:6px;margin:0 0 8px"><button onclick="rezShare()" style="flex:1;border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;color:#fff;background:linear-gradient(135deg,#16a34a,#15803d)">📲 WhatsApp görseli</button><button onclick="rezXls()" style="flex:1;border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;color:#fff;background:linear-gradient(135deg,#0369a1,#075985)">⬇ Excel</button></div>'
       + '<div style="font-size:12px;opacity:.8;margin-bottom:6px">' + vis.length + ' rezerve · ' + vis.reduce((a, r) => a + (+r.pax || 0), 0) + ' kişi · 🏠 Salon ' + vis.filter(r => r.area == 'salon').length + ' · 🌿 Teras ' + vis.filter(r => r.area == 'teras').length + ' · saat sırasına göre</div>' + table
       + '<div style="text-align:center;margin-top:12px"><a href="#" onclick="rezPast();return false" style="color:#93c5fd;font-size:13px">' + (R.past ? '↩ Yaklaşanları göster' : '🕘 Geçmiş rezerveleri göster') + '</a></div></div>';
+    if (M == 'y' && window.waBtn) $('mf').insertAdjacentHTML('beforeend', waBtn('rezerve'));
     widen();
   };
   window.rezFilt = (k, v) => { if (k == 't') R.ft = v; else R.fp = v; render(); };
@@ -12640,7 +12644,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     m.innerHTML = (PD.length ? PD.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">' + E(whenS(x.t)) + ' · ' + (x.n || 1) + ' fotoğraf</div>' + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a" style="flex:1" onclick="faturaOpen(\'' + E(x.id) + '\')">🧾 Aç</button><button type="button" class="a x" style="flex:0 0 auto;padding-left:16px;padding-right:16px" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('')
       : '<p class="sub">Bekleyen fatura talebi yok.</p>')
       + (DN.length ? '<div style="font-weight:800;margin:14px 0 6px">✅ Kesilen faturalar (' + DN.length + ')</div>' + DN.map(x => '<div class="mdc" style="flex-direction:column;align-items:stretch;gap:8px;opacity:.92"><div><b>' + E(NZ(x.name)) + '</b><div class="sub" style="margin-top:2px">Yüklendi: ' + E(whenS(x.t)) + '</div><div class="sub" style="margin-top:2px;color:#16a34a">✅ Kesildi: ' + E(whenS(x.doneAt || x.t)) + (x.doneBy ? ' · ' + E(NZ(x.doneBy)) : '') + '</div>' + doneInfo(x.info) + (x.note ? '<div class="sub" style="margin-top:2px">' + E(x.note) + '</div>' : '') + '</div><div style="display:flex;gap:8px"><button type="button" class="a x" style="flex:1" onclick="faturaDel(\'' + E(x.id) + '\')">🗑 Sil</button></div></div>').join('') : '')
-      + ((window.__ADM && window.__ADM.role === 'owner') ? '<button type="button" class="a off" style="width:100%;margin-top:12px" onclick="faturaWaUI()">📲 Otomatik WhatsApp ayarı</button>' : '');
+      + (window.waBtn ? waBtn('fatura') + waBtn('main') : '');
   };
   window.faturaAdminUI = async () => {
     shell('🧾 Fatura talepleri', '<p class="sub">Yükleniyor…</p>');
@@ -12780,6 +12784,7 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
     const CK = (id, on, t) => '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:700"><input id="' + id + '" type="checkbox"' + (on ? ' checked' : '') + '> ' + t + '</label>';
     const wc = (id, title, v, mode) => '<div style="border-top:1px dashed #cbd5e1;margin:8px 0;padding-top:8px"><div style="font-weight:800;margin-bottom:4px">' + title + '</div>' + I(id, 'Grup kimliği (1203…@g.us)', v) + B(mode, '🔎 Grubu listeden seç') + '</div>';
     const mv = WA.br === 'mavi', bn = mv ? 'Mavi Bahçe' : 'Optimum';
+    const sec = (k, h) => '<div data-sec="' + k + '">' + h + '</div>';
     const bf = (idO, idM, title, vO, vM, mO, mM) => mv ? wc(idM, '📍 Mavi Bahçe ' + title, vM, mM) : wc(idO, '📍 Optimum ' + title, vO, mO);   // sadece açık şubenin alanı gösterilir
     const cred = mv
       ? '<div style="font-weight:800;margin-bottom:4px">📱 Mavi Bahçe WhatsApp numarası (Green API)</div><div class="sub" style="margin:0 0 8px;line-height:1.4">Mavi Bahçe\'nin tüm mesajları (fatura, tuvalet, rezerve, posta, 86, mola) bu numaradan gider. Boş bırakırsan Optimum\'un numarası kullanılır.</div>'
@@ -12790,24 +12795,30 @@ ${S} header.hd #admHi .admsw{font-size:13px!important;padding:6px 14px!important
         + I('fw_gid', 'Instance no (idInstance) · Optimum', T('gid', WA.gId)) + I('fw_gtok', WA.hasGTok ? 'Token kayıtlı (değiştirmek için yaz)' : 'Token (apiTokenInstance)', WA.t.gtok || '');
     m.innerHTML = '<div style="padding:8px 10px;border-radius:12px;margin-bottom:10px;font-weight:800;background:' + (mv ? '#dbeafe;color:#1e3a8a' : '#fee2e2;color:#991b1b') + '">📍 Bu ekran sadece ' + bn + ' şubesinin WhatsApp ayarıdır</div>'
       + '<p class="sub" style="margin:0 0 10px;line-height:1.5">' + (mv ? 'Optimum' : 'Mavi Bahçe') + ' ayarı için yönetici ana sayfasında şubeyi değiştirip bu ekranı yeniden aç. Green API\'ye bağlı numara, mesaj atılacak gruplara üye olmalı.</p>'
-      + cred
-      + '<div style="font-weight:800;margin:14px 0 2px">📷 Fatura fotoğrafları</div>'
+      + sec('main', cred)
+      + '<div data-sec="fatura"><div style="font-weight:800;margin:14px 0 2px">📷 Fatura fotoğrafları</div>'
       + bf('fw_gfo', 'fw_gfm', 'fatura grubu', T('gfo', (WA.gFatB || {}).opt || (((WA.gFatB || {}).mavi) ? '' : WA.gChat)), T('gfm', (WA.gFatB || {}).mavi), 'ft_opt', 'ft_mavi') + CK('fw_gon', WA.gOn, 'Fotoğrafları şubenin grubuna gönder')
-      + '<div style="font-weight:800;margin:14px 0 2px">🚽 Tuvalet kontrol grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Grubu boş olan şubeye mesaj gitmez. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
+      + '</div><div data-sec="tuvalet"><div style="font-weight:800;margin:14px 0 2px">🚽 Tuvalet kontrol grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Grubu boş olan şubeye mesaj gitmez. Yönetici bildirimi (ntfy) aynen devam eder.</p>'
       + bf('fw_gwo', 'fw_gwm', 'tuvalet grubu', T('gwo', (WA.gWcB || {}).opt), T('gwm', (WA.gWcB || {}).mavi), 'wc_opt', 'wc_mavi') + CK('fw_gwon', WA.gWcOn, 'Tuvalet mesajlarını gruplara gönder')
-      + '<div style="font-weight:800;margin:14px 0 2px">📅 Rezerve grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni rezerve kaydedilince şubenin grubuna mesaj gider. Grubu boş olan şubeye mesaj gitmez.</p>'
+      + '</div><div data-sec="rezerve"><div style="font-weight:800;margin:14px 0 2px">📅 Rezerve grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni rezerve kaydedilince şubenin grubuna mesaj gider. Grubu boş olan şubeye mesaj gitmez.</p>'
       + bf('fw_gro', 'fw_grm', 'rezerve grubu', T('gro', (WA.gRezB || {}).opt), T('grm', (WA.gRezB || {}).mavi), 'rz_opt', 'rz_mavi') + CK('fw_gron', WA.gRezOn, 'Rezerve mesajlarını gruplara gönder')
-      + '<div style="font-weight:800;margin:14px 0 2px">📋 Posta grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her sabah 08:00\'den sonra uygulamayı açan ilk cihaz o günün postasını gruba gönderir. Ayrıca haftalık posta dağıtımı yapılınca ve bir günün postası değiştirilince (yaklaşık 90 sn sonra, değişmediyse tekrar göndermez) şubenin grubuna posta görseli otomatik gider. Grubu boş olan şubeye gitmez.</p>'
-      + bf('fw_gpo', 'fw_gpm', 'posta grubu', T('gpo', (WA.gPosB || {}).opt), T('gpm', (WA.gPosB || {}).mavi), 'ps_opt', 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder') + CK('fw_mola', false, '☕ Molası bitene WhatsApp mesajı gönder')
-      + '<div style="font-weight:800;margin:14px 0 2px">🚫 86 (biten ürün) grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni biten ürün anında tek mesaj olarak, geri gelince “aktif” diye gider. Sabah 08:00–10:00 arası uygulama açılınca tüm liste “Bar 86 / Mutfak 86” diye şubenin grubuna gider. Grubu boş olan şubeye gitmez.</p>'
+      + '</div><div data-sec="posta"><div style="font-weight:800;margin:14px 0 2px">📋 Posta grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Her sabah 08:00\'den sonra uygulamayı açan ilk cihaz o günün postasını gruba gönderir. Ayrıca haftalık posta dağıtımı yapılınca ve bir günün postası değiştirilince (yaklaşık 90 sn sonra, değişmediyse tekrar göndermez) şubenin grubuna posta görseli otomatik gider. Grubu boş olan şubeye gitmez.</p>'
+      + bf('fw_gpo', 'fw_gpm', 'posta grubu', T('gpo', (WA.gPosB || {}).opt), T('gpm', (WA.gPosB || {}).mavi), 'ps_opt', 'ps_mavi') + CK('fw_gpon', WA.gPosOn, 'Postaları otomatik gruba gönder')
+      + '</div><div data-sec="e86"><div style="font-weight:800;margin:14px 0 2px">🚫 86 (biten ürün) grubu</div><p class="sub" style="margin:0 0 4px;line-height:1.5">Yeni biten ürün anında tek mesaj olarak, geri gelince “aktif” diye gider. Sabah 08:00–10:00 arası uygulama açılınca tüm liste “Bar 86 / Mutfak 86” diye şubenin grubuna gider. Grubu boş olan şubeye gitmez.</p>'
       + bf('fw_e86o', 'fw_e86m', '86 grubu', T('e86o', WA.e86O), T('e86m', WA.e86M), 'e8_opt', 'e8_mavi') + CK('fw_e86on', WA.e86On, '86 mesajlarını gruplara gönder')
+      + '</div>' + sec('main', '<div style="font-weight:800;margin:14px 0 6px">☕ Mola mesajı</div>' + CK('fw_mola', false, '☕ Molası bitene WhatsApp mesajı gönder'))
       + (WA.groups.length ? '<div style="font-weight:800;margin:10px 0 6px">Grubunu seç:</div><div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">' + WA.groups.map((x, i) => '<button type="button" class="a off" style="width:100%;text-align:left" onclick="faturaWaPickGroup(' + i + ')">👥 ' + E(x.name) + '</button>').join('') + '</div>' : '')
       + (WA.msg ? '<div style="padding:10px;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:13px;background:' + (WA.ok ? '#dcfce7;color:#166534' : '#fee2e2;color:#991b1b') + '">' + E(WA.msg) + '</div>' : '')
       + '<div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="a" style="flex:1" onclick="faturaWaSave()">💾 Kaydet</button><button type="button" class="a off" style="flex:1" onclick="faturaWaTest()">🧪 Test gönder</button></div>'
-      + '<button type="button" class="a off" style="width:100%" onclick="faturaAdminUI()">← Liste</button>';
+      + '<button type="button" class="a off" style="width:100%" onclick="waGeri()">← Geri</button>';
+    m.querySelectorAll('[data-sec]').forEach(el => { el.style.display = el.dataset.sec === WA.sec ? '' : 'none'; });
   };
-  window.faturaWaUI = async () => {
-    shell('📲 Otomatik WhatsApp', '<p class="sub">Yükleniyor…</p>');
+  const WAT = { main: '📲 WhatsApp numarası ve mola', fatura: '📲 Fatura WhatsApp ayarı', tuvalet: '📲 Tuvalet WhatsApp ayarı', rezerve: '📲 Rezerve WhatsApp ayarı', posta: '📲 Posta WhatsApp ayarı', e86: '📲 Biten ürün WhatsApp ayarı' };
+  window.waBtn = k => (window.__ADM && window.__ADM.role === 'owner') ? '<button type="button" class="a off" style="width:100%;margin-top:12px" onclick="faturaWaUI(\'' + k + '\')">' + WAT[k] + '</button>' : '';
+  window.waGeri = () => ({ tuvalet: window.tuvaletUI, rezerve: window.rezUI, posta: window.postaUI, e86: window.e86UI }[WA.sec] || window.faturaAdminUI)();
+  window.faturaWaUI = async k => {
+    WA.sec = WAT[k] ? k : 'main';
+    shell(WAT[WA.sec], '<p class="sub">Yükleniyor…</p>');
     WA.msg = ''; WA.ok = false; WA.t = {}; WA.groups = []; WA.br = (B === 'mavi') ? 'mavi' : 'opt';
     try { Object.assign(WA, await gs('faturaWaGet', PIN)); } catch (e) { WA.msg = (e && e.message) || 'Yüklenemedi'; }
     try { const q = await gs('e86WaGet', PIN); WA.e86On = !!q.on; WA.e86O = (q.groups || {}).opt || ''; WA.e86M = (q.groups || {}).mavi || ''; } catch (e) {}
