@@ -5963,6 +5963,43 @@ const ZKDV_PROMPT = 'Bu, bir yazarkasa (ÖKC) X veya Z raporu fişinin fotoğraf
   + 'SİCİL: fişin EN ALTINDA, "EKÜ NO" ve "Z NO" satırlarının altında yazan terminal/cihaz numarasını (örn. "2D 10043049") boşluksuz sicil alanına yaz: "2D10043049". Okuyamazsan null. '
   + 'ZNO: fişin altındaki "Z NO:0188" satırındaki numarayı zno alanına yaz ("0188", baştaki sıfırlar kalsın). X raporunda da bu satır yazıyorsa yaz; okunamıyorsa null. '
   + 'Sayılar Türk biçimindedir (1.158,67 = 1158.67); JSON\'da nokta ondalıklı düz sayı yaz, baştaki * işaretini yok say. Fişte yazmayan veya okuyamadığın alan null olsun; fişte 0,00 yazıyorsa 0 yaz.';
+// ---- Z/X fişi fotoğrafları: cihaz + Z NO ile saklanır, günlük Excel'de KDV tablosunun altına eklenir ----
+const zFotoId = () => 'zfoto_' + B + '_' + ZPOS.ym + '_' + ZPOS.day;
+const zFotoSave = async (pos, zno, b64) => {
+  const base = zFotoId(), key = zkdKey(pos) + '_' + zno, img = String(b64).replace(/^data:[^,]*,/, '');
+  try {
+    await col('cfg').doc(base + '_' + key).set({ img: img, t: Date.now() });
+    await col('cfg').doc(base).set({ items: { [key]: { pos: pos.id, label: String(pos.c), zno: zno, t: Date.now() } } }, { merge: true });
+    return true;
+  } catch (e) { return false; }
+};
+const zFotoList = async () => {   // yalnız cihazın Z listesinde hâlâ duran fişler, KDV tablosu sırasıyla
+  const base = zFotoId(), d = await col('cfg').doc(base).get(), items = d.exists ? (d.data().items || {}) : {};
+  const order = zkdPos().map(p => p.id), out = [];
+  const keys = Object.keys(items).filter(k => window.zZnoLed(items[k].pos)[items[k].zno])
+    .sort((a, b) => order.indexOf(items[a].pos) - order.indexOf(items[b].pos) || items[a].t - items[b].t);
+  for (const k of keys) {
+    const x = await col('cfg').doc(base + '_' + k).get(); if (!x.exists) continue;
+    const img = x.data().img, size = await new Promise(ok => { const i = new Image(); i.onload = () => ok([i.width, i.height]); i.onerror = () => ok(null); i.src = 'data:image/jpeg;base64,' + img; });
+    if (size) out.push(Object.assign({ img: img, w: size[0], h: size[1] }, items[k]));
+  }
+  return out;
+};
+const zFotoEkle = (wb, list) => {
+  const ws = wb.worksheets[0]; if (!ws || !list.length) return;
+  const px = r => Math.round((ws.getRow(r).height || 15) * 4 / 3), W = 270;
+  let row = 44;
+  for (let i = 0; i < list.length; i += 2) {   // yan yana iki fiş: J ve M sütunları
+    let tall = 0;
+    list.slice(i, i + 2).forEach((f, n) => {
+      const col0 = n ? 12 : 9, H = Math.round(W * f.h / f.w); tall = Math.max(tall, H);
+      const c = ws.getCell(row, col0 + 1); c.value = 'Cihaz ' + f.label + (/^[XM]/.test(f.zno) ? '' : ' · Z ' + f.zno); c.font = { name: 'Arial Tur', size: 14, bold: true };
+      ws.addImage(wb.addImage({ base64: f.img, extension: 'jpeg' }), { tl: { col: col0, row: row }, ext: { width: W, height: H } });
+    });
+    let used = 0, r = row + 1; while (used < tall) used += px(r++);
+    row = r + 1;
+  }
+};
 window.zKdvPhoto = async inp => {   // cihaz yanındaki 📸/🖼: aynı işlem, fişte cihaz no okunursa o cihaza yazılır
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
   const secili = zkdPos()[ZPOS.kdvI || 0]; if (!secili) return;
@@ -5974,6 +6011,7 @@ window.zKdvPhoto = async inp => {   // cihaz yanındaki 📸/🖼: aynı işlem,
     const pos = zKdvMatch(out.sicil) || secili, res = zKdvApply(out, pos, {});
     if (!res) { note('⚠ ' + pos.c + ': okunabilir bilgi yok. Daha yakından, düz çek ya da elle yaz.'); return; }
     zPosCalc(); zPosAuto(); clearTimeout(ZPOS._t); zPosSave(true);
+    if (!await zFotoSave(pos, res.zno, await jp)) res.notes.push('fotoğraf kaydedilemedi');
     note('✓ ' + pos.c + ': ' + res.got.join(' · ') + (pos !== secili ? '\n(fişteki cihaz numarasına göre)' : '') + (res.notes.length ? '\n' + res.notes.join(' · ') : '') + (res.w.length ? '\nkontrol et: ' + res.w.join(', ') : ''));
   } catch (e) { note('⚠ Okunamadı: ' + (e.message || e) + ' · elle yazabilirsin.'); } finally { clearInterval(tm); }
 };
@@ -6069,6 +6107,7 @@ window.zKdvBatch = async (srcs, setStatus) => {   // srcs: base64 JPEG (ya da on
       if (!pos) { lines.push('⚠ ' + tag + ': terminal no okunamadı' + (out.sicil ? ' / tanınmadı (' + out.sicil + ')' : '') + ' → tekrar çek'); setStatus && setStatus(i, '⚠'); continue; }
       const res = zKdvApply(out, pos, ctx);
       if (!res) { lines.push('⚠ ' + tag + ' (' + pos.c + '): okunabilir bilgi yok → tekrar çek'); setStatus && setStatus(i, '⚠'); continue; }
+      if (!await zFotoSave(pos, res.zno, b64)) res.notes.push('fotoğraf kaydedilemedi');
       okN++; const bad = res.w.length || res.notes.some(x => /çift|okunamadı/.test(x)); setStatus && setStatus(i, bad ? '⚠' : '✓');
       lines.push((bad ? '⚠ ' : '✓ ') + pos.c + ' · Z ' + (/^X/.test(res.zno) ? '?' : res.zno) + ': ' + res.got.join(' · ')
         + (res.cnt > 1 ? '\n   → cihaz toplamı (' + res.cnt + ' Z): KDV dahil ' + fmt(res.sum.t10 + res.sum.t20) + ' · nakit ' + fmt(res.sum.n) + ' · kredi ' + fmt(res.sum.k) : '')
@@ -6535,8 +6574,9 @@ window.zPosXls = async (all) => {
   const fname = 'KASA_FOY_' + brName.replace(/\s+/g, '_') + '_' + y + '-' + m + (all ? '' : '-' + String(sel).padStart(2, '0')) + '.xlsx';
   if (!all) {   // yalnız seçili günün sayfası
     try {
-      await kasaStyledXlsxMulti([{ wsObj: sheet(sel), sheetName: String(sel) }], fname);
-      msg('✓ ' + sel + '. günün kasa föyü indirildi');
+      let fotos = [], fotoErr = false; try { fotos = await zFotoList(); } catch (e) { fotoErr = true; }
+      await kasaStyledXlsxMulti([{ wsObj: sheet(sel), sheetName: String(sel) }], fname, wb => zFotoEkle(wb, fotos));
+      msg('✓ ' + sel + '. günün kasa föyü indirildi' + (fotoErr ? ' · ⚠ fiş fotoğrafları eklenemedi' : ' · ' + fotos.length + ' fiş fotoğrafı'));
     } catch (e) { msg('Excel hata: ' + (e.message || e)); }
     return;
   }
