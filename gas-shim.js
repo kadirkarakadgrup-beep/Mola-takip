@@ -1791,7 +1791,29 @@ const API = {
       if (/^\d{4}-\d{2}-\d{2}$/.test(f) && /^\d{4}-\d{2}-\d{2}$/.test(t2)) Object.keys(cur).forEach(k => { if (k >= f && k <= t2 && !days[k]) { delete cur[k]; removed++; } });
       tx.set(ref, { days: cur, t: Date.now(), branch });
     });
+    try {   // yükleme kaydı: sonradan tek tek silinebilsin
+      const ks = Object.keys(days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort(), lr = col('cfg').doc('gunortlog_' + branch), ld = await lr.get();
+      if (ks.length) await lr.set({ items: ((ld.exists && ld.data().items) || []).concat([{ id: Date.now(), f: (range && range.f) || ks[0], t: (range && range.t) || ks[ks.length - 1] }]).slice(-60) });
+    } catch (e) {}
     return { ok: true, removed: removed };
+  },
+  async listGunOrtLog(branch, pin) {
+    auth_(pin); barSube_(branch);
+    const d = await col('cfg').doc('gunortlog_' + branch).get();
+    return (d.exists && d.data().items) || [];
+  },
+  async delGunOrt(branch, f, t, pin) {
+    auth_(pin); barSube_(branch);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || !/^\d{4}-\d{2}-\d{2}$/.test(t)) throw new Error('Tarih geçersiz');
+    const ref = col('cfg').doc('gunort_' + branch); let n = 0;
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(ref), cur = (snap.exists && snap.data().days) || {}; n = 0;
+      Object.keys(cur).forEach(k => { if (k >= f && k <= t) { delete cur[k]; n++; } });
+      tx.set(ref, { days: cur, t: Date.now(), branch });
+    });
+    const lr = col('cfg').doc('gunortlog_' + branch), ld = await lr.get();
+    if (ld.exists) await lr.set({ items: (ld.data().items || []).filter(x => !(x.f >= f && x.t <= t)) });
+    return n;
   },
   async getPersDetay(branch) {
     barSube_(branch);
@@ -3196,7 +3218,7 @@ async function renderPg(cache,vv0,ret){
       const yrs=new Set(m.all.map(k=>k.slice(0,4))).size>1,lab=k=>{const t=adFmtD(k);return yrs?t:t.slice(0,5);},opts=sel=>(m.all.indexOf(sel)<0?'<option value="'+sel+'" selected>'+lab(sel)+'</option>':'')+m.all.map(k=>'<option value="'+k+'"'+(k==sel?' selected':'')+'>'+lab(k)+'</option>').join('');
       const exN=m.ds.length-(m.on?m.on.length:m.ds.length);
       title='📁 Personel Performans';per='';
-      acts=(adm?b("goUp('rep')",'📎 Fiş jurnali yükle','an')+b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('jrXls()','⬇ Excel','')+(adm?b('waCiro()','🟢 WhatsApp','an'):'')+(adm?b('goNames()','✏️ İsimler'):'');
+      acts=(adm?b("goUp('rep')",'📎 Fiş jurnali yükle','an')+b('ciroXlsPick()','📎 Personel detay yükle','an'):'')+b('jrXls()','⬇ Excel','')+(adm?b('waCiro()','🟢 WhatsApp','an'):'')+(adm?b('goNames()','✏️ İsimler')+b('repSil()','🗑 Rapor sil'):'');
       const SRC=window.__REPSRC==='det'?'det':'jr';window.__waC=SRC=='jr'?{L:window.__jrRows,all:[window.__jrAll],per:adFmtD(GO.f)+' – '+adFmtD(GO.e)}:{};let jrBody=jrAylar(m.all,'repAy')+'<div class="gor"><span>Tarih</span><select onchange="repRange(\'f\',this.value)">'+opts(GO.f)+'</select><span>–</span><select onchange="repRange(\'e\',this.value)">'+opts(GO.e)+'</select><button onclick="repLast(7)">Son 7</button><button onclick="repLast(14)">Son 14</button><button onclick="repLast(0)">Tümü</button><button onclick="GO.man=0;PSIG=\'\';pgSync()">Bu ay</button></div>'
         +'<div class="perl" style="margin:6px 2px 10px">'+adFmtD(GO.f)+' – '+adFmtD(GO.e)+' · <b>'+m.ds.length+'</b> gün'+(exN>0?' ('+exN+' gün hesaba katılmıyor)':'')+(GO.t?' · yüklenme '+new Date(GO.t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'')+(hid>0?' · '+hid+' kişi (5\'ten az hesap) gizlendi':'')+'</div>'
         +(L.length?lbCiro(L,false,CSUB,ALL):'<p class="sub" style="padding:10px">Bu tarih aralığında kayıt yok.</p>');
@@ -4228,6 +4250,28 @@ window.goRange = (w, v) => { GO[w] = v; goRender(); };
 window.goLast = n => { const all = Object.keys(GO.d || {}).sort(); if (!all.length) return; GO.e = all[all.length - 1]; GO.f = n ? all[Math.max(0, all.length - n)] : all[0]; goRender(); };
 window.goAll = () => { GO.showAll = !GO.showAll; goRender(); };
 window.goDay = d => { if (GO.ex[d]) delete GO.ex[d]; else GO.ex[d] = 1; goRender(); };
+// ---- 🗑 yüklenen raporu sil ----
+const repYenile = async () => { GO.f = GO.e = null; GO.ex = {}; await goLoad(true); PSIG = ''; try { pgSync(); } catch (e) {} };
+window.repSilOnay = (f, t) => ask('🗑 ' + adFmtD(f) + ' – ' + adFmtD(t) + ' arasındaki fiş jurnali verisi silinsin mi?\n' + (BR[B] || '') + ' · Bu tarihlere sonradan yüklenen veri de silinir. Geri alınamaz.', [], async () => {
+  try { const n = await gs('delGunOrt', B, f, t, PIN); await repYenile(); msg('🗑 ' + n + ' gün silindi'); } catch (e) { msg('❌ ' + emsg(e)); }
+}, 'Sil');
+window.repSil = async () => {
+  if (window.__REPSRC === 'det') {
+    const c = window.__waC || {}, keys = (c.L || []).map(r => r.key).filter(Boolean);
+    if (!keys.length) { msg('Silinecek rapor yok'); return; }
+    ask('🗑 “' + c.per + '” dönemindeki ' + keys.length + ' kayıt silinsin mi?\n' + (BR[B] || '') + ' · Geri alınamaz.', [], async () => {
+      try { for (const k of keys) await gs('delReport', k, PIN); PSIG = ''; pgSync(); msg('🗑 Rapor silindi'); } catch (e) { msg('❌ ' + emsg(e)); }
+    }, 'Sil');
+    return;
+  }
+  try {
+    const log = await gs('listGunOrtLog', B, PIN);
+    const btn = (f, t, txt) => '<button type="button" class="a off" style="width:100%;margin-top:8px" onclick="repSilOnay(\'' + f + '\',\'' + t + '\')">🗑 ' + txt + '</button>';
+    const sel = GO.f && GO.e ? '<p class="sub">Ekranda seçili tarih aralığı</p>' + btn(GO.f, GO.e, adFmtD(GO.f) + ' – ' + adFmtD(GO.e)) : '';
+    const list = log.slice().reverse().filter(x => /^[\d-]{10}$/.test(x.f) && /^[\d-]{10}$/.test(x.t)).map(x => btn(x.f, x.t, adFmtD(x.f) + ' – ' + adFmtD(x.t) + ' · yüklenme ' + new Date(x.id).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))).join('');
+    pop('🗑 Rapor sil · ' + (BR[B] || ''), sel + (list ? '<p class="sub">Yüklediğin raporlar</p>' + list : ''), true);
+  } catch (e) { msg('❌ ' + emsg(e)); }
+};
 window.goUp = back => {
   const i = document.createElement('input'); i.type = 'file'; i.accept = '.xls,.xlsx,.html,.htm';
   i.onchange = async () => {
