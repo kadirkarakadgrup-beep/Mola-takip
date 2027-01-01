@@ -6554,7 +6554,7 @@ window.zPosXls = async (all) => {
         X('M33', r2(s10), TOT, 'SUM(M' + R0 + ':M' + RL + ')'); X('N33', r2(sk10), TOT, 'SUM(N' + R0 + ':N' + RL + ')');
         X('O33', r2(s20 + s10 - sk20 - sk10), TOT, 'SUM(O' + R0 + ':O' + RL + ')');
       } else ['K', 'L', 'M', 'N', 'O'].forEach(c => X(c + '33', '', TOT));
-      X('J41', 'KDV - Z NAKİT - Z KREDİ FARKI', LB); ['L', 'M', 'N', 'O'].forEach(c => X(c + '41', '', TOT));
+      X('J41', 'KDV TOPLAMI - Z RAPORU FARKI', LB); ['L', 'M', 'N', 'O'].forEach(c => X(c + '41', '', TOT));
       if (any) X('K41', r2(s20 + s10 + tKf + tNf - tN - tK), TOT, 'K33+M33+G52+H52-D52-E52'); else X('K41', '', TOT);
     }
     zMasrafFill(ws, +y, +m, d);
@@ -14620,6 +14620,14 @@ async function zSablonDoldur(zip, list, y, m, sel) {
       if (c.t === 'n' && typeof c.v === 'number') x = zSetCell(x, a, c.v);
       else if (a === 'A1' || (col === 'A' && row >= 3 && row <= 19) || (col === 'L' && row >= 25 && row <= 31)) x = zSetCell(x, a, c.v);
     });
+    // şablondaki "CİRO İLE FARK" satırı: Z raporu ile KDV toplamı farkı
+    x = zSetCell(x, 'J41', 'Z RAPORU İLE KDV FARKI');
+    x = zSetCell(x, 'K41', { f: 'IF(K33+M33=0,"",ROUND(K33+M33+G52+H52-D52-E52,2))' });
+    // 2D10074414: 01.01.2027'den itibaren Optimum föyünde 39. satır
+    if (y >= 2027 && B !== 'mavi') {
+      x = zSetCell(x, 'C39', '2D10074414'); x = zSetCell(x, 'J39', '2D10074414');
+      [['I39', 'E39-(B39+B46)-F39-B51'], ['L39', 'K39/6'], ['N39', 'M39/11'], ['O39', 'K39+M39-L39-N39']].forEach(([a, f]) => { if (!zHasF(x, a)) x = zSetCell(x, a, { f: f }); });
+    }
     sheets[n] = x;
   });
   // ORTALAMA: garsonlar ada göre toplanır
