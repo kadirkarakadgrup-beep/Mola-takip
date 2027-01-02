@@ -14670,6 +14670,7 @@ async function zSablonDoldur(zip, list, y, m, sel) {
     // 2D10074414: 01.01.2027'den itibaren Optimum föyünde 39. satır
     if (y >= 2027 && B !== 'mavi') {
       x = zSetCell(x, 'C39', '2D10074414'); x = zSetCell(x, 'J39', '2D10074414');
+      x = zSetCell(x, 'A46', '04848224'); x = zSetCell(x, 'A51', 'PS-02945336');   // 2D10074414: Garanti ve Ziraat terminal numaraları
       [['I39', 'E39-(B39+B46)-F39-B51'], ['L39', 'K39/6'], ['N39', 'M39/11'], ['O39', 'K39+M39-L39-N39']].forEach(([a, f]) => { if (!zHasF(x, a)) x = zSetCell(x, a, { f: f }); });
     }
     sheets[n] = x;
