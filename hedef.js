@@ -22,7 +22,7 @@
     ov.innerHTML = '<button type="button" id="hX" style="width:100%;padding:13px;border:0;border-radius:12px;font-weight:800;background:#b91c1c;color:#fff">Kapat</button><h3>🎯 Hedef karşılaştırma</h3>'
       + row('<select id="hB" style="' + st + '"><option value="opt">Optimum</option><option value="mavi">Mavi Bahçe</option></select><select id="hA" style="' + st + '">' + AY.map((a, i) => '<option value="' + i + '">' + a + '</option>').join('') + '</select><select id="hY" style="' + st + '"><option>2027</option><option>2028</option></select>')
       + '<p id="hSrc" style="font-size:13px;color:#9ca3af"></p>' + row(inp('hF', 'Geçen yıl fiş') + inp('hC', 'Geçen yıl ciro (TL)'))
-      + row(inp('hPf', 'Fiş artışı %') + inp('hPo', 'Ortalama artışı %'))
+      + row(inp('hPf', 'Fiş artışı %') + inp('hO', 'Hedef ortalama (zam sonrası TL)'))
       + '<button type="button" id="hS" style="width:100%;margin-top:10px;padding:13px;border:0;border-radius:12px;font-weight:800;background:#2563eb;color:#fff">💾 Kaydet</button><div id="hR" style="margin-top:12px"></div>';
     document.body.appendChild(ov);
     const $ = id => ov.querySelector('#' + id);
@@ -33,12 +33,14 @@
     const hesap = () => {
       const lf = num($('hF').value), lc = num($('hC').value), lo = lf ? lc / lf : 0;
       if (!lf || !lc) { $('hR').innerHTML = '<p style="font-weight:700">Geçen yılın fiş sayısını ve cirosunu yaz.</p>'; return; }
-      const hf = Math.round(lf * (1 + num($('hPf').value) / 100)), ho = lo * (1 + num($('hPo').value) / 100), hc = hf * ho;
+      const hf = Math.round(lf * (1 + num($('hPf').value) / 100)), ho = num($('hO').value) || lo, hc = hf * ho;
       const g = topla(days, key()), go = g.fis ? g.ciro / g.fis : 0, y = +$('hY').value, dim = new Date(y, +$('hA').value + 1, 0).getDate();
       const td = (t, b) => '<td style="padding:8px 4px;border-bottom:1px solid #374151;text-align:right;' + (b ? 'font-weight:800' : '') + '">' + t + '</td>';
       const tr = (ad, a, b, c) => '<tr><td style="padding:8px 4px;border-bottom:1px solid #374151;font-weight:800">' + ad + '</td>' + td(a) + td(b, 1) + td(c) + '</tr>';
       let h = '<table style="width:100%;border-collapse:collapse;font-size:14px"><tr>' + td('') + td(AY[+$('hA').value] + ' ' + (y - 1), 1) + td('Hedef ' + y, 1) + td('Yapılan', 1) + '</tr>'
         + tr('Fiş', tl(lf), tl(hf), tl(g.fis)) + tr('Ortalama', tl(lo, 2), tl(ho, 2), tl(go, 2)) + tr('Ciro', tl(lc), tl(hc), tl(g.ciro)) + '</table>';
+      h += '<p style="font-size:13px;color:#9ca3af">Hedef ortalama geçen yıla göre %' + tl((ho / lo - 1) * 100, 1) + ' değişim.</p>';
+      if (g.fis && go < ho) h += '<p style="font-weight:800;color:#fbbf24">Şu anki ortalamayla (' + tl(go, 2) + ') aynı ciro için ' + tl(Math.ceil(hc / go)) + ' fiş gerekir.</p>';
       h += '<p style="font-weight:800">Günlük hedef: ' + tl(hf / dim) + ' fiş · ' + tl(hc / dim) + ' TL</p>';
       if (g.gun) {
         const kalan = dim - g.son, fark = g.ciro - hc * g.son / dim;
@@ -58,17 +60,17 @@
       } catch (e) { $('hR').textContent = 'Veri yüklenemedi, tekrar dene.'; return; }
       const onceki = (+$('hY').value - 1) + '-' + mm(), l = topla(days, onceki);
       $('hF').value = kayit.f || (l.fis ? String(l.fis) : ''); $('hC').value = kayit.c || (l.ciro ? tl(l.ciro, 2) : '');
-      $('hPf').value = kayit.pf || '0'; $('hPo').value = kayit.po || '0';
+      $('hPf').value = kayit.pf || '0'; $('hO').value = kayit.o || ($('hB').value === 'opt' && $('hY').value === '2027' ? '1545' : '');   // Optimum: 1208,96 + %27,83 (TÜİK lokanta, Kasım 2026 yıllık)
       $('hSrc').textContent = kayit.f ? 'Geçen yıl: kaydettiğin rakamlar.' : l.gun ? 'Geçen yıl: fiş jurnalinden ' + l.gun + ' günlük veri.' : 'Geçen yılın jurnali uygulamada yok, rakamları elle yaz.';
       hazir = true; hesap();
     };
     ['hB', 'hA', 'hY'].forEach(i => $(i).onchange = yukle);
-    ['hF', 'hC', 'hPf', 'hPo'].forEach(i => $(i).oninput = () => hazir && hesap());
+    ['hF', 'hC', 'hPf', 'hO'].forEach(i => $(i).oninput = () => hazir && hesap());
     $('hX').onclick = () => ov.remove();
     $('hS').onclick = async () => {
       if (!hazir) return;
       try {
-        await window.col('cfg').doc('hedef_' + $('hB').value).set({ [key()]: { f: $('hF').value, c: $('hC').value, pf: $('hPf').value, po: $('hPo').value } }, { merge: true });
+        await window.col('cfg').doc('hedef_' + $('hB').value).set({ [key()]: { f: $('hF').value, c: $('hC').value, pf: $('hPf').value, o: $('hO').value } }, { merge: true });
         $('hSrc').textContent = 'Kaydedildi ✅';
       } catch (e) { $('hSrc').textContent = 'Kaydedilemedi, tekrar dene.'; }
     };
