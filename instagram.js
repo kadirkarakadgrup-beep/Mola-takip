@@ -16,10 +16,12 @@
       + '<details' + (c.url ? '' : ' open') + ' style="margin-top:16px"><summary style="font-weight:800">⚙️ Bağlantı ayarı</summary><input id="igUrl" placeholder="Google Script adresi (…/exec)" style="' + inp + '"><input id="igKey" placeholder="Anahtar" style="' + inp + '">' + btn('igSave', '💾 Kaydet') + '</details>';
     document.body.appendChild(ov);
     const $ = id => ov.querySelector('#' + id);
+    const yon = !!owner();   // personel yalnız sıraya ekler
+    if (!yon) { $('igNow').hidden = true; $('igNow').style.display = 'none'; ov.querySelector('details').style.display = 'none'; }
     const say = (t, bad) => { $('igMsg').textContent = t; $('igMsg').style.color = bad ? '#f87171' : '#4ade80'; };
     $('igUrl').value = c.url || ''; $('igKey').value = c.key || '';
     const post = async data => {
-      if (!c.url || !c.key) throw new Error('Önce bağlantı ayarını kaydet');
+      if (!c.url || !c.key) throw new Error(yon ? 'Önce bağlantı ayarını kaydet' : 'Bağlantı kurulmamış, yöneticiye söyle');
       const r = await fetch(c.url, { method: 'POST', body: JSON.stringify(Object.assign({ key: c.key }, data)) });
       const j = await r.json(); if (!j.ok) throw new Error(j.err || 'Olmadı'); return j;
     };
@@ -36,7 +38,7 @@
         const s = document.createElement('span'); s.style.cssText = 'flex:1;word-break:break-all'; s.textContent = v.ad.replace(/^\d{8}_\d{6}_/, '') + (v.yazi ? ' — ' + v.yazi : '');
         const x = document.createElement('button'); x.type = 'button'; x.textContent = '🗑'; x.style.cssText = 'width:auto;margin:0;padding:8px 12px';
         x.onclick = () => run(async () => { await post({ is: 'sil', id: v.id }); await list(); say('Sıradan silindi'); });
-        d.append(s, x); box.appendChild(d);
+        if (yon) d.append(s, x); else d.append(s); box.appendChild(d);
       });
     };
     const add = now => run(async () => {
@@ -65,5 +67,6 @@
   b.id = 'igBtn'; b.type = 'button'; b.textContent = '📸 Instagram'; b.onclick = open; b.hidden = true;
   b.style.cssText = 'position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 200px);z-index:900;width:auto;margin:0;border:0;border-radius:999px;padding:11px 15px;background:#c026d3;color:#fff;font-weight:800';
   document.body.appendChild(b);
-  setInterval(() => { const h = !owner() || document.body.classList.contains('kp-acik'); if (b.hidden !== h) b.hidden = h; }, 1000);
+  const giris = () => owner() || [...document.querySelectorAll('button[data-k="pf"]')].some(x => x.getClientRects().length);   // alt menü görünüyorsa uygulamaya girilmiş
+  setInterval(() => { const h = !giris() || document.body.classList.contains('kp-acik'); if (b.hidden !== h) b.hidden = h; }, 1000);
 })();
