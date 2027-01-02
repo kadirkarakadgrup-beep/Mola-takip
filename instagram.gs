@@ -1,7 +1,6 @@
-// Drive'daki "Instagram Sirasi" klasöründen her gün 1 videoyu Reels olarak paylaşır.
+// Drive'daki "Instagram Sirasi" klasöründen her gün 3 videoyu (12, 18, 21 saatlerinde) Reels olarak paylaşır.
 // Proje Ayarları > Komut dosyası özellikleri:  IG_ID  ve  TOKEN  (token'ı kodun içine yazma)
 // Sonra kur() fonksiyonunu bir kez çalıştır.
-const SAAT = 18;                       // sıradakilerin paylaşım saati
 const ANAHTAR = 'buraya-uzun-bir-sifre-yaz';   // uygulamaya aynısını yaz
 // Dağıt > Yeni dağıtım > Web uygulaması · Çalıştıran: Ben · Erişim: Herkes                       // paylaşım saati (yaklaşık)
 const API = 'https://graph.facebook.com/v25.0/';
@@ -14,7 +13,7 @@ function klasor_(ad) {
 function kur() {
   klasor_('Instagram Sirasi'); klasor_('Instagram Paylasilanlar'); klasor_('Instagram Hatali');
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('paylas').timeBased().everyDays(1).atHour(SAAT).inTimezone('Europe/Istanbul').create();
+  [12, 18, 21].forEach(saat => ScriptApp.newTrigger('paylas').timeBased().everyDays(1).atHour(saat).inTimezone('Europe/Istanbul').create());
 }
 
 function istek_(url, ayar) {

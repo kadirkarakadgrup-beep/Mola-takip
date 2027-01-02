@@ -11,7 +11,7 @@
     const btn = (id, t, bg) => '<button type="button" id="' + id + '" style="width:100%;margin-top:10px;padding:13px;border:0;border-radius:12px;font-weight:800;color:#fff;background:' + (bg || '#2563eb') + '">' + t + '</button>';
     ov.innerHTML = btn('igX', 'Kapat', '#b91c1c') + '<h3>📸 Instagram</h3>'
       + '<input id="igFile" type="file" accept="video/mp4,video/quicktime" style="' + inp + '"><textarea id="igText" rows="3" placeholder="Paylaşım yazısı" style="' + inp + '"></textarea>'
-      + btn('igAdd', '🕕 Sıraya ekle (her gün 1 tane)') + btn('igNow', '🚀 Hemen paylaş', '#c026d3')
+      + btn('igAdd', '🕕 Sıraya ekle (günde 3: 12, 18, 21)') + btn('igNow', '🚀 Hemen paylaş', '#c026d3')
       + '<p id="igMsg" style="font-weight:800"></p><div id="igList"></div>'
       + '<details' + (c.url ? '' : ' open') + ' style="margin-top:16px"><summary style="font-weight:800">⚙️ Bağlantı ayarı</summary><input id="igUrl" placeholder="Google Script adresi (…/exec)" style="' + inp + '"><input id="igKey" placeholder="Anahtar" style="' + inp + '">' + btn('igSave', '💾 Kaydet') + '</details>';
     document.body.appendChild(ov);
